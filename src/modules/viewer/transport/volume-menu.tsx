@@ -117,7 +117,7 @@ function VolumeColumn({
         {format.number(volume, 'percent', { maximumFractionDigits: 0 })}
       </span>
       <Slider
-        className="min-h-0 flex-1 [&_[data-slot=slider-thumb]]:size-3.5 [&_[data-slot=slider-thumb]]:shadow-none [&_[data-slot=slider-track]]:w-1"
+        className="min-h-0 w-full flex-1 cursor-pointer [&_[data-slot=slider-thumb]]:size-3.5 [&_[data-slot=slider-thumb]]:shadow-none [&_[data-slot=slider-track]]:w-1"
         orientation="vertical"
         aria-label={sliderLabel}
         min={0}

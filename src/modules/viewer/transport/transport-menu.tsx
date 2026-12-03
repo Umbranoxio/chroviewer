@@ -5,6 +5,8 @@ import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
+import { cn } from '@/lib/utils';
+
 interface TransportMenuProps {
   children: ReactNode;
   className?: string;
@@ -73,7 +75,7 @@ export function TransportMenu({
         side="top"
         align="center"
         sideOffset={12}
-        className={className}
+        className={cn('select-none', className)}
         onOpenAutoFocus={(event) => {
           if (openedOnHoverRef.current) event.preventDefault();
         }}

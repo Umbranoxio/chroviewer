@@ -41,6 +41,7 @@ export function PlaybackSpeedMenu({
           })}
         </span>
         <Slider
+          className="h-6 cursor-pointer"
           variant="notched"
           orientation="horizontal"
           notchDivisor={5}
