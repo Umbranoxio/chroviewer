@@ -1,14 +1,14 @@
-import { RotateCcw } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 
-import { Button } from '@/components/ui/button';
+import { ResetButton, SettingsRow } from './settings-layout';
+
 import { Slider } from '@/components/ui/slider';
 
 interface SliderSettingProps {
   defaultValue: number;
   id: string;
   label: string;
-  detail?: string;
+  description?: string;
   value: number;
   minimum: number;
   maximum: number;
@@ -21,7 +21,7 @@ export function SliderSetting({
   defaultValue,
   id,
   label,
-  detail,
+  description,
   value,
   minimum,
   maximum,
@@ -30,35 +30,27 @@ export function SliderSetting({
   onChange,
 }: SliderSettingProps) {
   const t = useTranslations('settings');
-  const resetLabel = t('resetSetting', { setting: label });
 
   return (
-    <div className="flex flex-col gap-3 py-2">
-      <div className="flex items-center justify-between gap-4 text-sm">
-        <div className="min-w-0">
-          <label htmlFor={id}>{label}</label>
-          {detail !== undefined && <p className="text-muted-foreground text-xs">{detail}</p>}
-        </div>
-        <div className="flex items-center gap-1">
-          <output htmlFor={id} className="text-muted-foreground whitespace-nowrap tabular-nums">
+    <SettingsRow
+      title={label}
+      description={description}
+      htmlFor={id}
+      control={
+        <>
+          <output htmlFor={id} className="text-muted-foreground text-xs whitespace-nowrap tabular-nums">
             {display(value)}
           </output>
-          <Button
-            className="size-5"
-            type="button"
-            variant="ghost"
-            size="icon-sm"
+          <ResetButton
+            label={t('resetSetting', { setting: label })}
             disabled={value === defaultValue}
-            aria-label={resetLabel}
-            title={resetLabel}
             onClick={() => {
               onChange(defaultValue);
             }}
-          >
-            <RotateCcw data-icon="inline-start" />
-          </Button>
-        </div>
-      </div>
+          />
+        </>
+      }
+    >
       <Slider
         id={id}
         min={minimum}
@@ -69,6 +61,6 @@ export function SliderSetting({
           if (next !== undefined) onChange(next);
         }}
       />
-    </div>
+    </SettingsRow>
   );
 }

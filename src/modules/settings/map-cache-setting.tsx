@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useFormatter, useTranslations } from 'use-intl';
 
 import { browserMapArchiveCache } from '../../sources/map-archive-cache';
-import { SettingRow } from './components/setting-row';
+import { SettingsRow } from './components/settings-layout';
 
 import { Button } from '@/components/ui/button';
 
@@ -70,35 +70,39 @@ export function MapCacheSetting({ active }: MapCacheSettingProps) {
   const unavailable = cacheUsage.state === 'unavailable';
 
   return (
-    <SettingRow label={t('mapCache')} detail={unavailable ? t('mapCacheBlocked') : undefined}>
-      <div className="flex items-center gap-2">
-        <span className="text-muted-foreground min-w-16 text-right text-xs tabular-nums">{cacheSizeLabel}</span>
-        {unavailable && (
+    <SettingsRow
+      title={t('mapCache')}
+      description={unavailable ? t('mapCacheBlocked') : undefined}
+      control={
+        <>
+          <span className="text-muted-foreground min-w-16 text-right text-xs tabular-nums">{cacheSizeLabel}</span>
+          {unavailable && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setRetry((value) => value + 1);
+              }}
+            >
+              {t('retryMapCache')}
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
             size="sm"
+            disabled={
+              browserMapArchiveCache === null || clearing || cacheUsage.state !== 'ready' || cacheUsage.bytes === 0
+            }
             onClick={() => {
-              setRetry((value) => value + 1);
+              void clearCache();
             }}
           >
-            {t('retryMapCache')}
+            {tc('clear')}
           </Button>
-        )}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={
-            browserMapArchiveCache === null || clearing || cacheUsage.state !== 'ready' || cacheUsage.bytes === 0
-          }
-          onClick={() => {
-            void clearCache();
-          }}
-        >
-          {tc('clear')}
-        </Button>
-      </div>
-    </SettingRow>
+        </>
+      }
+    />
   );
 }

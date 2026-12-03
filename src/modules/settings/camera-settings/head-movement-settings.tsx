@@ -1,12 +1,9 @@
 import { useFormatter, useTranslations } from 'use-intl';
 
 import { DEFAULT_REPLAY_CAMERA_SETTINGS, type ViewerSettings } from '../../../core/viewer-settings';
-import { SettingRow } from '../components/setting-row';
-import { SettingSection } from '../components/setting-section';
+import type { CameraSettingsUpdate } from '../camera-settings';
+import { SettingsSection, SwitchRow } from '../components/settings-layout';
 import { SliderSetting } from '../components/slider-setting';
-import type { CameraSettingsUpdate } from './camera-setting-controls';
-
-import { Switch } from '@/components/ui/switch';
 
 interface HeadMovementSettingsProps {
   settings: ViewerSettings;
@@ -18,19 +15,19 @@ export function HeadMovementSettings({ settings, update }: HeadMovementSettingsP
   const t = useTranslations('settings.camera');
 
   return (
-    <SettingSection title={t('headMovement')}>
-      <SettingRow label={t('smoothing')}>
-        <Switch
-          checked={settings.replayCameraSmoothing}
-          onCheckedChange={(replayCameraSmoothing) => {
-            update('replayCameraSmoothing', replayCameraSmoothing);
-          }}
-        />
-      </SettingRow>
+    <SettingsSection title={t('headMovement')}>
+      <SwitchRow
+        id="settings-camera-smoothing"
+        title={t('smoothing')}
+        checked={settings.replayCameraSmoothing}
+        onCheckedChange={(replayCameraSmoothing) => {
+          update('replayCameraSmoothing', replayCameraSmoothing);
+        }}
+      />
       {settings.replayCameraSmoothing && (
         <SliderSetting
           defaultValue={DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraSmoothingSpeed}
-          id="replay-camera-smoothing-speed"
+          id="settings-camera-smoothing-speed"
           label={t('responseSpeed')}
           value={settings.replayCameraSmoothingSpeed}
           minimum={1}
@@ -46,6 +43,6 @@ export function HeadMovementSettings({ settings, update }: HeadMovementSettingsP
           }}
         />
       )}
-    </SettingSection>
+    </SettingsSection>
   );
 }

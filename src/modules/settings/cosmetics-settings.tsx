@@ -1,25 +1,21 @@
 import { useMemo, useState } from 'react';
 
-import { RotateCcw } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
 
 import { MAX_HSV_PROFILE_BYTES, parseHitScoreVisualizerProfile } from '../../core/replay/hit-score-visualizer-profile';
-import {
-  DEFAULT_REPLAY_SABER_SETTINGS,
-  DEFAULT_VIEWER_SETTINGS,
-  type ReplaySaberSettings,
-  type ViewerSettings,
-} from '../../core/viewer-settings';
+import { DEFAULT_VIEWER_SETTINGS, type ReplaySaberSettings, type ViewerSettings } from '../../core/viewer-settings';
 import { ColorPicker } from './components/color-picker';
-import { SettingRow } from './components/setting-row';
-import { SettingSection } from './components/setting-section';
+import {
+  FoldedSettingsGroup,
+  FoldedSettingsSection,
+  ResetButton,
+  SettingsRow,
+  SwitchRow,
+} from './components/settings-layout';
 import { SliderSetting } from './components/slider-setting';
 
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { Button } from '@/components/ui/button';
 import { InputGroup, InputGroupTextarea } from '@/components/ui/input-group';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { TabsContent } from '@/components/ui/tabs';
 
@@ -29,9 +25,8 @@ interface CosmeticsSettingsProps {
   onChange: (settings: ViewerSettings) => void;
 }
 
-type NumericSaberSetting = Exclude<keyof ReplaySaberSettings, 'showSabers' | 'showSaberTrails'>;
-
-interface SaberSliderOptions {
+interface SaberSlider {
+  key: Exclude<keyof ReplaySaberSettings, 'showSabers' | 'showSaberTrails'>;
   minimum: number;
   maximum: number;
   step: number;
@@ -51,9 +46,9 @@ type ColorSetting = Extract<
   | 'environmentWhiteBoostColor'
 >;
 
-type CosmeticSection = 'colors' | 'hsv' | 'sabers';
+type CosmeticSection = 'environment' | 'colors' | 'hsv' | 'sabers' | 'trails' | 'alignment';
 
-const cosmeticSections: CosmeticSection[] = ['colors', 'hsv', 'sabers'];
+const cosmeticSections: CosmeticSection[] = ['environment', 'colors', 'hsv', 'sabers', 'trails', 'alignment'];
 const colorSettings: ColorSetting[] = [
   'leftColor',
   'rightColor',
@@ -67,13 +62,9 @@ const colorSettings: ColorSetting[] = [
 ];
 const cosmeticSectionsStorageKey = 'chroviewer.settings.cosmetic-sections';
 
-function loadOpenSections(storage: Pick<Storage, 'getItem'> = localStorage) {
-  const saved = storage.getItem(cosmeticSectionsStorageKey)?.split(',') ?? [];
+function loadOpenSections() {
+  const saved = localStorage.getItem(cosmeticSectionsStorageKey)?.split(',') ?? [];
   return cosmeticSections.filter((section) => saved.includes(section));
-}
-
-function saveOpenSections(sections: readonly CosmeticSection[], storage: Pick<Storage, 'setItem'> = localStorage) {
-  storage.setItem(cosmeticSectionsStorageKey, sections.join(','));
 }
 
 export function CosmeticsSettings({ settings, environments, onChange }: CosmeticsSettingsProps) {
@@ -91,18 +82,42 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
     onChange({ ...settings, [key]: value });
   }
 
-  function slider(key: NumericSaberSetting, options: SaberSliderOptions) {
+  function sectionProps(section: CosmeticSection) {
+    return {
+      open: openSections.includes(section),
+      onOpenChange: (open: boolean) => {
+        const next = cosmeticSections.filter((candidate) =>
+          candidate === section ? open : openSections.includes(candidate),
+        );
+        setOpenSections(next);
+        localStorage.setItem(cosmeticSectionsStorageKey, next.join(','));
+      },
+    };
+  }
+
+  function sectionReset(title: string, keys: readonly (keyof ViewerSettings)[]) {
+    return (
+      <ResetButton
+        label={ts('resetSetting', { setting: title })}
+        disabled={keys.every((key) => settings[key] === DEFAULT_VIEWER_SETTINGS[key])}
+        onClick={() => {
+          const next = { ...settings };
+          for (const key of keys) Object.assign(next, { [key]: DEFAULT_VIEWER_SETTINGS[key] });
+          onChange(next);
+        }}
+      />
+    );
+  }
+
+  function slider({ key, ...options }: SaberSlider) {
     return (
       <SliderSetting
         key={key}
-        defaultValue={DEFAULT_REPLAY_SABER_SETTINGS[key]}
-        id={`viewer-${key}`}
+        defaultValue={DEFAULT_VIEWER_SETTINGS[key]}
+        id={`settings-${key}`}
         label={t(key)}
         value={settings[key]}
-        minimum={options.minimum}
-        maximum={options.maximum}
-        step={options.step}
-        display={options.display}
+        {...options}
         onChange={(value) => {
           update(key, value);
         }}
@@ -111,52 +126,31 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
   }
 
   function color(key: ColorSetting) {
-    const resetLabel = ts('resetSetting', { setting: tc(key) });
-
     return (
-      <SettingRow key={key} label={tc(key)}>
-        <div className="flex items-center gap-1">
-          <ColorPicker
-            label={tc(key)}
-            inputLabel={tc('hexColorInput', { setting: tc(key) })}
-            disabled={!settings.customColors}
-            value={settings[key]}
-            onChange={(color) => {
-              update(key, color);
-            }}
-          />
-          <Button
-            className="size-5"
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            disabled={settings[key] === DEFAULT_VIEWER_SETTINGS[key]}
-            aria-label={resetLabel}
-            title={resetLabel}
-            onClick={() => {
-              update(key, DEFAULT_VIEWER_SETTINGS[key]);
-            }}
-          >
-            <RotateCcw data-icon="inline-start" />
-          </Button>
-        </div>
-      </SettingRow>
+      <SettingsRow
+        key={key}
+        title={tc(key)}
+        control={
+          <>
+            <ResetButton
+              label={ts('resetSetting', { setting: tc(key) })}
+              disabled={settings[key] === DEFAULT_VIEWER_SETTINGS[key]}
+              onClick={() => {
+                update(key, DEFAULT_VIEWER_SETTINGS[key]);
+              }}
+            />
+            <ColorPicker
+              label={tc(key)}
+              inputLabel={tc('hexColorInput', { setting: tc(key) })}
+              value={settings[key]}
+              onChange={(value) => {
+                update(key, value);
+              }}
+            />
+          </>
+        }
+      />
     );
-  }
-
-  function resetColors() {
-    onChange({
-      ...settings,
-      leftColor: DEFAULT_VIEWER_SETTINGS.leftColor,
-      rightColor: DEFAULT_VIEWER_SETTINGS.rightColor,
-      obstacleColor: DEFAULT_VIEWER_SETTINGS.obstacleColor,
-      environmentLeftColor: DEFAULT_VIEWER_SETTINGS.environmentLeftColor,
-      environmentRightColor: DEFAULT_VIEWER_SETTINGS.environmentRightColor,
-      environmentWhiteColor: DEFAULT_VIEWER_SETTINGS.environmentWhiteColor,
-      environmentLeftBoostColor: DEFAULT_VIEWER_SETTINGS.environmentLeftBoostColor,
-      environmentRightBoostColor: DEFAULT_VIEWER_SETTINGS.environmentRightBoostColor,
-      environmentWhiteBoostColor: DEFAULT_VIEWER_SETTINGS.environmentWhiteBoostColor,
-    });
   }
 
   const centimeters = (value: number) => t('centimeters', { value: format.number(value * 100, 'decimal') });
@@ -166,230 +160,202 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
   const percent = (value: number) => format.number(value, 'percent', { maximumFractionDigits: 0 });
   const ofBlade = (value: number) => t('ofBlade', { value: percent(value) });
 
+  const saberSliders: SaberSlider[] = [
+    { key: 'saberScale', minimum: 0.25, maximum: 3, step: 0.01, display: percent },
+    { key: 'saberBladeLength', minimum: 0.1, maximum: 2, step: 0.01, display: centimeters },
+    { key: 'saberBladeWidth', minimum: 0.25, maximum: 4, step: 0.05, display: percent },
+    { key: 'saberTipWidth', minimum: 0, maximum: 1, step: 0.01, display: percent },
+    { key: 'saberHiltLength', minimum: 0.04, maximum: 0.4, step: 0.005, display: centimeters },
+    { key: 'saberHiltWidth', minimum: 0.25, maximum: 3, step: 0.05, display: percent },
+    { key: 'saberRingCount', minimum: 0, maximum: 5, step: 1, display: integer },
+  ];
+  const trailSliders: SaberSlider[] = [
+    { key: 'saberTrailDuration', minimum: 0.05, maximum: 1, step: 0.01, display: milliseconds },
+    { key: 'saberTrailWidth', minimum: 0.05, maximum: 1, step: 0.01, display: ofBlade },
+    { key: 'saberTrailBrightness', minimum: 0, maximum: 2, step: 0.01, display: percent },
+  ];
+  const alignmentSliders: SaberSlider[] = [
+    { key: 'saberXOffset', minimum: -0.25, maximum: 0.25, step: 0.001, display: centimeters },
+    { key: 'saberYOffset', minimum: -0.25, maximum: 0.25, step: 0.001, display: centimeters },
+    { key: 'saberZOffset', minimum: -0.25, maximum: 0.25, step: 0.001, display: centimeters },
+    { key: 'saberXRotation', minimum: -45, maximum: 45, step: 0.1, display: degrees },
+    { key: 'saberYRotation', minimum: -45, maximum: 45, step: 0.1, display: degrees },
+    { key: 'saberZRotation', minimum: -45, maximum: 45, step: 0.1, display: degrees },
+  ];
+
   return (
-    <TabsContent value="cosmetics" className="min-h-0 overflow-y-auto data-[state=inactive]:hidden">
-      <Accordion
-        type="multiple"
-        value={openSections}
-        className="px-5 py-4"
-        onValueChange={(sections) => {
-          const nextSections = cosmeticSections.filter((section) => sections.includes(section));
-          setOpenSections(nextSections);
-          saveOpenSections(nextSections);
-        }}
-      >
-        <AccordionItem value="colors">
-          <AccordionTrigger className="text-base font-semibold tracking-tight">{tc('overrides')}</AccordionTrigger>
-          <AccordionContent className="flex flex-col gap-5">
-            <SettingSection title={tc('environment')}>
-              <SettingRow label={tc('enableEnvironmentOverride')}>
-                <Switch
-                  checked={settings.overrideEnvironment}
-                  onCheckedChange={(overrideEnvironment) => {
-                    update('overrideEnvironment', overrideEnvironment);
-                  }}
-                />
-              </SettingRow>
-              <SettingRow label={tc('stage')}>
-                <Select
-                  disabled={!settings.overrideEnvironment}
-                  value={settings.environmentOverrideId}
-                  onValueChange={(environmentOverrideId) => {
-                    update('environmentOverrideId', environmentOverrideId);
-                  }}
-                >
-                  <SelectTrigger className="w-48">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {environments.map((environment) => (
-                        <SelectItem key={environment.id} value={environment.id}>
-                          {environment.title}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </SettingRow>
-              <SettingRow label={tc('preferReplayEnvironment')} detail={tc('preferReplayEnvironmentDescription')}>
-                <Switch
-                  checked={settings.preferReplayEnvironment}
-                  onCheckedChange={(preferReplayEnvironment) => {
-                    update('preferReplayEnvironment', preferReplayEnvironment);
-                  }}
-                />
-              </SettingRow>
-            </SettingSection>
-            <Separator />
-            <SettingSection
-              title={tc('colors')}
-              action={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={colorSettings.every((key) => settings[key] === DEFAULT_VIEWER_SETTINGS[key])}
-                  onClick={resetColors}
-                >
-                  <RotateCcw data-icon="inline-start" />
-                  {ts('resetAll')}
-                </Button>
-              }
-            >
-              <SettingRow label={tc('enableColorOverrides')}>
-                <Switch
-                  checked={settings.customColors}
-                  onCheckedChange={(customColors) => {
-                    update('customColors', customColors);
-                  }}
-                />
-              </SettingRow>
-              <SettingRow label={tc('preferReplayColors')} detail={tc('preferReplayColorsDescription')}>
-                <Switch
-                  checked={settings.preferReplayColors}
-                  onCheckedChange={(preferReplayColors) => {
-                    update('preferReplayColors', preferReplayColors);
-                  }}
-                />
-              </SettingRow>
-              {colorSettings.map(color)}
-            </SettingSection>
-          </AccordionContent>
-        </AccordionItem>
-        <AccordionItem value="hsv">
-          <AccordionTrigger className="text-base font-semibold tracking-tight">{tc('hsv')}</AccordionTrigger>
-          <AccordionContent className="flex flex-col gap-4">
-            <SettingRow label={tc('enableHsvOverride')}>
-              <Switch
-                checked={settings.overrideHsvProfile}
-                onCheckedChange={(overrideHsvProfile) => {
-                  update('overrideHsvProfile', overrideHsvProfile);
-                }}
-              />
-            </SettingRow>
-            <SettingRow label={tc('preferReplayHsv')} detail={tc('preferReplayHsvDescription')}>
-              <Switch
-                checked={settings.preferReplayHsvProfile}
-                onCheckedChange={(preferReplayHsvProfile) => {
-                  update('preferReplayHsvProfile', preferReplayHsvProfile);
-                }}
-              />
-            </SettingRow>
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <InputGroup className="h-auto min-h-20 items-stretch">
-                <InputGroupTextarea
-                  id="viewer-hsv-profile"
-                  className="[field-sizing:fixed] max-h-40 min-h-20 resize-none overflow-auto font-mono text-xs"
-                  value={settings.hsvProfile}
-                  maxLength={MAX_HSV_PROFILE_BYTES}
-                  placeholder={tc('hsvProfilePlaceholder')}
-                  aria-label={tc('hsvProfileInput')}
-                  spellCheck={false}
-                  aria-invalid={hsvProfile?.isErr() === true}
-                  onChange={(event) => {
-                    update('hsvProfile', event.target.value);
-                  }}
-                />
-              </InputGroup>
-              {hsvProfile?.isErr() === true && (
-                <p className="text-destructive text-xs">
-                  {tc('hsvProfileInvalid', {
-                    reason: hsvProfile.error.message,
-                  })}
-                </p>
-              )}
-            </div>
-          </AccordionContent>
-        </AccordionItem>
-        <AccordionItem value="sabers">
-          <AccordionTrigger className="text-base font-semibold tracking-tight">{tc('sabers')}</AccordionTrigger>
-          <AccordionContent className="flex flex-col gap-5">
-            <Button
-              className="self-end"
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                onChange({ ...settings, ...DEFAULT_REPLAY_SABER_SETTINGS });
+    <TabsContent
+      value="cosmetics"
+      className="min-h-0 [scrollbar-gutter:stable_both-edges] overflow-y-auto data-[state=inactive]:hidden"
+    >
+      <div className="px-5 py-5">
+        <FoldedSettingsGroup>
+          <FoldedSettingsSection title={tc('environment')} {...sectionProps('environment')}>
+            <SwitchRow
+              id="settings-prefer-replay-environment"
+              title={tc('preferReplayEnvironment')}
+              checked={settings.preferReplayEnvironment}
+              onCheckedChange={(preferReplayEnvironment) => {
+                update('preferReplayEnvironment', preferReplayEnvironment);
               }}
-            >
-              <RotateCcw data-icon="inline-start" />
-              {ts('resetAll')}
-            </Button>
-            <SettingSection title={t('saber')}>
-              <SettingRow label={t('showSabers')}>
+            />
+            <SwitchRow
+              id="settings-override-environment"
+              title={tc('enableEnvironmentOverride')}
+              checked={settings.overrideEnvironment}
+              onCheckedChange={(overrideEnvironment) => {
+                update('overrideEnvironment', overrideEnvironment);
+              }}
+            />
+            {settings.overrideEnvironment && (
+              <SettingsRow
+                title={tc('stage')}
+                htmlFor="settings-environment"
+                control={
+                  <Select
+                    value={settings.environmentOverrideId}
+                    onValueChange={(environmentOverrideId) => {
+                      update('environmentOverrideId', environmentOverrideId);
+                    }}
+                  >
+                    <SelectTrigger id="settings-environment" className="w-44">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {environments.map((environment) => (
+                          <SelectItem key={environment.id} value={environment.id}>
+                            {environment.title}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                }
+              />
+            )}
+          </FoldedSettingsSection>
+          <FoldedSettingsSection
+            title={tc('colors')}
+            control={sectionReset(tc('colors'), colorSettings)}
+            {...sectionProps('colors')}
+          >
+            <SwitchRow
+              id="settings-prefer-replay-colors"
+              title={tc('preferReplayColors')}
+              checked={settings.preferReplayColors}
+              onCheckedChange={(preferReplayColors) => {
+                update('preferReplayColors', preferReplayColors);
+              }}
+            />
+            <SwitchRow
+              id="settings-custom-colors"
+              title={tc('enableColorOverrides')}
+              checked={settings.customColors}
+              onCheckedChange={(customColors) => {
+                update('customColors', customColors);
+              }}
+            />
+            {settings.customColors && colorSettings.map(color)}
+          </FoldedSettingsSection>
+          <FoldedSettingsSection title={tc('hsv')} {...sectionProps('hsv')}>
+            <SwitchRow
+              id="settings-custom-hsv"
+              title={tc('enableHsvOverride')}
+              checked={settings.overrideHsvProfile}
+              onCheckedChange={(overrideHsvProfile) => {
+                update('overrideHsvProfile', overrideHsvProfile);
+              }}
+            />
+            {settings.overrideHsvProfile && (
+              <>
+                <SwitchRow
+                  id="settings-prefer-replay-hsv"
+                  title={tc('preferReplayHsv')}
+                  description={tc('preferReplayHsvDescription')}
+                  checked={settings.preferReplayHsvProfile}
+                  onCheckedChange={(preferReplayHsvProfile) => {
+                    update('preferReplayHsvProfile', preferReplayHsvProfile);
+                  }}
+                />
+                <SettingsRow title={tc('hsvProfileInput')} htmlFor="settings-hsv-profile">
+                  <InputGroup className="h-auto min-h-20 items-stretch">
+                    <InputGroupTextarea
+                      id="settings-hsv-profile"
+                      className="[field-sizing:fixed] max-h-40 min-h-20 resize-none overflow-auto font-mono text-xs"
+                      value={settings.hsvProfile}
+                      maxLength={MAX_HSV_PROFILE_BYTES}
+                      placeholder={tc('hsvProfilePlaceholder')}
+                      spellCheck={false}
+                      aria-invalid={hsvProfile?.isErr() === true}
+                      onChange={(event) => {
+                        update('hsvProfile', event.target.value);
+                      }}
+                    />
+                  </InputGroup>
+                  {hsvProfile?.isErr() === true && (
+                    <p className="text-destructive text-xs">
+                      {tc('hsvProfileInvalid', { reason: hsvProfile.error.message })}
+                    </p>
+                  )}
+                </SettingsRow>
+              </>
+            )}
+          </FoldedSettingsSection>
+          <FoldedSettingsSection
+            title={tc('sabers')}
+            control={
+              <>
+                {sectionReset(
+                  tc('sabers'),
+                  saberSliders.map(({ key }) => key),
+                )}
                 <Switch
+                  aria-label={t('showSabers')}
                   checked={settings.showSabers}
                   onCheckedChange={(showSabers) => {
                     update('showSabers', showSabers);
                   }}
                 />
-              </SettingRow>
-              {slider('saberScale', { minimum: 0.25, maximum: 3, step: 0.01, display: percent })}
-              {slider('saberBladeLength', { minimum: 0.1, maximum: 2, step: 0.01, display: centimeters })}
-              {slider('saberBladeWidth', { minimum: 0.25, maximum: 4, step: 0.05, display: percent })}
-              {slider('saberTipWidth', { minimum: 0, maximum: 1, step: 0.01, display: percent })}
-              {slider('saberHiltLength', { minimum: 0.04, maximum: 0.4, step: 0.005, display: centimeters })}
-              {slider('saberHiltWidth', { minimum: 0.25, maximum: 3, step: 0.05, display: percent })}
-              {slider('saberRingCount', { minimum: 0, maximum: 5, step: 1, display: integer })}
-            </SettingSection>
-            <Separator />
-            <SettingSection title={t('trail')}>
-              <SettingRow label={t('showSaberTrails')}>
+              </>
+            }
+            {...sectionProps('sabers')}
+          >
+            {saberSliders.map(slider)}
+          </FoldedSettingsSection>
+          <FoldedSettingsSection
+            title={t('trail')}
+            control={
+              <>
+                {sectionReset(
+                  t('trail'),
+                  trailSliders.map(({ key }) => key),
+                )}
                 <Switch
+                  aria-label={t('showSaberTrails')}
                   checked={settings.showSaberTrails}
                   onCheckedChange={(showSaberTrails) => {
                     update('showSaberTrails', showSaberTrails);
                   }}
                 />
-              </SettingRow>
-              {slider('saberTrailDuration', { minimum: 0.05, maximum: 1, step: 0.01, display: milliseconds })}
-              {slider('saberTrailWidth', { minimum: 0.05, maximum: 1, step: 0.01, display: ofBlade })}
-              {slider('saberTrailBrightness', { minimum: 0, maximum: 2, step: 0.01, display: percent })}
-            </SettingSection>
-            <Separator />
-            <SettingSection title={t('alignment')}>
-              {slider('saberXOffset', {
-                minimum: -0.25,
-                maximum: 0.25,
-                step: 0.001,
-                display: centimeters,
-              })}
-              {slider('saberYOffset', {
-                minimum: -0.25,
-                maximum: 0.25,
-                step: 0.001,
-                display: centimeters,
-              })}
-              {slider('saberZOffset', {
-                minimum: -0.25,
-                maximum: 0.25,
-                step: 0.001,
-                display: centimeters,
-              })}
-              {slider('saberXRotation', {
-                minimum: -45,
-                maximum: 45,
-                step: 0.1,
-                display: degrees,
-              })}
-              {slider('saberYRotation', {
-                minimum: -45,
-                maximum: 45,
-                step: 0.1,
-                display: degrees,
-              })}
-              {slider('saberZRotation', {
-                minimum: -45,
-                maximum: 45,
-                step: 0.1,
-                display: degrees,
-              })}
-            </SettingSection>
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
+              </>
+            }
+            {...sectionProps('trails')}
+          >
+            {trailSliders.map(slider)}
+          </FoldedSettingsSection>
+          <FoldedSettingsSection
+            title={t('alignment')}
+            control={sectionReset(
+              t('alignment'),
+              alignmentSliders.map(({ key }) => key),
+            )}
+            {...sectionProps('alignment')}
+          >
+            {alignmentSliders.map(slider)}
+          </FoldedSettingsSection>
+        </FoldedSettingsGroup>
+      </div>
     </TabsContent>
   );
 }

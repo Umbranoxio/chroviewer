@@ -4,7 +4,7 @@ import { Pause, Play } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 
 import { HitsoundPlayer } from '../../core/clock/hitsounds';
-import { SettingRow } from './components/setting-row';
+import { SettingsRow } from './components/settings-layout';
 
 import { Button } from '@/components/ui/button';
 
@@ -80,8 +80,10 @@ export function AudioOffsetCalibration({ active, audioOffsetMs }: AudioOffsetCal
   );
 
   return (
-    <div>
-      <SettingRow label={t('audioCalibration')} detail={t('audioCalibrationDescription')}>
+    <SettingsRow
+      title={t('audioCalibration')}
+      description={t('audioCalibrationDescription')}
+      control={
         <Button
           type="button"
           variant="outline"
@@ -94,8 +96,9 @@ export function AudioOffsetCalibration({ active, audioOffsetMs }: AudioOffsetCal
           {running ? <Pause /> : <Play />}
           {t(running ? 'stopAudioCalibration' : 'startAudioCalibration')}
         </Button>
-      </SettingRow>
-      <div className="px-2 py-3" aria-hidden>
+      }
+    >
+      <div className="px-2 py-2" aria-hidden>
         <div className="bg-muted relative h-1.5 rounded-full">
           <div className="bg-foreground/40 absolute top-1/2 left-0 h-4 w-0.5 -translate-y-1/2 rounded-full" />
           <div className="bg-foreground/40 absolute top-1/2 right-0 h-4 w-0.5 -translate-y-1/2 rounded-full" />
@@ -108,6 +111,6 @@ export function AudioOffsetCalibration({ active, audioOffsetMs }: AudioOffsetCal
           />
         </div>
       </div>
-    </div>
+    </SettingsRow>
   );
 }

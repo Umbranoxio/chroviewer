@@ -1,11 +1,9 @@
 import { useFormatter, useTranslations } from 'use-intl';
 
 import { DEFAULT_REPLAY_CAMERA_SETTINGS, type ViewerSettings } from '../../../core/viewer-settings';
-import { SettingSection } from '../components/setting-section';
+import type { CameraSettingsUpdate } from '../camera-settings';
+import { SettingsSection } from '../components/settings-layout';
 import { SliderSetting } from '../components/slider-setting';
-import type { CameraSettingsUpdate } from './camera-setting-controls';
-
-import { Separator } from '@/components/ui/separator';
 
 interface PreviewCameraSettingsProps {
   hasReplay: boolean;
@@ -17,62 +15,53 @@ export function PreviewCameraSettings({ hasReplay, settings, update }: PreviewCa
   const format = useFormatter();
   const t = useTranslations('settings.camera');
   const distanceKey = hasReplay ? 'fixedCameraDistance' : 'previewCameraDistance';
-  const defaultDistance = DEFAULT_REPLAY_CAMERA_SETTINGS[distanceKey];
-  const showFixedCamera = !hasReplay || settings.replayCamera === 'static';
 
   return (
-    <>
-      <SettingSection title={t('view')}>
+    <SettingsSection title={t('view')}>
+      <SliderSetting
+        defaultValue={DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraFov}
+        id="settings-camera-fov"
+        label={t('fieldOfView')}
+        value={settings.replayCameraFov}
+        minimum={60}
+        maximum={120}
+        step={0.1}
+        display={(value) =>
+          format.number(value, {
+            style: 'unit',
+            unit: 'degree',
+            unitDisplay: 'short',
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1,
+          })
+        }
+        onChange={(replayCameraFov) => {
+          update('replayCameraFov', replayCameraFov);
+        }}
+      />
+      {(!hasReplay || settings.replayCamera === 'static') && (
         <SliderSetting
-          defaultValue={DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraFov}
-          id="replay-camera-fov"
-          label={t('fieldOfView')}
-          value={settings.replayCameraFov}
-          minimum={60}
-          maximum={120}
+          defaultValue={DEFAULT_REPLAY_CAMERA_SETTINGS[distanceKey]}
+          id="settings-camera-distance"
+          label={t('distanceFromHitPlane')}
+          value={settings[distanceKey]}
+          minimum={hasReplay ? 2 : 0}
+          maximum={10}
           step={0.1}
           display={(value) =>
             format.number(value, {
               style: 'unit',
-              unit: 'degree',
+              unit: 'meter',
               unitDisplay: 'short',
               minimumFractionDigits: 1,
               maximumFractionDigits: 1,
             })
           }
-          onChange={(replayCameraFov) => {
-            update('replayCameraFov', replayCameraFov);
+          onChange={(distance) => {
+            update(distanceKey, distance);
           }}
         />
-      </SettingSection>
-      {showFixedCamera && (
-        <>
-          <Separator />
-          <SettingSection title={t('fixedCamera')}>
-            <SliderSetting
-              defaultValue={defaultDistance}
-              id="fixed-camera-distance"
-              label={t('distanceFromHitPlane')}
-              value={settings[distanceKey]}
-              minimum={hasReplay ? 2 : 0}
-              maximum={10}
-              step={0.1}
-              display={(value) =>
-                format.number(value, {
-                  style: 'unit',
-                  unit: 'meter',
-                  unitDisplay: 'short',
-                  minimumFractionDigits: 1,
-                  maximumFractionDigits: 1,
-                })
-              }
-              onChange={(distance) => {
-                update(distanceKey, distance);
-              }}
-            />
-          </SettingSection>
-        </>
       )}
-    </>
+    </SettingsSection>
   );
 }

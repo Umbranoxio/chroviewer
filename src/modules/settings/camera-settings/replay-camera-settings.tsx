@@ -1,12 +1,8 @@
 import { useTranslations } from 'use-intl';
 
 import type { ViewerSettings } from '../../../core/viewer-settings';
-import { SettingRow } from '../components/setting-row';
-import { SettingSection } from '../components/setting-section';
-import type { CameraSettingsUpdate } from './camera-setting-controls';
-
-import { Switch } from '@/components/ui/switch';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import type { CameraSettingsUpdate } from '../camera-settings';
+import { SegmentedControl, SettingsRow, SettingsSection, SwitchRow } from '../components/settings-layout';
 
 interface ReplayCameraSettingsProps {
   settings: ViewerSettings;
@@ -14,48 +10,36 @@ interface ReplayCameraSettingsProps {
 }
 
 export function ReplayCameraSettings({ settings, update }: ReplayCameraSettingsProps) {
-  const t = useTranslations('settings');
+  const t = useTranslations('settings.camera');
   const tc = useTranslations('common');
 
-  function selectReplayCamera(value: string) {
-    switch (value) {
-      case 'static':
-      case 'follow':
-      case 'first-person':
-        update('replayCamera', value);
-    }
-  }
-
   return (
-    <SettingSection title={t('camera.replayCamera')}>
-      <div className="flex flex-col gap-2 py-2">
-        <p className="text-sm">{t('camera.mode')}</p>
-        <ToggleGroup
-          className="grid w-full grid-cols-3"
-          type="single"
-          value={settings.replayCamera}
-          aria-label={t('camera.modeLabel')}
-          onValueChange={selectReplayCamera}
-        >
-          <ToggleGroupItem className="w-full" value="static">
-            {tc('static')}
-          </ToggleGroupItem>
-          <ToggleGroupItem className="w-full" value="follow">
-            {tc('follow')}
-          </ToggleGroupItem>
-          <ToggleGroupItem className="w-full" value="first-person">
-            {tc('firstPerson')}
-          </ToggleGroupItem>
-        </ToggleGroup>
-      </div>
-      <SettingRow label={t('camera.showHeadset')}>
-        <Switch
-          checked={settings.showHeadset}
-          onCheckedChange={(showHeadset) => {
-            update('showHeadset', showHeadset);
-          }}
-        />
-      </SettingRow>
-    </SettingSection>
+    <SettingsSection title={t('replayCamera')}>
+      <SettingsRow
+        title={t('mode')}
+        control={
+          <SegmentedControl
+            label={t('modeLabel')}
+            value={settings.replayCamera}
+            options={[
+              { value: 'static', label: tc('static') },
+              { value: 'follow', label: tc('follow') },
+              { value: 'first-person', label: tc('firstPerson') },
+            ]}
+            onValueChange={(replayCamera) => {
+              update('replayCamera', replayCamera);
+            }}
+          />
+        }
+      />
+      <SwitchRow
+        id="settings-show-headset"
+        title={t('showHeadset')}
+        checked={settings.showHeadset}
+        onCheckedChange={(showHeadset) => {
+          update('showHeadset', showHeadset);
+        }}
+      />
+    </SettingsSection>
   );
 }

@@ -1,11 +1,8 @@
 import { useTranslations } from 'use-intl';
 
 import type { ViewerSettings } from '../../../core/viewer-settings';
-import { SettingSection } from '../components/setting-section';
-import type { CameraSettingsUpdate } from './camera-setting-controls';
-
-import { Switch } from '@/components/ui/switch';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import type { CameraSettingsUpdate } from '../camera-settings';
+import { SegmentedControl, SettingsRow, SettingsSection, SwitchRow } from '../components/settings-layout';
 
 interface OrthoCameraSettingsProps {
   settings: ViewerSettings;
@@ -16,47 +13,35 @@ export function OrthoCameraSettings({ settings, update }: OrthoCameraSettingsPro
   const t = useTranslations('settings.camera');
 
   return (
-    <SettingSection
-      title={t('orthoCamera')}
-      action={
-        <Switch
-          checked={settings.orthoCameraEnabled}
-          aria-label={t('showOrthoCamera')}
-          onCheckedChange={(enabled) => {
-            update('orthoCameraEnabled', enabled);
-          }}
-        />
-      }
-    >
+    <SettingsSection title={t('orthoCamera')}>
+      <SwitchRow
+        id="settings-ortho-camera"
+        title={t('showOrthoCamera')}
+        description={t('showOrthoCameraDescription')}
+        checked={settings.orthoCameraEnabled}
+        onCheckedChange={(orthoCameraEnabled) => {
+          update('orthoCameraEnabled', orthoCameraEnabled);
+        }}
+      />
       {settings.orthoCameraEnabled && (
-        <div className="flex flex-col gap-2 py-2">
-          <p className="text-sm">{t('orthographicView')}</p>
-          <ToggleGroup
-            className="grid w-full grid-cols-3"
-            type="single"
-            value={settings.orthoCameraView}
-            aria-label={t('orthographicViewLabel')}
-            onValueChange={(value) => {
-              switch (value) {
-                case 'back':
-                case 'left':
-                case 'right':
-                  update('orthoCameraView', value);
-              }
-            }}
-          >
-            <ToggleGroupItem className="w-full" value="left">
-              {t('leftView')}
-            </ToggleGroupItem>
-            <ToggleGroupItem className="w-full" value="back">
-              {t('backView')}
-            </ToggleGroupItem>
-            <ToggleGroupItem className="w-full" value="right">
-              {t('rightView')}
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </div>
+        <SettingsRow
+          title={t('orthographicView')}
+          control={
+            <SegmentedControl
+              label={t('orthographicViewLabel')}
+              value={settings.orthoCameraView}
+              options={[
+                { value: 'left', label: t('leftView') },
+                { value: 'back', label: t('backView') },
+                { value: 'right', label: t('rightView') },
+              ]}
+              onValueChange={(orthoCameraView) => {
+                update('orthoCameraView', orthoCameraView);
+              }}
+            />
+          }
+        />
       )}
-    </SettingSection>
+    </SettingsSection>
   );
 }

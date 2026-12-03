@@ -1,13 +1,9 @@
 import { useFormatter, useTranslations } from 'use-intl';
 
 import { DEFAULT_REPLAY_CAMERA_SETTINGS, type ViewerSettings } from '../../../core/viewer-settings';
-import { SettingRow } from '../components/setting-row';
-import { SettingSection } from '../components/setting-section';
+import type { CameraSettingsUpdate } from '../camera-settings';
+import { ResetButton, SettingsSection, SwitchRow } from '../components/settings-layout';
 import { SliderSetting } from '../components/slider-setting';
-import { CameraResetButton, type CameraSettingsUpdate } from './camera-setting-controls';
-
-import { Separator } from '@/components/ui/separator';
-import { Switch } from '@/components/ui/switch';
 
 interface CameraTransformSettingsProps {
   onChange: (settings: ViewerSettings) => void;
@@ -18,6 +14,16 @@ interface CameraTransformSettingsProps {
 export function CameraTransformSettings({ onChange, settings, update }: CameraTransformSettingsProps) {
   const format = useFormatter();
   const t = useTranslations('settings.camera');
+  const ts = useTranslations('settings');
+  const positionChanged =
+    settings.replayCameraXOffset !== DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraXOffset ||
+    settings.replayCameraYOffset !== DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraYOffset ||
+    settings.replayCameraDepthOffset !== DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraDepthOffset;
+  const rotationChanged =
+    settings.replayCameraXRotation !== DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraXRotation ||
+    settings.replayCameraYRotation !== DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraYRotation ||
+    settings.replayCameraZRotation !== DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraZRotation ||
+    settings.replayCameraForceUpright !== DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraForceUpright;
 
   function resetPosition() {
     onChange({
@@ -60,10 +66,19 @@ export function CameraTransformSettings({ onChange, settings, update }: CameraTr
 
   return (
     <>
-      <SettingSection title={t('positionOffset')} action={<CameraResetButton onClick={resetPosition} />}>
+      <SettingsSection
+        title={t('positionOffset')}
+        action={
+          <ResetButton
+            label={ts('resetSetting', { setting: t('positionOffset') })}
+            disabled={!positionChanged}
+            onClick={resetPosition}
+          />
+        }
+      >
         <SliderSetting
           defaultValue={DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraXOffset}
-          id="replay-camera-x-offset"
+          id="settings-camera-x-offset"
           label={t('leftRight')}
           value={settings.replayCameraXOffset}
           minimum={-10}
@@ -76,7 +91,7 @@ export function CameraTransformSettings({ onChange, settings, update }: CameraTr
         />
         <SliderSetting
           defaultValue={DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraYOffset}
-          id="replay-camera-y-offset"
+          id="settings-camera-y-offset"
           label={t('upDown')}
           value={settings.replayCameraYOffset}
           minimum={-10}
@@ -89,7 +104,7 @@ export function CameraTransformSettings({ onChange, settings, update }: CameraTr
         />
         <SliderSetting
           defaultValue={DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraDepthOffset}
-          id="replay-camera-z-offset"
+          id="settings-camera-z-offset"
           label={t('forwardBack')}
           value={settings.replayCameraDepthOffset}
           minimum={-10}
@@ -100,20 +115,28 @@ export function CameraTransformSettings({ onChange, settings, update }: CameraTr
             update('replayCameraDepthOffset', replayCameraDepthOffset);
           }}
         />
-      </SettingSection>
-      <Separator />
-      <SettingSection title={t('rotationOffset')} action={<CameraResetButton onClick={resetRotation} />}>
-        <SettingRow label={t('forceUpright')}>
-          <Switch
-            checked={settings.replayCameraForceUpright}
-            onCheckedChange={(replayCameraForceUpright) => {
-              update('replayCameraForceUpright', replayCameraForceUpright);
-            }}
+      </SettingsSection>
+      <SettingsSection
+        title={t('rotationOffset')}
+        action={
+          <ResetButton
+            label={ts('resetSetting', { setting: t('rotationOffset') })}
+            disabled={!rotationChanged}
+            onClick={resetRotation}
           />
-        </SettingRow>
+        }
+      >
+        <SwitchRow
+          id="settings-camera-force-upright"
+          title={t('forceUpright')}
+          checked={settings.replayCameraForceUpright}
+          onCheckedChange={(replayCameraForceUpright) => {
+            update('replayCameraForceUpright', replayCameraForceUpright);
+          }}
+        />
         <SliderSetting
           defaultValue={DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraXRotation}
-          id="replay-camera-x-rotation"
+          id="settings-camera-x-rotation"
           label={t('upDown')}
           value={settings.replayCameraXRotation}
           minimum={-180}
@@ -126,7 +149,7 @@ export function CameraTransformSettings({ onChange, settings, update }: CameraTr
         />
         <SliderSetting
           defaultValue={DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraYRotation}
-          id="replay-camera-y-rotation"
+          id="settings-camera-y-rotation"
           label={t('leftRight')}
           value={settings.replayCameraYRotation}
           minimum={-180}
@@ -139,7 +162,7 @@ export function CameraTransformSettings({ onChange, settings, update }: CameraTr
         />
         <SliderSetting
           defaultValue={DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraZRotation}
-          id="replay-camera-z-rotation"
+          id="settings-camera-z-rotation"
           label={t('tiltLeftRight')}
           value={settings.replayCameraZRotation}
           minimum={-180}
@@ -150,7 +173,7 @@ export function CameraTransformSettings({ onChange, settings, update }: CameraTr
             update('replayCameraZRotation', replayCameraZRotation);
           }}
         />
-      </SettingSection>
+      </SettingsSection>
     </>
   );
 }

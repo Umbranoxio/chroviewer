@@ -1,6 +1,6 @@
 import { Result, TaggedError } from 'better-result';
 
-type HitsoundSlot = 'good' | 'bad';
+export type HitsoundSlot = 'good' | 'bad';
 
 class HitsoundStorageError extends TaggedError('HitsoundStorageError')<{
   message: string;
