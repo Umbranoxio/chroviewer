@@ -1,4 +1,4 @@
-import { useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from 'react';
 
 import { CircleOff, Pause, X } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'use-intl';
@@ -19,11 +19,10 @@ interface TimelineSliderProps {
   duration: number;
   songBpm: number;
   beatStep: number;
-  reverseScroll?: boolean;
   interactive?: boolean;
   markers: TimelineMarker[];
   onSeek: (time: number) => void;
-  onSeekBeats: (beats: number) => void;
+  onWheel: (event: WheelEvent) => void;
 }
 
 interface MarkerTranslationKeys {
@@ -77,11 +76,10 @@ export function TimelineSlider({
   duration,
   songBpm,
   beatStep,
-  reverseScroll = false,
   interactive = true,
   markers,
   onSeek,
-  onSeekBeats,
+  onWheel,
 }: TimelineSliderProps) {
   const format = useFormatter();
   const locale = useLocale();
@@ -104,10 +102,7 @@ export function TimelineSlider({
       onPointerLeave={() => {
         setPreview(null);
       }}
-      onWheel={(event) => {
-        if (!interactive || event.deltaY === 0 || event.ctrlKey || event.metaKey) return;
-        onSeekBeats(Math.sign(event.deltaY) * beatStep * (reverseScroll ? -1 : 1));
-      }}
+      onWheel={interactive ? onWheel : undefined}
     >
       <Slider
         variant="transport"

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type WheelEvent } from 'react';
 
 import { Pause, Play, RotateCcw } from 'lucide-react';
 import { useTranslations } from 'use-intl';
@@ -48,11 +48,11 @@ interface TransportControlsProps {
   songVolume: number;
   hitsounds: boolean;
   hitsoundVolume: number;
-  reverseTimelineScroll: boolean;
   markers: TimelineMarker[];
   onTogglePlay: () => void;
   onSeek: (time: number) => void;
   onSeekBeats: (beats: number) => void;
+  onWheelSeek: (event: WheelEvent) => void;
   onNumeratorChange: (value: number) => void;
   onDenominatorChange: (value: number) => void;
   onCopyTimeline: (target: 'time' | 'beat') => void;
@@ -94,11 +94,11 @@ export function TransportControls({
   songVolume,
   hitsounds,
   hitsoundVolume,
-  reverseTimelineScroll,
   markers,
   onTogglePlay,
   onSeek,
   onSeekBeats,
+  onWheelSeek,
   onNumeratorChange,
   onDenominatorChange,
   onCopyTimeline,
@@ -175,11 +175,10 @@ export function TransportControls({
         duration={duration}
         songBpm={songBpm}
         beatStep={beatStep}
-        reverseScroll={reverseTimelineScroll}
         interactive={!readOnly}
         markers={markers}
         onSeek={onSeek}
-        onSeekBeats={onSeekBeats}
+        onWheel={onWheelSeek}
       />
       <Separator orientation="vertical" className="h-8 max-sm:hidden" />
       <TimelineReadout
