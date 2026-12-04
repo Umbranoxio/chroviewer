@@ -228,6 +228,10 @@ export class ReplayView {
     this.cameraController.setPreviewCameraDistanceOverride(distance);
   }
 
+  setStaticCameraFocus(zoom: number, focus: Vector3 | null) {
+    this.cameraController.setStaticFocus(zoom, focus);
+  }
+
   setCameraMode(mode: ReplayCameraMode) {
     this.cameraController.setMode(mode);
     this.updateHeadsetVisibility();

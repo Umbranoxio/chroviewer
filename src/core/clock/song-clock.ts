@@ -10,6 +10,16 @@ import {
   transportSetRate,
 } from './transport';
 
+export interface LoopWindow {
+  start: number;
+  end: number;
+}
+
+export function loopWindow(center: number, length: number, duration: number): LoopWindow {
+  const start = Math.min(Math.max(center - length / 2, 0), Math.max(duration - length, 0));
+  return { start, end: Math.min(start + length, duration) };
+}
+
 export interface SongClock {
   duration: number;
   audioBlocked(): boolean;
@@ -23,6 +33,8 @@ export interface SongClock {
   setRate(rate: number): void;
   setVolume(volume: number): void;
   setAudioOffset(offset: number): void;
+  setLoop(loop: LoopWindow | null): void;
+  getLoop(): LoopWindow | null;
   unlockAudio(): Promise<boolean>;
   dispose(): void;
 }
@@ -41,12 +53,19 @@ export interface ClockDriver {
 export function createClock(duration: number, songBpm: number, driver: ClockDriver): SongClock {
   let state = createTransport();
   let audioOffset = 0;
+  let loop: LoopWindow | null = null;
 
   const clamp = (songTime: number) => Math.min(Math.max(songTime, 0), duration);
 
   function syncEnd() {
+    if (!state.playing) return;
     const now = driver.now();
-    if (state.playing && songTimeAt(state, now) >= duration) {
+    const songTime = songTimeAt(state, now);
+    if (loop !== null && songTime >= loop.end) {
+      state = transportSeek(state, now, loop.start + ((songTime - loop.start) % (loop.end - loop.start)));
+      driver.stop?.();
+      driver.start?.(state.anchorSongTime, state.rate, audioOffset);
+    } else if (songTime >= duration) {
       state = transportSeek(transportPause(state, now), now, duration);
       driver.stop?.();
     }
@@ -107,6 +126,10 @@ export function createClock(duration: number, songBpm: number, driver: ClockDriv
       driver.stop?.();
       driver.start?.(songTime, state.rate, audioOffset);
     },
+    setLoop: (next) => {
+      loop = next !== null && next.end > next.start ? next : null;
+    },
+    getLoop: () => loop,
     unlockAudio: async () => {
       const wasBlocked = driver.audioBlocked?.() ?? false;
       const unlocked = (await driver.unlockAudio?.()) ?? true;

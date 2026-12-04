@@ -18,12 +18,10 @@ import type {
 } from '../../sources/source-types';
 import { parseMapPackage } from './parse-map-package';
 import { sourceErrorMessage } from './source-error-message';
+import type { ViewerSearch } from './viewer-search';
 import type { DifficultyRow, MapIdentity, MapMeta, ViewerSourceLink } from './viewer-types';
 
-export interface PendingSharedView {
-  autoplay?: boolean;
-  beat?: number;
-}
+export type PendingSharedView = Pick<ViewerSearch, 'autoplay' | 'beat' | 'time' | 'speed' | 'loop'>;
 
 export interface LoadedSourceContext {
   identity?: MapIdentity;

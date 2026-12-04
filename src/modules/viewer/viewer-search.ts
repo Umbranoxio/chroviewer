@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 
 import type { DifficultyRank } from '../../core/beatmap/info';
+import { MAX_PLAYBACK_RATE, MIN_PLAYBACK_RATE } from '../../core/clock/transport';
 import type { SharedViewerSettings } from '../../core/share-link';
 import { viewerSettingsPatchSchema } from '../../core/viewer-settings';
 
@@ -17,7 +18,7 @@ const mapKeySchema = z.pipe(
   z.transform((value) => value.toLowerCase()),
 );
 const scoreIdSchema = searchIdentifierSchema.check(z.regex(/^\d+$/));
-const loopbackHostnames = new Set(['localhost', '127.0.0.1', '[::1]']);
+export const loopbackHostnames = new Set(['localhost', '127.0.0.1', '[::1]']);
 const remoteSourceUrlSchema = z.pipe(
   z.string().check(z.maxLength(4096)),
   z.url({ protocol: /^https?$/ }).check(
@@ -30,6 +31,14 @@ const remoteSourceUrlSchema = z.pipe(
 );
 const mapSourceSchema = z.union([mapKeySchema, remoteSourceUrlSchema]);
 const nonnegativeNumberSchema = z.number().check(z.nonnegative());
+const playbackRateSchema = z.pipe(
+  z.number().check(z.positive()),
+  z.transform((rate) => Math.min(Math.max(rate, MIN_PLAYBACK_RATE), MAX_PLAYBACK_RATE)),
+);
+const zoomSchema = z.pipe(
+  z.number().check(z.positive()),
+  z.transform((zoom) => Math.min(Math.max(zoom, 1), 6)),
+);
 const difficultyRankSchema = z.union([z.literal(1), z.literal(3), z.literal(5), z.literal(7), z.literal(9)]);
 const characteristicSchema = z.string().check(z.minLength(1), z.maxLength(128));
 const liveIdSchema = searchIdentifierSchema.check(z.minLength(1), z.maxLength(128));
@@ -45,6 +54,13 @@ export const viewerSearchSchema = z.pipe(
     difficulty: z.catch(z.optional(difficultyRankSchema), undefined),
     characteristic: z.catch(z.optional(characteristicSchema), undefined),
     beat: z.catch(z.optional(nonnegativeNumberSchema), undefined),
+    time: z.catch(z.optional(nonnegativeNumberSchema), undefined),
+    speed: z.catch(z.optional(playbackRateSchema), undefined),
+    loop: z.catch(z.optional(z.number().check(z.positive())), undefined),
+    mark: z.catch(z.optional(z.boolean()), undefined),
+    slice: z.catch(z.optional(z.boolean()), undefined),
+    embed: z.catch(z.optional(z.boolean()), undefined),
+    zoom: z.catch(z.optional(zoomSchema), undefined),
     autoplay: z.catch(z.optional(z.boolean()), undefined),
     lightshow: z.catch(z.optional(z.literal('full-lightshow')), undefined),
     settings: z.catch(z.optional(viewerSettingsPatchSchema), undefined),
@@ -66,6 +82,13 @@ export const viewerSearchSchema = z.pipe(
         difficulty: undefined,
         characteristic: undefined,
         beat: undefined,
+        time: undefined,
+        speed: undefined,
+        loop: undefined,
+        mark: undefined,
+        slice: undefined,
+        embed: undefined,
+        zoom: undefined,
         autoplay: undefined,
         playerId: undefined,
         tournamentId: undefined,
@@ -85,6 +108,12 @@ export const viewerSearchSchema = z.pipe(
         difficulty: undefined,
         characteristic: undefined,
         beat: undefined,
+        time: undefined,
+        speed: undefined,
+        loop: undefined,
+        mark: undefined,
+        slice: undefined,
+        zoom: undefined,
       };
     }
     if (search.replayUrl !== undefined)

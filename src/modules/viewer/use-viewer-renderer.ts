@@ -87,6 +87,7 @@ export function useViewerRenderer({
       view.setScreenDisplacementEffects(settingsRef.current.screenDisplacementEffects);
       view.setPreviewHitNotes(settingsRef.current.previewHitNotes);
       view.setPreviewHitLine(settingsRef.current.previewHitLine);
+      view.setShowHitboxes(settingsRef.current.showHitboxes);
       view.setPreviewNotesLookAtPlayer(settingsRef.current.previewNotesLookAtPlayer);
       viewerRef.current = { view, lifecycle };
       setViewerReady(true);

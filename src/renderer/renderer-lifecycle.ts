@@ -111,6 +111,12 @@ export class RendererLifecycle {
     this.fallbackCamera.updateProjectionMatrix();
   }
 
+  renderNow() {
+    if (this.renderer === null || this.view === null || this.contextLost) return false;
+    this.view.render(this.renderer);
+    return true;
+  }
+
   private readonly frame = (timestamp: number) => {
     this.frameHandle = null;
     if (this.contextLost || document.hidden) return;

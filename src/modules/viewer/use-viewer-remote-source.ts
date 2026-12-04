@@ -46,9 +46,9 @@ type RemoteSourceCommand = { requestId: number } & (
   | { type: 'lookup'; lookup: MapLookup }
   | { type: 'input'; input: string; source: ViewerSource }
   | { type: 'shared-map'; mapSource: string }
-  | { type: 'shared-replay'; replayUrl: string; beat?: number; autoplay?: boolean }
-  | { type: 'shared-score'; scoreId: string; beat?: number; autoplay?: boolean }
-  | { type: 'shared-beatleader'; scoreId: string; beat?: number; autoplay?: boolean }
+  | { type: 'shared-replay'; replayUrl: string; pending: PendingSharedView }
+  | { type: 'shared-score'; scoreId: string; pending: PendingSharedView }
+  | { type: 'shared-beatleader'; scoreId: string; pending: PendingSharedView }
 );
 
 export interface SourceDownload {
@@ -127,11 +127,7 @@ export function useViewerRemoteSource({
     });
   }
 
-  async function loadScoreSaberScore(
-    requestId: number,
-    scoreId: string,
-    pending: { beat?: number; autoplay?: boolean } = {},
-  ) {
+  async function loadScoreSaberScore(requestId: number, scoreId: string, pending: PendingSharedView = {}) {
     if (!isViewerSourceEnabled('scoresaber')) return disabledSource('scoresaber');
     return Result.gen(async function* () {
       const metadataPromise = fetchScoreSaberReplayMetadata(scoreId, downloadOptions('scoresaber', requestId));
@@ -187,11 +183,7 @@ export function useViewerRemoteSource({
     });
   }
 
-  async function loadBeatLeaderScore(
-    requestId: number,
-    scoreId: string,
-    pending: { beat?: number; autoplay?: boolean } = {},
-  ) {
+  async function loadBeatLeaderScore(requestId: number, scoreId: string, pending: PendingSharedView = {}) {
     if (!isViewerSourceEnabled('beatleader')) return disabledSource('beatleader');
     return Result.gen(async function* () {
       const metadataPromise = fetchBeatLeaderReplayMetadata(scoreId, downloadOptions('beatleader', requestId));
@@ -235,7 +227,7 @@ export function useViewerRemoteSource({
   async function loadReplayData(
     requestId: number,
     data: ArrayBuffer,
-    pending: { beat?: number; autoplay?: boolean } = {},
+    pending: PendingSharedView = {},
     sourceLink?: ViewerSourceLink,
   ) {
     return Result.gen(async function* () {
@@ -264,11 +256,7 @@ export function useViewerRemoteSource({
     });
   }
 
-  async function loadReplayUrl(
-    requestId: number,
-    replayUrl: string,
-    pending: { beat?: number; autoplay?: boolean } = {},
-  ) {
+  async function loadReplayUrl(requestId: number, replayUrl: string, pending: PendingSharedView = {}) {
     return Result.gen(async function* () {
       const data = yield* Result.await(
         requestArrayBuffer(sourceDownloadUrl(replayUrl), {
@@ -430,20 +418,11 @@ export function useViewerRemoteSource({
       case 'shared-map':
         return loadSharedMap(command.requestId, command.mapSource);
       case 'shared-replay':
-        return loadReplayUrl(command.requestId, command.replayUrl, {
-          beat: command.beat,
-          autoplay: command.autoplay,
-        });
+        return loadReplayUrl(command.requestId, command.replayUrl, command.pending);
       case 'shared-score':
-        return loadScoreSaberScore(command.requestId, command.scoreId, {
-          beat: command.beat,
-          autoplay: command.autoplay,
-        });
+        return loadScoreSaberScore(command.requestId, command.scoreId, command.pending);
       case 'shared-beatleader':
-        return loadBeatLeaderScore(command.requestId, command.scoreId, {
-          beat: command.beat,
-          autoplay: command.autoplay,
-        });
+        return loadBeatLeaderScore(command.requestId, command.scoreId, command.pending);
     }
   }
 
@@ -503,6 +482,13 @@ export function useViewerRemoteSource({
   }
 
   useEffect(() => {
+    const pending: PendingSharedView = {
+      autoplay: search.autoplay,
+      beat: search.beat,
+      time: search.time,
+      speed: search.speed,
+      loop: search.loop,
+    };
     if (search.replayUrl !== undefined) {
       const requestId = beginSourceRequest();
       const sharedSettings = search.settings;
@@ -513,8 +499,7 @@ export function useViewerRemoteSource({
       sourceMutation.mutate({
         type: 'shared-replay',
         replayUrl: search.replayUrl,
-        beat: search.beat,
-        autoplay: search.autoplay,
+        pending,
         requestId,
       });
       return;
@@ -529,8 +514,7 @@ export function useViewerRemoteSource({
       sourceMutation.mutate({
         type: 'shared-score',
         scoreId: search.scoreId,
-        beat: search.beat,
-        autoplay: search.autoplay,
+        pending,
         requestId,
       });
       return;
@@ -545,8 +529,7 @@ export function useViewerRemoteSource({
       sourceMutation.mutate({
         type: 'shared-beatleader',
         scoreId: search.scoreIdBL,
-        beat: search.beat,
-        autoplay: search.autoplay,
+        pending,
         requestId,
       });
       return;
@@ -557,10 +540,7 @@ export function useViewerRemoteSource({
     if (sharedSettings !== undefined) {
       setSettings((current) => applySharedViewerSettings(current, sharedSettings));
     }
-    pendingSharedViewRef.current = {
-      autoplay: search.autoplay,
-      beat: search.beat,
-    };
+    pendingSharedViewRef.current = pending;
     setSourceInput(search.map);
     sourceMutation.mutate({ type: 'shared-map', mapSource: search.map, requestId });
   }, []);

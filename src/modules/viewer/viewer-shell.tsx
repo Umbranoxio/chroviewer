@@ -25,6 +25,7 @@ import { useTranslations } from 'use-intl';
 
 import { difficultyRank } from '../../core/beatmap/info';
 import { isForcedLightshowMode, type LightshowMode } from '../../core/lighting/basic-light';
+import { closestCut, cutAngleTolerance, cutSlice } from '../../core/replay/cut-slice';
 import { loadViewerSettings } from '../../core/viewer-settings';
 import { environmentCatalog } from '../../renderer/environment/environment-catalog';
 import { LudusPlayState } from '../live/generated/proto/scoresaber/live/v1/common_pb';
@@ -42,11 +43,13 @@ import {
   parseWatchPartyViewerSettings,
   preserveLocalWatchPartyViewerSettings,
 } from '../watch-party/watch-party-viewer-settings';
+import { CutMarker } from './components/cut-marker';
 import { MapSummaryCard } from './components/map-summary-card';
 import { ReplayOrthoOverlay } from './components/replay-ortho-overlay';
 import { SourcePicker } from './components/source-picker';
 import { ViewerActions } from './components/viewer-actions';
 import { ViewerOverlay } from './components/viewer-overlay';
+import { useLoopCapture } from './loop-capture';
 import { buildTimelineMarkers } from './timeline-markers';
 import { TransportControls } from './transport/transport-controls';
 import { useSongTransport } from './use-song-transport';
@@ -69,6 +72,7 @@ export function ViewerShell() {
   const commonT = useTranslations('common');
   const partyT = useTranslations('watchParty');
   const partyActive = search.party !== undefined;
+  const embedded = search.embed === true;
   const [settings, setSettings] = useState(() => {
     const saved = loadViewerSettings();
     return search.lightshow === 'full-lightshow' ? { ...saved, staticLights: false } : saved;
@@ -326,7 +330,7 @@ export function ViewerShell() {
     autoHide: remoteActive ? false : settings.autoHide,
     beatStep: transport.beatStepNumerator / transport.beatStepDenominator,
     playing: transport.playing,
-    transportReadOnly: remoteActive,
+    transportReadOnly: remoteActive || embedded,
     setActivePanel,
     setChromeVisible,
     triggerRef,
@@ -341,7 +345,8 @@ export function ViewerShell() {
   const displayBeat = quantizedBeatAt(transport.time, sources.songBpm, beatStep);
 
   function seekByWheel(event: ReactWheelEvent) {
-    if (remoteActive || session.selectedKey === '' || event.deltaY === 0 || event.ctrlKey || event.metaKey) return;
+    if (remoteActive || embedded || session.selectedKey === '' || event.deltaY === 0 || event.ctrlKey || event.metaKey)
+      return;
     transport.seekBeats(
       Math.sign(event.deltaY) * beatStep * (settings.reverseTimelineScroll ? -1 : 1),
       sources.songBpm,
@@ -352,6 +357,37 @@ export function ViewerShell() {
     [session.selectedKey, sources.rows],
   );
   const replay = sources.replayRef.current;
+  const markedCut = useMemo(
+    () =>
+      search.mark !== true || search.time === undefined || replay === null
+        ? undefined
+        : closestCut(replay.notes, search.time),
+    [replay, search.mark, search.time],
+  );
+  const markReach = search.loop === undefined ? 0.25 : search.loop / 4;
+  const cutSliceOverlay = useMemo(
+    () =>
+      markedCut === undefined || search.loop === undefined || search.slice !== true || replay === null
+        ? null
+        : cutSlice(markedCut, cutAngleTolerance(replay.metadata.modifiers)),
+    [markedCut, replay, search.loop, search.slice],
+  );
+  const cutMarkerRef = useRef<HTMLDivElement>(null);
+  useLoopCapture({
+    enabled: embedded && search.loop !== undefined,
+    looping: transport.looping,
+    canvasRef: session.canvasRef,
+    clockRef: transport.clockRef,
+    viewerRef: session.viewerRef,
+    markerRef: cutMarkerRef,
+    cut: markedCut,
+    reach: markReach,
+    slice: cutSliceOverlay,
+  });
+  useEffect(() => {
+    if (search.zoom === undefined) return;
+    session.viewerRef.current?.view.setStaticReplayCameraFocus(search.zoom, markedCut?.cutPoint ?? null);
+  }, [markedCut, search.zoom, session.viewerReady]);
   const replayNoteCount = replay?.notes.length ?? 0;
   const replayPauseCount = replay?.pauses.length ?? 0;
   const latestPauseDuration = replay?.pauses.at(-1)?.duration;
@@ -489,6 +525,16 @@ export function ViewerShell() {
           }}
           onWheel={seekByWheel}
         />
+        {markedCut !== undefined && session.selectedKey !== '' && (
+          <CutMarker
+            clockRef={transport.clockRef}
+            cut={markedCut}
+            markerRef={cutMarkerRef}
+            reach={markReach}
+            slice={cutSliceOverlay}
+            viewerRef={session.viewerRef}
+          />
+        )}
       </div>
 
       {settings.orthoCameraEnabled &&
@@ -598,7 +644,7 @@ export function ViewerShell() {
         }}
       />
 
-      {(showMapCard || remoteActive) && (
+      {!embedded && (showMapCard || remoteActive) && (
         <div
           className={cn(
             'fixed left-3 top-3 z-30 flex max-h-[calc(100dvh-1.5rem)] flex-col items-start gap-2 transition duration-200 max-sm:left-2 max-sm:top-2 max-sm:max-h-[calc(100dvh-1rem)]',
@@ -704,30 +750,33 @@ export function ViewerShell() {
         </div>
       )}
 
-      <ViewerActions
-        aboutOpen={activePanel === 'about'}
-        aboutTriggerVisible={!sourcePickerVisible}
-        chromeVisible={chromeVisible}
-        hasMap={showMapCard}
-        shareEnabled={!partyActive}
-        settingsOpen={settingsOpen}
-        shareCategories={share.shareCategories}
-        shareIncludeTimecode={share.includeTimecode}
-        shareOpen={activePanel === 'share'}
-        shareUrl={share.shareUrl}
-        onAboutOpenChange={(open) => {
-          setActivePanel(open ? 'about' : null);
-        }}
-        onCopyShare={share.copyShareLink}
-        onSettingsClick={toggleSettings}
-        onShareCategoriesChange={share.setShareCategories}
-        onShareIncludeTimecodeChange={share.setIncludeTimecode}
-        onShareOpenChange={(open) => {
-          setActivePanel(open ? 'share' : null);
-        }}
-      />
+      {!embedded && (
+        <ViewerActions
+          aboutOpen={activePanel === 'about'}
+          aboutTriggerVisible={!sourcePickerVisible}
+          chromeVisible={chromeVisible}
+          hasMap={showMapCard}
+          shareEnabled={!partyActive}
+          settingsOpen={settingsOpen}
+          shareCategories={share.shareCategories}
+          shareIncludeTimecode={share.includeTimecode}
+          shareOpen={activePanel === 'share'}
+          shareUrl={share.shareUrl}
+          onAboutOpenChange={(open) => {
+            setActivePanel(open ? 'about' : null);
+          }}
+          onCopyShare={share.copyShareLink}
+          onSettingsClick={toggleSettings}
+          onShareCategoriesChange={share.setShareCategories}
+          onShareIncludeTimecodeChange={share.setIncludeTimecode}
+          onShareOpenChange={(open) => {
+            setActivePanel(open ? 'share' : null);
+          }}
+        />
+      )}
 
-      {session.selectedKey !== '' &&
+      {!embedded &&
+        session.selectedKey !== '' &&
         (!partyActive || (party.mapReady && (partyIsHost || party.serverState?.mapRevealed === true))) && (
           <TransportControls
             mode={partyActive ? 'party' : liveActive ? 'live' : 'playback'}

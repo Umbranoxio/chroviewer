@@ -13,6 +13,7 @@ export function settingsForShareCategories(
       hitsounds: settings.hitsounds,
       previewHitNotes: settings.previewHitNotes,
       previewHitLine: settings.previewHitLine,
+      showHitboxes: settings.showHitboxes,
       previewNotesLookAtPlayer: settings.previewNotesLookAtPlayer,
     });
   }

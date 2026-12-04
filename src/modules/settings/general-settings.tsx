@@ -76,6 +76,17 @@ export function GeneralSettings({ active, settings, isMapPreview, onChange }: Ge
             />
           </SettingsSection>
         )}
+        <SettingsSection title={t('notes')}>
+          <SwitchRow
+            id="settings-hitboxes"
+            title={t('hitboxes')}
+            description={t('hitboxesDescription')}
+            checked={settings.showHitboxes}
+            onCheckedChange={(showHitboxes) => {
+              update('showHitboxes', showHitboxes);
+            }}
+          />
+        </SettingsSection>
         <SettingsSection title={t('interface')}>
           <SwitchRow
             id="settings-auto-hide"

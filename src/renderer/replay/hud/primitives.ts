@@ -67,6 +67,12 @@ export function rankFor(accuracy: number) {
   return 'E';
 }
 
+let syncingHudTexts = 0;
+
+export function hudTextSyncing() {
+  return syncingHudTexts > 0;
+}
+
 export function hudText(
   text: string,
   fontSize: number,
@@ -94,6 +100,12 @@ export function hudText(
   mesh.renderOrder = 1000;
   mesh.frustumCulled = false;
   mesh.layers.set(MAIN_ONLY_LAYER);
+  mesh.addEventListener('syncstart', () => {
+    syncingHudTexts++;
+  });
+  mesh.addEventListener('synccomplete', () => {
+    syncingHudTexts--;
+  });
   if (sync) mesh.sync();
   return mesh;
 }

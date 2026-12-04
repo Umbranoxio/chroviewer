@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { songBpmTimeToSeconds } from '../../core/beatmap/bpm';
 import type { HitsoundEvent } from '../../core/clock/hitsounds';
-import { createAudioClock, createSilentClock, type SongClock } from '../../core/clock/song-clock';
+import { createAudioClock, createSilentClock, loopWindow, type SongClock } from '../../core/clock/song-clock';
 import type { LightshowMode } from '../../core/lighting/basic-light';
 import type { ViewerSettings } from '../../core/viewer-settings';
 import { useHitsoundPlayback } from './use-hitsound-playback';
@@ -35,22 +35,22 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
   const [beatStepDenominator, setBeatStepDenominator] = useState(4);
   const [playing, setPlaying] = useState(false);
   const [playbackRate, setPlaybackRateState] = useState(1);
+  const [looping, setLooping] = useState(false);
+  const muted = looping || settings.masterMuted;
   const hitsounds = useHitsoundPlayback({
     audioOffset: settings.audioOffsetMs / 1000,
     clockRef,
     lightshowModeRef,
     settingsRef,
-    volume: settings.masterMuted ? 0 : settings.masterVolume * settings.hitsoundVolume,
+    volume: muted ? 0 : settings.masterVolume * settings.hitsoundVolume,
     hitsoundPreset: settings.hitsoundPreset,
     customGoodHitsound: settings.customGoodHitsound,
     customBadHitsound: settings.customBadHitsound,
   });
 
   useEffect(() => {
-    clockRef.current?.setVolume(
-      settings.masterMuted || settings.songMuted ? 0 : settings.masterVolume * settings.songVolume,
-    );
-  }, [settings.masterMuted, settings.masterVolume, settings.songMuted, settings.songVolume]);
+    clockRef.current?.setVolume(muted || settings.songMuted ? 0 : settings.masterVolume * settings.songVolume);
+  }, [muted, settings.masterVolume, settings.songMuted, settings.songVolume]);
 
   useEffect(() => {
     clockRef.current?.setAudioOffset(settings.audioOffsetMs / 1000);
@@ -118,6 +118,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     hitsounds.clear();
     disposeClock();
     autoplayRef.current = false;
+    setLooping(false);
     setDuration(0);
     setTime(0);
     setStarted(false);
@@ -155,6 +156,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     clock.setRate(playbackRate);
     clockRef.current = clock;
     autoplayRef.current = false;
+    setLooping(false);
     hitsounds.load(options.hitsoundEvents);
     setDuration(clock.duration);
     setTime(0);
@@ -183,9 +185,27 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     return nextPlaying;
   }
 
+  function endLoop(clock: SongClock) {
+    clock.setLoop(null);
+    hitsounds.seek(clock.currentTime());
+    setLooping(false);
+  }
+
+  function startLoop(center: number, length: number) {
+    const clock = clockRef.current;
+    if (clock === null) return;
+    const loop = loopWindow(center, length, clock.duration);
+    seek(loop.start);
+    clock.setVolume(0);
+    play();
+    clock.setLoop(loop);
+    setLooping(true);
+  }
+
   function pause() {
     const clock = clockRef.current;
     if (clock === null) return false;
+    endLoop(clock);
     if (clock.isPlaying()) clock.pause();
     autoplayRef.current = false;
     setAudioBlocked(false);
@@ -225,6 +245,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
   function seek(target: number) {
     const clock = clockRef.current;
     if (clock === null) return;
+    endLoop(clock);
     const next = Math.min(Math.max(target, 0), clock.duration);
     clock.seek(next);
     hitsounds.seek(next);
@@ -244,7 +265,10 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
 
   function setPlaybackRate(rate: number) {
     setPlaybackRateState(rate);
-    clockRef.current?.setRate(rate);
+    const clock = clockRef.current;
+    if (clock === null) return;
+    endLoop(clock);
+    clock.setRate(rate);
   }
 
   return {
@@ -256,6 +280,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     duration,
     ended: duration > 0 && time >= duration && !playing,
     load,
+    looping,
     playbackRate,
     pause,
     play,
@@ -266,6 +291,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     setBeatStepNumerator,
     setHitsoundEvents,
     setPlaybackRate,
+    startLoop,
     started,
     stop,
     time,

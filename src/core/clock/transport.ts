@@ -1,3 +1,6 @@
+export const MIN_PLAYBACK_RATE = 0.01;
+export const MAX_PLAYBACK_RATE = 2;
+
 export interface TransportState {
   playing: boolean;
   rate: number;
