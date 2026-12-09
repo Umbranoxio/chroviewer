@@ -295,6 +295,8 @@
       "difficulty": "Difficulty",
       "collapseInfo": "Collapse map information",
       "expandInfo": "Expand map information",
+      "exitFullscreen": "Exit fullscreen",
+      "fullscreen": "Fullscreen",
       "mappedBy": "mapped by {mapper}",
       "openBeatSaver": "Open map on BeatSaver",
       "openScoreSaber": "Open leaderboard on ScoreSaber",

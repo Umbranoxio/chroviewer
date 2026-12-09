@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ComponentProps, type MouseEventHandler } from 'react';
 
 import { Result } from 'better-result';
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Disc3, Hash, Settings } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, ChevronUp, Disc3, Hash, Maximize, Minimize, Settings } from 'lucide-react';
 import { useTranslations } from 'use-intl';
+
+import { toggleFullscreen, useFullscreen } from '../fullscreen';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -78,6 +80,7 @@ export function MapSummaryCard({
   const difficultyItems = options.map((option) => ({ value: option.key, label: option.label }));
   const [hashCopied, setHashCopied] = useState(false);
   const [mobileCollapsed, setMobileCollapsed] = useState(false);
+  const fullscreen = useFullscreen();
   const copyTimeoutRef = useRef(0);
   const mapUrl = mapKey === null ? null : `https://beatsaver.com/maps/${mapKey}`;
 
@@ -127,6 +130,18 @@ export function MapSummaryCard({
         >
           <Settings />
         </Button>
+        {document.fullscreenEnabled && (
+          <Button
+            className="size-6"
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t(fullscreen ? 'exitFullscreen' : 'fullscreen')}
+            title={t(fullscreen ? 'exitFullscreen' : 'fullscreen')}
+            onClick={toggleFullscreen}
+          >
+            {fullscreen ? <Minimize /> : <Maximize />}
+          </Button>
+        )}
         <Button
           className="size-6"
           variant="ghost"

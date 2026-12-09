@@ -1,5 +1,6 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react';
 
+import { toggleFullscreen } from './fullscreen';
 import type { ViewerPanel } from './viewer-types';
 
 interface ViewerControlsOptions {
@@ -67,10 +68,8 @@ export function useViewerControls({
       else if (event.key === 'ArrowRight') onSeekBeats(beatStep);
       else if (key === 'm') onToggleHitsounds();
       else if (key === 'h') setChromeVisible((visible) => !visible);
-      else if (key === 'f') {
-        if (document.fullscreenElement === null) void document.documentElement.requestFullscreen();
-        else void document.exitFullscreen();
-      } else if (event.key === '?') {
+      else if (key === 'f') toggleFullscreen();
+      else if (event.key === '?') {
         triggerRef.current = null;
         setActivePanel((panel) => (panel === 'about' ? null : 'about'));
       }
