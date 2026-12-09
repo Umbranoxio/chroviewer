@@ -27,6 +27,7 @@ import {
 } from 'three';
 
 import {
+  createGlowingMaterial,
   createLightningMaterial,
   createOpaqueCloudMaterial,
   createRainMaterial,
@@ -78,6 +79,9 @@ export function createEnvironmentMaterial(
     case 'lightTubeTransparent':
     case 'fakeGlow':
       material = shader = createLightEnvironmentMaterial(data, context, color);
+      break;
+    case 'glowing':
+      material = shader = createGlowingMaterial(color, data.colors._Color?.[3] ?? 1);
       break;
     case 'customParticles':
       material = shader = createParticleEnvironmentMaterial(data, context, color);

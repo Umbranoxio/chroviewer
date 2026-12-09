@@ -90,6 +90,16 @@ void main() {
 }
 `;
 
+export const GLOWING_SURFACE_FRAG = /* glsl */ `
+uniform float _ColorMultiplier;
+${BASE_COLOR_CHUNK}
+${ACES_CHUNK}
+void main() {
+  gl_FragColor = vec4(chroToneMap(baseColor()), _ColorMultiplier);
+  #include <colorspace_fragment>
+}
+`;
+
 export const FAKE_GLOW_FRAG = /* glsl */ `
 uniform float _ColorMultiplier;
 uniform float _BloomType;

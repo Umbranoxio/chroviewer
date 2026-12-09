@@ -945,18 +945,9 @@ function glowingMaterial(color: ChromaMaterial['color']): EnvironmentMaterialDat
   return {
     name: '__chroma_Glowing',
     shader: 'ChroMapper/Glowing',
-    family: 'fakeGlow',
+    family: 'glowing',
     colors: { _Color: [...(color ?? [0, 0, 0, 0])] },
-    floats: {
-      _BloomType: 0,
-      _BloomWhiteMultiplier: 1,
-      _CullMode: 2,
-      _EnableFog: 0,
-      _FogStartOffset: Number.POSITIVE_INFINITY,
-      _FogScale: 1,
-      _ZTest: 4,
-      _ZWrite: 1,
-    },
+    floats: { _CullMode: 2, _ZWrite: 1 },
     keywords: [],
   };
 }

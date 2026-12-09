@@ -7,6 +7,7 @@ export type MaterialFamily =
   | 'lightTubeOpaque'
   | 'lightTubeTransparent'
   | 'fakeGlow'
+  | 'glowing'
   | 'customParticles'
   | 'rain'
   | 'lightning'

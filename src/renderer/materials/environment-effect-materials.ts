@@ -16,6 +16,7 @@ import {
 import {
   FAKE_GLOW_FRAG,
   FAKE_GLOW_VERT,
+  GLOWING_SURFACE_FRAG,
   OPAQUE_LIGHT_FRAG,
   PARAMETRIC_BOX_VERT,
   TRANSPARENT_LIGHT_FRAG,
@@ -88,6 +89,17 @@ export function createOpaqueLightMaterial(
       _AlphaWidth: { value: new Vector4(...alphaWidth) },
     },
     defines: { OPAQUE_LENGTH_FACTOR: 1 },
+  });
+}
+
+export function createGlowingMaterial(color: Rgb, alpha: number) {
+  return new ShaderMaterial({
+    vertexShader: OBJECT_VERT,
+    fragmentShader: GLOWING_SURFACE_FRAG,
+    uniforms: {
+      _Color: { value: linearColor(color) },
+      _ColorMultiplier: { value: alpha },
+    },
   });
 }
 
