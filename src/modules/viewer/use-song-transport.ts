@@ -222,6 +222,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     if (clock === null) return false;
     endLoop(clock);
     if (clock.isPlaying()) clock.pause();
+    hitsounds.suspend();
     autoplayRef.current = false;
     setAudioBlocked(false);
     setPlaying(false);
