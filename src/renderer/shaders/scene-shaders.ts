@@ -385,7 +385,6 @@ ${FOG_CHUNK}
 ${DXT5_NORMAL_CHUNK}
 void main() {
   vec2 screenUV = vScreenPos.xy / vScreenPos.w;
-  screenUV.x = 1.0 - screenUV.x;
   #ifdef NORMAL_TEXTURE
   float scrollTime = _TimeSeconds * 0.05;
   vec2 baseNormalUv = vUv * _NormalScale + _NormalOffset + _TextureScrolling * scrollTime;

@@ -452,7 +452,6 @@ export class BloomfogPipeline {
   }
 
   render(renderer: WebGLRenderer, camera: PerspectiveCamera, lights: readonly LightSegment[]) {
-    camera.updateMatrixWorld();
     const projection = this.captureProjection.copy(camera.projectionMatrix);
     const elements = projection.elements;
     const tanHalf = Math.tan(BLOOMFOG_CAPTURE_FOV * 0.5 * (Math.PI / 180));

@@ -219,7 +219,7 @@ export function createEnvironmentMaterial(
       !isTransparentLight &&
       data.family !== 'stencil' &&
       data.family !== 'rain' &&
-      data.floats._ZWrite !== 0);
+      (data.floats._CustomZWrite ?? data.floats._ZWrite) !== 0);
   const stencilComp = data.floats._StencilComp ?? 8;
   const stencilPass = data.floats._StencilPass ?? 0;
   if (stencilComp !== 8 || stencilPass !== 0) {
