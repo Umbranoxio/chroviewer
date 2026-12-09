@@ -578,6 +578,7 @@ function ReplayPreviewCard({
 
       <div
         style={{
+          position: 'relative',
           display: 'flex',
           alignItems: 'center',
           width: '100%',

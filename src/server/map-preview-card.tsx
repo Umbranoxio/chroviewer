@@ -87,6 +87,7 @@ export function MapPreviewCard({ data, images }: { data: MapPreviewData; images:
 
       <div
         style={{
+          position: 'relative',
           display: 'flex',
           alignItems: 'center',
           width: '100%',

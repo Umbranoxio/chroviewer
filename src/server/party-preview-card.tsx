@@ -62,6 +62,7 @@ export function PartyPreviewCard({ playerName, images }: { playerName: string | 
 
       <div
         style={{
+          position: 'relative',
           display: 'flex',
           alignItems: 'center',
           width: '100%',
