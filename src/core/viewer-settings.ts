@@ -141,7 +141,7 @@ export const DEFAULT_REPLAY_CAMERA_SETTINGS: ReplayCameraSettings = {
   replayCameraSmoothing: true,
   replayCameraSmoothingSpeed: 4,
   replayCameraFov: 70,
-  previewCameraDistance: 4,
+  previewCameraDistance: 2,
   fixedCameraDistance: 4,
   replayCameraXOffset: 0,
   replayCameraYOffset: 0,
@@ -222,7 +222,7 @@ export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
   keepMapInfoVisible: false,
 };
 
-const storageKey = 'chroviewer.settings.v10';
+const storageKey = 'chroviewer.settings.v11';
 const hexPattern = /^#[0-9a-f]{6}$/i;
 const mobileUserAgent = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i;
 
@@ -374,17 +374,18 @@ export function loadViewerSettings(
     : DEFAULT_VIEWER_SETTINGS;
   const migrations: readonly (readonly [string, (settings: ViewerSettings) => ViewerSettings])[] = [
     [storageKey, (settings) => settings],
-    ['chroviewer.settings.v9', resetSaberSettings],
-    ['chroviewer.settings.v8', resetSaberSettings],
-    ['chroviewer.settings.v7', resetSaberSettings],
-    ['chroviewer.settings.v6', resetSaberSettings],
-    ['chroviewer.settings.v5', (settings) => resetSaberSettings(migrateIncorrectDefaultColors(settings))],
-    ['chroviewer.settings.v4', (settings) => resetSaberSettings(migrateLegacyColorOverrides(settings))],
-    ['chroviewer.settings.v3', (settings) => resetSaberSettings(migrateLegacyColorOverrides(settings))],
+    ['chroviewer.settings.v10', migratePreviewCameraDistance],
+    ['chroviewer.settings.v9', migrateFromV9],
+    ['chroviewer.settings.v8', migrateFromV9],
+    ['chroviewer.settings.v7', migrateFromV9],
+    ['chroviewer.settings.v6', migrateFromV9],
+    ['chroviewer.settings.v5', (settings) => migrateFromV9(migrateIncorrectDefaultColors(settings))],
+    ['chroviewer.settings.v4', (settings) => migrateFromV9(migrateLegacyColorOverrides(settings))],
+    ['chroviewer.settings.v3', (settings) => migrateFromV9(migrateLegacyColorOverrides(settings))],
     [
       'chroviewer.settings.v2',
       (settings) => {
-        const migrated = resetSaberSettings(migrateLegacyColorOverrides(settings));
+        const migrated = migrateFromV9(migrateLegacyColorOverrides(settings));
         return migrated.graphicsQuality === 'medium'
           ? { ...migrated, graphicsQuality: defaults.graphicsQuality }
           : migrated;
@@ -393,7 +394,7 @@ export function loadViewerSettings(
     [
       'chroviewer.settings.v1',
       (settings) => {
-        const migrated = resetSaberSettings(migrateLegacyColorOverrides(settings));
+        const migrated = migrateFromV9(migrateLegacyColorOverrides(settings));
         return migrated.graphicsQuality === 'high'
           ? { ...migrated, graphicsQuality: defaults.graphicsQuality }
           : migrated;
@@ -410,8 +411,14 @@ export function loadViewerSettings(
   return defaults;
 }
 
-function resetSaberSettings(settings: ViewerSettings): ViewerSettings {
-  return { ...settings, ...DEFAULT_REPLAY_SABER_SETTINGS };
+function migrateFromV9(settings: ViewerSettings): ViewerSettings {
+  return migratePreviewCameraDistance({ ...settings, ...DEFAULT_REPLAY_SABER_SETTINGS });
+}
+
+function migratePreviewCameraDistance(settings: ViewerSettings): ViewerSettings {
+  return settings.previewCameraDistance === 4
+    ? { ...settings, previewCameraDistance: DEFAULT_VIEWER_SETTINGS.previewCameraDistance }
+    : settings;
 }
 
 function migrateIncorrectDefaultColors(settings: ViewerSettings): ViewerSettings {
