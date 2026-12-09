@@ -20,95 +20,6 @@ export const BEATLEADER_REPLAY_MAGIC = 0x442d3d69;
 
 const maxListItems = 2_000_000;
 const decoder = new TextDecoder('utf-8', { fatal: true });
-
-class BinaryReader {
-  private readonly view: DataView;
-  private readonly limit: number;
-  offset = 0;
-
-  constructor(private readonly bytes: Uint8Array) {
-    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    this.limit = bytes.byteLength;
-  }
-
-  private require(length: number) {
-    if (!Number.isInteger(length) || length < 0 || this.offset + length > this.limit) {
-      throw new Error('truncated BeatLeader replay');
-    }
-  }
-
-  byte() {
-    this.require(1);
-    return this.bytes[this.offset++] ?? 0;
-  }
-
-  int32() {
-    this.require(4);
-    const value = this.view.getInt32(this.offset, true);
-    this.offset += 4;
-    return value;
-  }
-
-  int64() {
-    this.require(8);
-    const value = this.view.getBigInt64(this.offset, true);
-    this.offset += 8;
-    return value;
-  }
-
-  float32() {
-    this.require(4);
-    const value = this.view.getFloat32(this.offset, true);
-    this.offset += 4;
-    if (!Number.isFinite(value)) throw new Error('BeatLeader replay contains a non-finite number');
-    return value;
-  }
-
-  bool() {
-    return this.byte() !== 0;
-  }
-
-  string() {
-    const length = this.int32();
-    this.require(length);
-    let value: string;
-    try {
-      value = decoder.decode(this.bytes.subarray(this.offset, this.offset + length));
-    } catch {
-      throw new Error('BeatLeader replay contains invalid UTF-8');
-    }
-    this.offset += length;
-    return value;
-  }
-
-  count(label: string) {
-    const count = this.int32();
-    if (count < 0 || count > maxListItems) {
-      throw new Error(`invalid BeatLeader replay ${label} count`);
-    }
-    return count;
-  }
-
-  skip(length: number) {
-    this.require(length);
-    this.offset += length;
-  }
-}
-
-export function isBeatLeaderReplay(data: Uint8Array) {
-  if (data.byteLength < 4) return false;
-  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  return view.getInt32(0, true) === BEATLEADER_REPLAY_MAGIC;
-}
-
-function vector3(reader: BinaryReader): ReplayVector3 {
-  return { x: reader.float32(), y: reader.float32(), z: reader.float32() };
-}
-
-function quaternion(reader: BinaryReader): ReplayQuaternion {
-  return { ...vector3(reader), w: reader.float32() };
-}
-
 const legacyDifficultyRanks = new Map(
   Object.entries({
     easy: 1,
@@ -118,6 +29,12 @@ const legacyDifficultyRanks = new Map(
     expertplus: 9,
   }),
 );
+
+export function isBeatLeaderReplay(data: Uint8Array) {
+  if (data.byteLength < 4) return false;
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  return view.getInt32(0, true) === BEATLEADER_REPLAY_MAGIC;
+}
 
 export function parseBeatLeaderReplay(data: Uint8Array): Replay {
   const reader = new BinaryReader(data);
@@ -483,4 +400,86 @@ export function parseBeatLeaderReplay(data: Uint8Array): Replay {
     pauses,
     walls,
   };
+}
+
+class BinaryReader {
+  private readonly view: DataView;
+  private readonly limit: number;
+  offset = 0;
+
+  constructor(private readonly bytes: Uint8Array) {
+    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    this.limit = bytes.byteLength;
+  }
+
+  private require(length: number) {
+    if (!Number.isInteger(length) || length < 0 || this.offset + length > this.limit) {
+      throw new Error('truncated BeatLeader replay');
+    }
+  }
+
+  byte() {
+    this.require(1);
+    return this.bytes[this.offset++] ?? 0;
+  }
+
+  int32() {
+    this.require(4);
+    const value = this.view.getInt32(this.offset, true);
+    this.offset += 4;
+    return value;
+  }
+
+  int64() {
+    this.require(8);
+    const value = this.view.getBigInt64(this.offset, true);
+    this.offset += 8;
+    return value;
+  }
+
+  float32() {
+    this.require(4);
+    const value = this.view.getFloat32(this.offset, true);
+    this.offset += 4;
+    if (!Number.isFinite(value)) throw new Error('BeatLeader replay contains a non-finite number');
+    return value;
+  }
+
+  bool() {
+    return this.byte() !== 0;
+  }
+
+  string() {
+    const length = this.int32();
+    this.require(length);
+    let value: string;
+    try {
+      value = decoder.decode(this.bytes.subarray(this.offset, this.offset + length));
+    } catch {
+      throw new Error('BeatLeader replay contains invalid UTF-8');
+    }
+    this.offset += length;
+    return value;
+  }
+
+  count(label: string) {
+    const count = this.int32();
+    if (count < 0 || count > maxListItems) {
+      throw new Error(`invalid BeatLeader replay ${label} count`);
+    }
+    return count;
+  }
+
+  skip(length: number) {
+    this.require(length);
+    this.offset += length;
+  }
+}
+
+function vector3(reader: BinaryReader): ReplayVector3 {
+  return { x: reader.float32(), y: reader.float32(), z: reader.float32() };
+}
+
+function quaternion(reader: BinaryReader): ReplayQuaternion {
+  return { ...vector3(reader), w: reader.float32() };
 }

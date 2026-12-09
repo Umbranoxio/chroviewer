@@ -29,12 +29,10 @@ export function createMirrorMaterial(
   },
 ) {
   const elapsed = { value: 0 };
-  const defines = {};
-  if (dirt !== undefined) Object.assign(defines, { DIRT: 1 });
-  if (normal !== undefined) Object.assign(defines, { NORMAL_TEXTURE: 1 });
-  if (normal?.detailIntensity !== undefined && normal.detailIntensity !== 0) {
-    Object.assign(defines, { DETAIL_NORMAL_MAP: 1 });
-  }
+  const defines: Record<string, number> = {};
+  if (dirt !== undefined) defines.DIRT = 1;
+  if (normal !== undefined) defines.NORMAL_TEXTURE = 1;
+  if (normal?.detailIntensity !== undefined && normal.detailIntensity !== 0) defines.DETAIL_NORMAL_MAP = 1;
   const material = new ShaderMaterial({
     vertexShader: OBJECT_VERT,
     fragmentShader: MIRROR_FRAG,

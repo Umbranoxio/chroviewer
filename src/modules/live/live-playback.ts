@@ -8,31 +8,6 @@ export interface ScheduledReplayPause {
   queuedPoseFrameCount: number;
 }
 
-export function scheduleReplayPause(
-  queue: ScheduledReplayPause[],
-  event: ReplayPauseEvent,
-  receivedPoseFrameCount: number,
-) {
-  const scheduled = { event, queuedPoseFrameCount: receivedPoseFrameCount };
-  const index = queue.findIndex((candidate) => candidate.event.timeSeconds > event.timeSeconds);
-  if (index === -1) queue.push(scheduled);
-  else queue.splice(index, 0, scheduled);
-}
-
-export function replayPauseReady(
-  scheduled: ScheduledReplayPause,
-  currentTime: number,
-  latestFrameTime: number,
-  receivedPoseFrameCount: number,
-  streamPaused: boolean,
-) {
-  const event = scheduled.event;
-  const reachedEventTime = currentTime + 0.001 >= event.timeSeconds;
-  if (event.paused) return reachedEventTime;
-  if (!streamPaused && !reachedEventTime) return false;
-  return receivedPoseFrameCount > scheduled.queuedPoseFrameCount && latestFrameTime >= event.timeSeconds;
-}
-
 interface LivePlaybackActions {
   pause(): void;
   resume(): boolean;
@@ -73,23 +48,46 @@ export function tickLivePlayback(
   pruneLiveReplay(runtime, currentTime);
 }
 
+export function scheduleReplayPause(
+  queue: ScheduledReplayPause[],
+  event: ReplayPauseEvent,
+  receivedPoseFrameCount: number,
+) {
+  const scheduled = { event, queuedPoseFrameCount: receivedPoseFrameCount };
+  const index = queue.findIndex((candidate) => candidate.event.timeSeconds > event.timeSeconds);
+  if (index === -1) queue.push(scheduled);
+  else queue.splice(index, 0, scheduled);
+}
+
+export function replayPauseReady(
+  scheduled: ScheduledReplayPause,
+  currentTime: number,
+  latestFrameTime: number,
+  receivedPoseFrameCount: number,
+  streamPaused: boolean,
+) {
+  const event = scheduled.event;
+  const reachedEventTime = currentTime + 0.001 >= event.timeSeconds;
+  if (event.paused) return reachedEventTime;
+  if (!streamPaused && !reachedEventTime) return false;
+  return receivedPoseFrameCount > scheduled.queuedPoseFrameCount && latestFrameTime >= event.timeSeconds;
+}
+
 function tryLivePlayback(runtime: LiveRuntime, clock: SongClock, firstFrameTime: number, actions: LivePlaybackActions) {
   runtime.playbackAttemptPending = false;
   const currentTime = clock.currentTime();
-  const currentResumeBuffer = Math.max(0.75, runtime.playbackDelay * 0.85);
   if (
     runtime.playbackStarted &&
     clock.isPlaying() &&
     !runtime.streamEnding &&
-    runtime.latestFrameTime - currentTime < currentResumeBuffer
+    runtime.latestFrameTime - currentTime < resumeBufferSeconds(runtime.playbackDelay)
   ) {
     increasePlaybackDelay(runtime);
   }
 
-  const resumeBuffer = Math.max(0.75, runtime.playbackDelay * 0.85);
+  const resumeBuffer = resumeBufferSeconds(runtime.playbackDelay);
   const targetTime = Math.max(firstFrameTime, runtime.latestFrameTime - runtime.playbackDelay);
-  const availableBuffer = runtime.latestFrameTime - firstFrameTime;
-  if (!runtime.playbackStarted && !runtime.streamEnding && availableBuffer < 0.75) {
+  if (!runtime.playbackStarted && !runtime.streamEnding && runtime.latestFrameTime - firstFrameTime < 0.75) {
     actions.updateStatus('buffering');
     return;
   }
@@ -138,4 +136,8 @@ function processPauseEvents(runtime: LiveRuntime, time: number, actions: LivePla
       actions.updateStatus('watching');
     }
   }
+}
+
+function resumeBufferSeconds(delay: number) {
+  return Math.max(0.75, delay * 0.85);
 }

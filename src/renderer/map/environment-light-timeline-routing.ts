@@ -65,42 +65,47 @@ function mergeEventSequences(
 function physicalLightId(data: EnvironmentData, entry: ObjectReference) {
   const components = data.objects[entry.obj]?.components;
   const index = entry.componentIndex ?? 0;
-  if (entry.component === 'ParametricBloomFogLightController') {
-    const controller = components?.ParametricBloomFogLightController?.[index];
-    if (controller?.enabled !== true) return undefined;
-    return controller.BoxLight !== null || controller.SpriteLight !== null ? controller.ID : undefined;
+  switch (entry.component) {
+    case 'ParametricBloomFogLightController': {
+      const controller = components?.ParametricBloomFogLightController?.[index];
+      if (controller?.enabled !== true) return undefined;
+      return controller.BoxLight !== null || controller.SpriteLight !== null ? controller.ID : undefined;
+    }
+    case 'MaterialLightController':
+    case 'InstancedMaterialLightController':
+    case 'SpriteLightController':
+    case 'RectangleFakeGlowLightController': {
+      const controller = components?.[entry.component]?.[index];
+      return controller?.enabled === true ? controller.ID : undefined;
+    }
+    default:
+      return undefined;
   }
-  const controller =
-    entry.component === 'MaterialLightController'
-      ? components?.MaterialLightController?.[index]
-      : entry.component === 'InstancedMaterialLightController'
-        ? components?.InstancedMaterialLightController?.[index]
-        : entry.component === 'SpriteLightController'
-          ? components?.SpriteLightController?.[index]
-          : entry.component === 'RectangleFakeGlowLightController'
-            ? components?.RectangleFakeGlowLightController?.[index]
-            : undefined;
-  return controller?.enabled === true ? controller.ID : undefined;
 }
 
+const worldMatrix = new Matrix4();
+const localMatrix = new Matrix4();
+const localPosition = new Vector3();
+const localRotation = new Quaternion();
+const localScale = new Vector3();
+
 function unityWorldZ(data: EnvironmentData, index: number) {
-  const matrix = new Matrix4();
-  const local = new Matrix4();
+  worldMatrix.identity();
   let current = index;
   let steps = data.objects.length;
   while (current >= 0 && steps-- > 0) {
     const object = data.objects[current];
     if (object === undefined) break;
-    local.compose(
-      new Vector3().fromArray(object.position),
-      new Quaternion().fromArray(object.rotation),
-      new Vector3().fromArray(object.scale),
+    localMatrix.compose(
+      localPosition.fromArray(object.position),
+      localRotation.fromArray(object.rotation),
+      localScale.fromArray(object.scale),
     );
-    matrix.premultiply(local);
+    worldMatrix.premultiply(localMatrix);
     current = object.parent;
   }
   // baked positions negate unity z; lanes group by unity world z
-  return -matrix.elements[14];
+  return -worldMatrix.elements[14];
 }
 
 export function buildPropagationLanes(data: EnvironmentData) {

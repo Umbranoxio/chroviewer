@@ -4,14 +4,6 @@ import { renderPartyPreview } from '../../server/preview-image';
 
 const errorHeaders = { 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8' };
 
-function scoreSaberAvatarUrl(value: string | null) {
-  if (value === null || value.length > 512 || !URL.canParse(value)) return null;
-  const url = new URL(value);
-  return url.protocol === 'https:' && url.hostname === 'cdn.scoresaber.com' && url.pathname.startsWith('/avatars/')
-    ? url.toString()
-    : null;
-}
-
 export const Route = createFileRoute('/api/preview/party')({
   server: {
     handlers: {
@@ -41,3 +33,11 @@ export const Route = createFileRoute('/api/preview/party')({
     },
   },
 });
+
+function scoreSaberAvatarUrl(value: string | null) {
+  if (value === null || value.length > 512 || !URL.canParse(value)) return null;
+  const url = new URL(value);
+  return url.protocol === 'https:' && url.hostname === 'cdn.scoresaber.com' && url.pathname.startsWith('/avatars/')
+    ? url.toString()
+    : null;
+}

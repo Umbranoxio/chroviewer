@@ -72,23 +72,24 @@ export const viewerSearchSchema = z.pipe(
     authToken: z.catch(z.optional(z.string().check(z.minLength(1), z.maxLength(4096))), undefined),
   }),
   z.transform((search) => {
+    const noMap = { map: undefined, difficulty: undefined, characteristic: undefined };
+    const noReplay = { replayUrl: undefined, scoreId: undefined, scoreIdBL: undefined };
+    const noPlayback = {
+      beat: undefined,
+      time: undefined,
+      speed: undefined,
+      loop: undefined,
+      mark: undefined,
+      slice: undefined,
+      zoom: undefined,
+    };
     if (search.party !== undefined) {
       return {
         ...search,
-        map: undefined,
-        replayUrl: undefined,
-        scoreId: undefined,
-        scoreIdBL: undefined,
-        difficulty: undefined,
-        characteristic: undefined,
-        beat: undefined,
-        time: undefined,
-        speed: undefined,
-        loop: undefined,
-        mark: undefined,
-        slice: undefined,
+        ...noMap,
+        ...noReplay,
+        ...noPlayback,
         embed: undefined,
-        zoom: undefined,
         autoplay: undefined,
         playerId: undefined,
         tournamentId: undefined,
@@ -98,37 +99,10 @@ export const viewerSearchSchema = z.pipe(
         authToken: undefined,
       };
     }
-    if (search.playerId !== undefined) {
-      return {
-        ...search,
-        map: undefined,
-        replayUrl: undefined,
-        scoreId: undefined,
-        scoreIdBL: undefined,
-        difficulty: undefined,
-        characteristic: undefined,
-        beat: undefined,
-        time: undefined,
-        speed: undefined,
-        loop: undefined,
-        mark: undefined,
-        slice: undefined,
-        zoom: undefined,
-      };
-    }
-    if (search.replayUrl !== undefined)
-      return {
-        ...search,
-        map: undefined,
-        scoreId: undefined,
-        scoreIdBL: undefined,
-        difficulty: undefined,
-        characteristic: undefined,
-      };
-    if (search.scoreId !== undefined)
-      return { ...search, map: undefined, scoreIdBL: undefined, difficulty: undefined, characteristic: undefined };
-    if (search.scoreIdBL !== undefined)
-      return { ...search, map: undefined, scoreId: undefined, difficulty: undefined, characteristic: undefined };
+    if (search.playerId !== undefined) return { ...search, ...noMap, ...noReplay, ...noPlayback };
+    if (search.replayUrl !== undefined) return { ...search, ...noMap, scoreId: undefined, scoreIdBL: undefined };
+    if (search.scoreId !== undefined) return { ...search, ...noMap, scoreIdBL: undefined };
+    if (search.scoreIdBL !== undefined) return { ...search, ...noMap, scoreId: undefined };
     return search;
   }),
 );

@@ -1,35 +1,58 @@
-import type { ComponentProps } from 'react';
-
-import { Popover as PopoverPrimitive } from 'radix-ui';
+import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
+import { cva, type VariantProps } from 'class-variance-authority';
 
 import { cn } from '@/lib/utils';
 
-function Popover(props: ComponentProps<typeof PopoverPrimitive.Root>) {
+function Popover(props: PopoverPrimitive.Root.Props) {
   return <PopoverPrimitive.Root data-slot="popover" {...props} />;
 }
 
-function PopoverTrigger(props: ComponentProps<typeof PopoverPrimitive.Trigger>) {
+function PopoverTrigger(props: PopoverPrimitive.Trigger.Props) {
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
 }
 
+const popoverContentVariants = cva(
+  'w-72 rounded-xl border border-border bg-popover text-popover-foreground shadow-xl outline-none data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95',
+  {
+    variants: {
+      size: {
+        default: 'p-4',
+        xs: 'p-1',
+        sm: 'p-2',
+        md: 'p-3',
+        mixer: 'rounded-lg p-2.5',
+      },
+    },
+    defaultVariants: { size: 'default' },
+  },
+);
+
 function PopoverContent({
   className,
+  size,
+  side = 'bottom',
   align = 'end',
   sideOffset = 8,
+  alignOffset = 0,
   ...props
-}: ComponentProps<typeof PopoverPrimitive.Content>) {
+}: PopoverPrimitive.Popup.Props &
+  Pick<PopoverPrimitive.Positioner.Props, 'side' | 'align' | 'sideOffset' | 'alignOffset'> &
+  VariantProps<typeof popoverContentVariants> & { className?: string }) {
   return (
     <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Content
-        data-slot="popover-content"
+      <PopoverPrimitive.Positioner
+        className="z-50"
+        side={side}
         align={align}
         sideOffset={sideOffset}
-        className={cn(
-          'z-50 w-72 rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-xl outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
-          className,
-        )}
-        {...props}
-      />
+        alignOffset={alignOffset}
+      >
+        <PopoverPrimitive.Popup
+          data-slot="popover-content"
+          className={cn(popoverContentVariants({ size }), className)}
+          {...props}
+        />
+      </PopoverPrimitive.Positioner>
     </PopoverPrimitive.Portal>
   );
 }

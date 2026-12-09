@@ -297,7 +297,6 @@ export function useViewerSession({
     }
     if (requestId < selectionGenerationRef.current) return;
     selectionGenerationRef.current = requestId;
-    const generation = requestId;
     viewer.view.setLightshowMode(lightshowModeRef.current);
 
     activeSelectionRef.current = {
@@ -326,7 +325,7 @@ export function useViewerSession({
     } else {
       transport.setHitsoundEvents(hitsoundEvents);
     }
-    if (clock === null || generation !== selectionGenerationRef.current) {
+    if (clock === null || requestId !== selectionGenerationRef.current) {
       if (requestId === selectionRequestRef.current) setDifficultyLoading(false);
       return;
     }
@@ -436,24 +435,22 @@ export function useViewerSession({
     disabled: row.difficulty === undefined || (sources.replayRef.current !== null && row.replayMatch !== true),
     difficulty: row.infoDifficulty?.difficulty ?? '',
   }));
-  const selectedDifficultyIndex = sources.rows.findIndex((row) => row.key === selectedKey);
-  const selectedRow = sources.rows[selectedDifficultyIndex];
-  const selectedCharacteristic = selectedRow?.infoDifficulty?.characteristic;
+  const selectedInfo = sources.rows.find((row) => row.key === selectedKey)?.infoDifficulty;
   const selectedGameMode =
-    selectedCharacteristic === undefined
+    selectedInfo === undefined
       ? null
-      : selectedCharacteristic.startsWith('Solo')
-        ? selectedCharacteristic
-        : `Solo${selectedCharacteristic}`;
+      : selectedInfo.characteristic.startsWith('Solo')
+        ? selectedInfo.characteristic
+        : `Solo${selectedInfo.characteristic}`;
   const isBeatLeaderReplay =
     sources.shareScoreIdBL !== null || sources.replayRef.current?.metadata.version.includes('BeatLeader') === true;
   const leaderboardPlatform: 'scoresaber' | 'beatleader' = isBeatLeaderReplay ? 'beatleader' : 'scoresaber';
   const leaderboard =
-    selectedRow?.infoDifficulty === undefined || selectedGameMode === null
+    selectedInfo === undefined || selectedGameMode === null
       ? undefined
       : (isBeatLeaderReplay ? sources.beatLeaderLeaderboards : sources.scoreSaberLeaderboards).find(
           (candidate) =>
-            candidate.difficulty === difficultyRank(selectedRow.infoDifficulty?.difficulty ?? '') &&
+            candidate.difficulty === difficultyRank(selectedInfo.difficulty) &&
             candidate.gameMode.toLowerCase() === selectedGameMode.toLowerCase(),
         );
   const leaderboardUrl =

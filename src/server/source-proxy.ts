@@ -53,8 +53,35 @@ class SourceProxyError extends TaggedError('SourceProxyError')<{
   cause?: unknown;
 }> {}
 
-function proxyError(message: string, status: number, cause?: unknown) {
-  return new SourceProxyError({ message, status, cause });
+export async function proxyRemoteSource(value: string | null) {
+  if (value === null) return Result.err(proxyError('Missing source URL', 400));
+  return Result.gen(async function* () {
+    let source = value;
+    for (let redirects = 0; redirects <= maxRedirects; redirects += 1) {
+      const url = yield* Result.await(validateSourceUrl(source));
+      const response = yield* Result.await(
+        Result.tryPromise({
+          try: () =>
+            fetch(url, {
+              headers: { accept: 'application/octet-stream, application/zip, */*' },
+              redirect: 'manual',
+              signal: AbortSignal.timeout(120_000),
+            }),
+          catch: (cause) => proxyError('Source request failed', 502, cause),
+        }),
+      );
+      if (!redirectStatuses.has(response.status)) return proxiedResponse(response);
+      const location = response.headers.get('location');
+      void response.body?.cancel();
+      if (location === null) return Result.err(proxyError('Source redirect was missing its destination', 502));
+      const redirected = yield* Result.try({
+        try: () => new URL(location, url).toString(),
+        catch: (cause) => proxyError('Source redirect was invalid', 502, cause),
+      });
+      source = redirected;
+    }
+    return Result.err(proxyError('Source redirected too many times', 502));
+  });
 }
 
 export function isPublicSourceAddress(address: string) {
@@ -62,6 +89,10 @@ export function isPublicSourceAddress(address: string) {
   if (version === 4) return !blockedIpv4Addresses.check(address, 'ipv4');
   if (version === 6) return !blockedIpv6Addresses.check(address, 'ipv6');
   return false;
+}
+
+function proxyError(message: string, status: number, cause?: unknown) {
+  return new SourceProxyError({ message, status, cause });
 }
 
 async function validateSourceUrl(value: string) {
@@ -74,7 +105,7 @@ async function validateSourceUrl(value: string) {
     if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') {
       return Result.err(proxyError('Only public HTTPS source URLs are allowed', 400));
     }
-    const hostname = url.hostname.replace(/^\[|\]$/g, '');
+    const hostname = url.hostname.startsWith('[') ? url.hostname.slice(1, -1) : url.hostname;
     if (
       hostname === 'localhost' ||
       hostname.endsWith('.localhost') ||
@@ -128,35 +159,4 @@ function proxiedResponse(response: Response) {
     }),
   );
   return Result.ok(new Response(body, { status: response.status, statusText: response.statusText, headers }));
-}
-
-export async function proxyRemoteSource(value: string | null) {
-  if (value === null) return Result.err(proxyError('Missing source URL', 400));
-  return Result.gen(async function* () {
-    let source = value;
-    for (let redirects = 0; redirects <= maxRedirects; redirects += 1) {
-      const url = yield* Result.await(validateSourceUrl(source));
-      const response = yield* Result.await(
-        Result.tryPromise({
-          try: () =>
-            fetch(url, {
-              headers: { accept: 'application/octet-stream, application/zip, */*' },
-              redirect: 'manual',
-              signal: AbortSignal.timeout(120_000),
-            }),
-          catch: (cause) => proxyError('Source request failed', 502, cause),
-        }),
-      );
-      if (!redirectStatuses.has(response.status)) return proxiedResponse(response);
-      const location = response.headers.get('location');
-      void response.body?.cancel();
-      if (location === null) return Result.err(proxyError('Source redirect was missing its destination', 502));
-      const redirected = yield* Result.try({
-        try: () => new URL(location, url).toString(),
-        catch: (cause) => proxyError('Source redirect was invalid', 502, cause),
-      });
-      source = redirected;
-    }
-    return Result.err(proxyError('Source redirected too many times', 502));
-  });
 }

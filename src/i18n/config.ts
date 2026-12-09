@@ -42,30 +42,28 @@ const languageLocales = new Map<string, Locale>(
     zh: 'zh-CN',
   }),
 );
-const browserLocaleSource = z
-  .object({ languages: z.array(z.string()), language: z.string() })
-  .safeParse(globalThis.navigator);
+const browserLocaleSchema = z.object({ languages: z.array(z.string()), language: z.string() });
+const zhSimplifiedSubtags = new Set(['hans', 'cn', 'sg', 'my']);
+const zhTraditionalSubtags = new Set(['hant', 'tw', 'hk', 'mo']);
 
 export function matchLocale(value: string): Locale | null {
   const requested = value.trim().replaceAll('_', '-').toLowerCase();
   const exact = locales.find((locale) => locale.toLowerCase() === requested);
   if (exact !== undefined) return exact;
 
-  if (requested.startsWith('zh-hans') || /^zh-(?:cn|sg|my)(?:-|$)/.test(requested)) return 'zh-CN';
-  if (requested.startsWith('zh-hant') || /^zh-(?:tw|hk|mo)(?:-|$)/.test(requested)) return 'zh-TW';
-
-  const separator = requested.indexOf('-');
-  const language = separator === -1 ? requested : requested.slice(0, separator);
+  const [language = '', subtag = ''] = requested.split('-');
+  if (language === 'zh') {
+    if (zhSimplifiedSubtags.has(subtag)) return 'zh-CN';
+    if (zhTraditionalSubtags.has(subtag)) return 'zh-TW';
+  }
   return languageLocales.get(language) ?? null;
 }
 
 export function getBrowserLocale(): Locale {
-  if (!browserLocaleSource.success) return defaultLocale;
+  const source = browserLocaleSchema.safeParse(globalThis.navigator);
+  if (!source.success) return defaultLocale;
 
-  const requestedLocales =
-    browserLocaleSource.data.languages.length > 0
-      ? browserLocaleSource.data.languages
-      : [browserLocaleSource.data.language];
+  const requestedLocales = source.data.languages.length > 0 ? source.data.languages : [source.data.language];
   for (const requestedLocale of requestedLocales) {
     const locale = matchLocale(requestedLocale);
     if (locale !== null) return locale;

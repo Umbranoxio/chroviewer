@@ -20,16 +20,35 @@ const multipliers = [1, 2, 4, 8];
 const hitsForMultiplier = [2, 4, 8, 255];
 const cutDirectionAngles = [180, 0, -90, 90, -135, 135, -45, 45];
 
-function clamp(value: number, minimum: number, maximum: number) {
-  return Math.max(minimum, Math.min(maximum, value));
-}
+export function convertLegacyScoreSaberReplay(replay: Replay, difficulty: Difficulty, songBpm: number) {
+  const legacy = replay.legacyScoreSaber;
+  if (legacy === undefined || legacy.converted) return;
+  const notes = difficulty.notes.filter(
+    (note) => !note.customFake && (note.type === NoteType.Red || note.type === NoteType.Blue),
+  );
+  const times = notes.map((note) => songBpmTimeToSeconds(note.songBpmTime, songBpm));
+  const matched = notes.map(() => false);
+  const events: ReplayNoteEvent[] = [];
 
-function advanceCombo(state: { multiplier: number; progress: number }) {
-  if (state.multiplier >= multipliers.length - 1) return;
-  state.progress++;
-  if (state.progress < (hitsForMultiplier[state.multiplier] ?? 255)) return;
-  state.multiplier++;
-  state.progress = 0;
+  for (const action of noteActions(legacy.frames, comboChanges(legacy.frames))) {
+    const index = closestNote(notes, times, matched, action);
+    const note = notes[index];
+    const time = times[index];
+    if (index < 0 || note === undefined || time === undefined) continue;
+    matched[index] = true;
+    const eventType = action.hit ? 1 : badCut(replay.poses, note, time) ? 2 : 3;
+    events.push(noteEvent(note, time, eventType, replay.metadata.initialHeight, action.baseScore));
+  }
+  for (let index = 0; index < notes.length; index++) {
+    const note = notes[index];
+    const time = times[index];
+    if (matched[index] !== true && note !== undefined && time !== undefined) {
+      events.push(noteEvent(note, time, 3, replay.metadata.initialHeight));
+    }
+  }
+  events.sort((left, right) => left.time - right.time);
+  replay.notes = events;
+  legacy.converted = true;
 }
 
 function comboChanges(frames: LegacyScoreSaberFrame[]) {
@@ -77,8 +96,9 @@ function noteActions(frames: LegacyScoreSaberFrame[], changes: ComboChange[]) {
         current.miss ||
         current.hitCount <= 0 ||
         current.time - previous.time >= 0.04
-      )
+      ) {
         break;
+      }
       chainEnd++;
     }
 
@@ -150,6 +170,14 @@ function noteActions(frames: LegacyScoreSaberFrame[], changes: ComboChange[]) {
   return actions;
 }
 
+function advanceCombo(state: { multiplier: number; progress: number }) {
+  if (state.multiplier >= multipliers.length - 1) return;
+  state.progress++;
+  if (state.progress < (hitsForMultiplier[state.multiplier] ?? 255)) return;
+  state.multiplier++;
+  state.progress = 0;
+}
+
 function closestNote(notes: Note[], times: number[], matched: boolean[], action: NoteAction) {
   let bestIndex = -1;
   let bestDistance = Number.POSITIVE_INFINITY;
@@ -177,24 +205,6 @@ function closestNote(notes: Note[], times: number[], matched: boolean[], action:
   return bestIndex;
 }
 
-function closestFrame(frames: ReplayPose[], time: number) {
-  let low = 0;
-  let high = frames.length - 1;
-  while (low < high) {
-    const middle = Math.floor((low + high) / 2);
-    if ((frames[middle]?.time ?? 0) < time) low = middle + 1;
-    else high = middle;
-  }
-  if (low > 0 && Math.abs((frames[low - 1]?.time ?? 0) - time) < Math.abs((frames[low]?.time ?? 0) - time)) {
-    low--;
-  }
-  return low;
-}
-
-function length(vector: ReplayVector3) {
-  return Math.hypot(vector.x, vector.y, vector.z);
-}
-
 function badCut(frames: ReplayPose[], note: Note, time: number) {
   if (note.cutDirection < 0 || note.cutDirection > 7 || frames.length < 2) return false;
   const frameIndex = closestFrame(frames, time);
@@ -215,7 +225,7 @@ function badCut(frames: ReplayPose[], note: Note, time: number) {
       y: (currentPosition.y - previousPosition.y) / deltaTime,
       z: (currentPosition.z - previousPosition.z) / deltaTime,
     };
-    const speed = length(velocity);
+    const speed = Math.hypot(velocity.x, velocity.y, velocity.z);
     if (speed > bestSpeed) {
       bestSpeed = speed;
       bestDirection = velocity;
@@ -228,11 +238,18 @@ function badCut(frames: ReplayPose[], note: Note, time: number) {
   return Math.abs(difference) > 45;
 }
 
-function approximateCutPoint(note: Note, playerHeight: number): ReplayVector3 {
-  const grid = gridPosition(note.posX, note.posY);
-  const heightOffset = clamp((playerHeight - 1.8) * 0.5, -0.2, 0.6);
-  const y = note.posY === 0 ? 0.85 : note.posY === 1 ? 1.4 : note.posY === 2 ? 1.9 : grid.y + 0.85;
-  return { x: grid.x, y: y + heightOffset, z: 0 };
+function closestFrame(frames: ReplayPose[], time: number) {
+  let low = 0;
+  let high = frames.length - 1;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if ((frames[middle]?.time ?? 0) < time) low = middle + 1;
+    else high = middle;
+  }
+  if (low > 0 && Math.abs((frames[low - 1]?.time ?? 0) - time) < Math.abs((frames[low]?.time ?? 0) - time)) {
+    low--;
+  }
+  return low;
 }
 
 function noteEvent(
@@ -271,32 +288,13 @@ function noteEvent(
   };
 }
 
-export function convertLegacyScoreSaberReplay(replay: Replay, difficulty: Difficulty, songBpm: number) {
-  const legacy = replay.legacyScoreSaber;
-  if (legacy === undefined || legacy.converted) return;
-  const notes = difficulty.notes.filter(
-    (note) => !note.customFake && (note.type === NoteType.Red || note.type === NoteType.Blue),
-  );
-  const times = notes.map((note) => songBpmTimeToSeconds(note.songBpmTime, songBpm));
-  const matched = notes.map(() => false);
-  const events: ReplayNoteEvent[] = [];
+function approximateCutPoint(note: Note, playerHeight: number): ReplayVector3 {
+  const grid = gridPosition(note.posX, note.posY);
+  const heightOffset = clamp((playerHeight - 1.8) * 0.5, -0.2, 0.6);
+  const y = note.posY === 0 ? 0.85 : note.posY === 1 ? 1.4 : note.posY === 2 ? 1.9 : grid.y + 0.85;
+  return { x: grid.x, y: y + heightOffset, z: 0 };
+}
 
-  for (const action of noteActions(legacy.frames, comboChanges(legacy.frames))) {
-    const index = closestNote(notes, times, matched, action);
-    const note = notes[index];
-    const time = times[index];
-    if (index < 0 || note === undefined || time === undefined) continue;
-    matched[index] = true;
-    const eventType = action.hit ? 1 : badCut(replay.poses, note, time) ? 2 : 3;
-    events.push(noteEvent(note, time, eventType, replay.metadata.initialHeight, action.baseScore));
-  }
-  for (let index = 0; index < notes.length; index++) {
-    const note = notes[index];
-    const time = times[index];
-    if (matched[index] !== true && note !== undefined && time !== undefined)
-      events.push(noteEvent(note, time, 3, replay.metadata.initialHeight));
-  }
-  events.sort((left, right) => left.time - right.time);
-  replay.notes = events;
-  legacy.converted = true;
+function clamp(value: number, minimum: number, maximum: number) {
+  return Math.max(minimum, Math.min(maximum, value));
 }

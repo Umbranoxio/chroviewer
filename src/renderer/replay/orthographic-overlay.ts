@@ -54,13 +54,6 @@ void main() {
 }
 `;
 
-interface OverlayViewport {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
 function fullscreenTriangle() {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -150,7 +143,7 @@ export class ReplayOrthographicOverlay {
     this.camera.lookAt(0, CAMERA_HEIGHT, 0);
   }
 
-  private viewport(renderer: WebGLRenderer, element: HTMLElement): OverlayViewport | null {
+  private viewport(renderer: WebGLRenderer, element: HTMLElement) {
     const canvasBounds = renderer.domElement.getBoundingClientRect();
     const elementBounds = element.getBoundingClientRect();
     if (canvasBounds.width <= 0 || canvasBounds.height <= 0) return null;

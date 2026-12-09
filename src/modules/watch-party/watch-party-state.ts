@@ -4,17 +4,11 @@ import {
 } from '../live/generated/proto/scoresaber/live/v1/watch_party_pb';
 import { normalizeWatchPartyDifficulty } from './watch-party-map';
 
-export interface WatchPartyRevisionState {
-  baselineAccepted: boolean;
-  revision: bigint;
-}
-
-export function acceptWatchPartyRevision(current: WatchPartyRevisionState, revision: bigint) {
-  if (!current.baselineAccepted) {
-    return { accepted: true, next: { baselineAccepted: true, revision } };
+export function acceptWatchPartyRevision(current: bigint | null, revision: bigint) {
+  if (current === null || revision > current) {
+    return { accepted: true, next: revision };
   }
-  if (revision <= current.revision) return { accepted: false, next: current };
-  return { accepted: true, next: { baselineAccepted: true, revision } };
+  return { accepted: false, next: current };
 }
 
 export function watchPartyTargetTime(state: WatchPartyState, estimatedServerNowUnixMs: number, duration: number) {

@@ -26,7 +26,7 @@ export function LightshowMenu({
   const t = useTranslations('viewer.transport.lighting');
   const tc = useTranslations('common');
 
-  function selectMode(value: string) {
+  function selectMode([value]: readonly string[]) {
     switch (value) {
       case 'full-lightshow':
       case 'full':
@@ -43,16 +43,16 @@ export function LightshowMenu({
       label={t('label')}
       icon={Lightbulb}
       triggerClassName="max-sm:hidden"
-      className="w-44 p-1"
+      size="xs"
+      className="w-44"
       onOpenChange={onOpenChange}
       onHoverChange={onHoverChange}
     >
       <ToggleGroup
         className="flex w-full flex-col"
         disabled={disabled}
-        type="single"
         orientation="vertical"
-        value={mode}
+        value={[mode]}
         aria-label={t('label')}
         onValueChange={selectMode}
       >

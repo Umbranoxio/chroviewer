@@ -18,25 +18,23 @@ function visibleInHierarchy(object: Object3D) {
   return true;
 }
 
-function hasMirrorMaterial(mesh: Mesh) {
-  return materialsFor(mesh).some((material) => environmentMaterialFamily(material) === 'mirror');
-}
-
-function hasVisibleMirrorMaterial(mesh: Mesh) {
-  return materialsFor(mesh).some((material) => material.visible && environmentMaterialFamily(material) === 'mirror');
-}
-
 export function collectMirrorConsumers(root: Object3D) {
   const consumers: Mesh[] = [];
   root.traverse((object) => {
     const mesh = meshSchema.safeParse(object);
-    if (mesh.success && hasMirrorMaterial(mesh.data)) consumers.push(mesh.data);
+    if (!mesh.success) return;
+    if (materialsFor(mesh.data).some((material) => environmentMaterialFamily(material) === 'mirror')) {
+      consumers.push(mesh.data);
+    }
   });
   return consumers;
 }
 
 export function hasVisibleMirrorConsumer(consumers: readonly Mesh[], camera: Camera) {
   return consumers.some(
-    (mesh) => camera.layers.test(mesh.layers) && visibleInHierarchy(mesh) && hasVisibleMirrorMaterial(mesh),
+    (mesh) =>
+      camera.layers.test(mesh.layers) &&
+      visibleInHierarchy(mesh) &&
+      materialsFor(mesh).some((material) => material.visible && environmentMaterialFamily(material) === 'mirror'),
   );
 }

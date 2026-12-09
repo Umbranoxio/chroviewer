@@ -3,13 +3,7 @@ import { ShaderMaterial, Vector2, Vector3, Vector4, type CubeTexture } from 'thr
 import type { Rgb } from '../../core/colors';
 import type { FogUniforms } from '../bloomfog/pipeline';
 import type { EnvironmentBakedReflectionProbe } from '../environment/environment-runtime';
-import { OBJECT_VERT } from '../shaders/chunks';
-import {
-  ENVIRONMENT_LIT_FRAG,
-  ENVIRONMENT_LIT_VERT,
-  ENVIRONMENT_UNLIT_FRAG,
-  WATER_LIT_FRAG,
-} from '../shaders/environment-surface-shaders';
+import { ENVIRONMENT_LIT_FRAG, ENVIRONMENT_LIT_VERT, WATER_LIT_FRAG } from '../shaders/environment-surface-shaders';
 import {
   linearColor,
   materialFogUniforms,
@@ -176,67 +170,52 @@ export function createEnvironmentLitMaterial(
   settings: EnvironmentLitSettings,
 ) {
   const elapsed = { value: 0 };
-  const defines = {};
-  if (settings.vertexColorEnabled || settings.vertexEmissionEnabled) {
-    Object.assign(defines, { USE_VERTEX_COLOR: 1 });
-  }
-  if (settings.vertexEmissionEnabled) Object.assign(defines, { VERTEX_EMISSION: 1 });
-  if (settings.vertexEmissionEnabled && settings.vertexEmissionMainEffect) {
-    Object.assign(defines, { VERTEX_EMISSION_MAIN_EFFECT: 1 });
-  }
-  if (settings.displacementEnabled) Object.assign(defines, { VERTEX_DISPLACEMENT: 1 });
-  if (settings.displacementSpatial) Object.assign(defines, { DISPLACEMENT_SPATIAL: 1 });
-  if (settings.displacementBidirectional) Object.assign(defines, { DISPLACEMENT_BIDIRECTIONAL: 1 });
-  if (settings.meshPackingEnabled) Object.assign(defines, { MESH_PACKING: 1 });
-  if (settings.diffuse !== undefined) Object.assign(defines, { DIFFUSE_TEXTURE: 1 });
+  const defines: Record<string, number> = {};
+  if (settings.vertexColorEnabled || settings.vertexEmissionEnabled) defines.USE_VERTEX_COLOR = 1;
+  if (settings.vertexEmissionEnabled) defines.VERTEX_EMISSION = 1;
+  if (settings.vertexEmissionEnabled && settings.vertexEmissionMainEffect) defines.VERTEX_EMISSION_MAIN_EFFECT = 1;
+  if (settings.displacementEnabled) defines.VERTEX_DISPLACEMENT = 1;
+  if (settings.displacementSpatial) defines.DISPLACEMENT_SPATIAL = 1;
+  if (settings.displacementBidirectional) defines.DISPLACEMENT_BIDIRECTIONAL = 1;
+  if (settings.meshPackingEnabled) defines.MESH_PACKING = 1;
+  if (settings.diffuse !== undefined) defines.DIFFUSE_TEXTURE = 1;
   if (settings.metalSmoothness !== undefined) {
-    Object.assign(defines, { METAL_SMOOTHNESS_TEXTURE: 1 });
-    if (settings.metallicTextureEnabled) Object.assign(defines, { METALLIC_TEXTURE: 1 });
-    if (settings.smoothnessTextureSource !== 'none') Object.assign(defines, { SMOOTHNESS_TEXTURE: 1 });
-    if (settings.smoothnessTextureSource === 'greenRoughness') {
-      Object.assign(defines, { METAL_SMOOTHNESS_GREEN_ROUGHNESS: 1 });
-    }
-    if (settings.smoothnessTextureSource === 'alpha') {
-      Object.assign(defines, { METAL_SMOOTHNESS_ALPHA: 1 });
-    }
-    if (settings.occlusionEnabled) Object.assign(defines, { OCCLUSION: 1 });
-    if (settings.occlusionEnabled && settings.occlusionBeforeEmission) {
-      Object.assign(defines, { OCCLUSION_BEFORE_EMISSION: 1 });
-    }
+    defines.METAL_SMOOTHNESS_TEXTURE = 1;
+    if (settings.metallicTextureEnabled) defines.METALLIC_TEXTURE = 1;
+    if (settings.smoothnessTextureSource !== 'none') defines.SMOOTHNESS_TEXTURE = 1;
+    if (settings.smoothnessTextureSource === 'greenRoughness') defines.METAL_SMOOTHNESS_GREEN_ROUGHNESS = 1;
+    if (settings.smoothnessTextureSource === 'alpha') defines.METAL_SMOOTHNESS_ALPHA = 1;
+    if (settings.occlusionEnabled) defines.OCCLUSION = 1;
+    if (settings.occlusionEnabled && settings.occlusionBeforeEmission) defines.OCCLUSION_BEFORE_EMISSION = 1;
   }
-  if (settings.occlusionDetail !== undefined && settings.occlusionDetailEnabled) {
-    Object.assign(defines, { OCCLUSION_DETAIL: 1 });
-  }
-  if (settings.normal !== undefined) Object.assign(defines, { NORMAL_TEXTURE: 1 });
+  if (settings.occlusionDetail !== undefined && settings.occlusionDetailEnabled) defines.OCCLUSION_DETAIL = 1;
+  if (settings.normal !== undefined) defines.NORMAL_TEXTURE = 1;
   if (settings.emission !== undefined) {
-    Object.assign(defines, { EMISSION_TEXTURE: 1 });
-    if (settings.emissionAlphaSource === 'green') Object.assign(defines, { EMISSION_TEXTURE_SIMPLE: 1 });
-    if (settings.emissionWhiteBoost) Object.assign(defines, { EMISSION_WHITE_BOOST: 1 });
-    if (settings.emissionMainEffect) Object.assign(defines, { EMISSION_MAIN_EFFECT: 1 });
+    defines.EMISSION_TEXTURE = 1;
+    if (settings.emissionAlphaSource === 'green') defines.EMISSION_TEXTURE_SIMPLE = 1;
+    if (settings.emissionWhiteBoost) defines.EMISSION_WHITE_BOOST = 1;
+    if (settings.emissionMainEffect) defines.EMISSION_MAIN_EFFECT = 1;
   }
   if ((settings.emission !== undefined || settings.vertexEmissionEnabled) && settings.toneMapBeforeEmission) {
-    Object.assign(defines, { TONE_MAP_BEFORE_EMISSION: 1 });
+    defines.TONE_MAP_BEFORE_EMISSION = 1;
   }
-  if (settings.emissionMask !== undefined) Object.assign(defines, { EMISSION_MASK: 1 });
-  if (settings.secondaryEmissionMask !== undefined) Object.assign(defines, { SECONDARY_EMISSION_MASK: 1 });
+  if (settings.emissionMask !== undefined) defines.EMISSION_MASK = 1;
+  if (settings.secondaryEmissionMask !== undefined) defines.SECONDARY_EMISSION_MASK = 1;
   if (settings.emissionMask !== undefined && settings.emissionMaskSecondaryUvs) {
-    Object.assign(defines, { EMISSION_MASK_SECONDARY_UV: 1, USE_SECONDARY_UV: 1 });
+    defines.EMISSION_MASK_SECONDARY_UV = 1;
+    defines.USE_SECONDARY_UV = 1;
   }
   if (settings.secondaryEmissionMask !== undefined && settings.secondaryEmissionMaskSecondaryUvs) {
-    Object.assign(defines, { SECONDARY_EMISSION_MASK_SECONDARY_UV: 1, USE_SECONDARY_UV: 1 });
+    defines.SECONDARY_EMISSION_MASK_SECONDARY_UV = 1;
+    defines.USE_SECONDARY_UV = 1;
   }
   if (settings.reflectionProbe !== undefined || settings.bakedReflectionProbe !== undefined) {
-    Object.assign(defines, { REFLECTION_PROBE: 1 });
+    defines.REFLECTION_PROBE = 1;
+    if (settings.multiplyReflections) defines.MULTIPLY_REFLECTIONS = 1;
   }
-  if (settings.bakedReflectionProbe !== undefined) Object.assign(defines, { BAKED_REFLECTION_PROBE: 1 });
-  if (
-    (settings.reflectionProbe !== undefined || settings.bakedReflectionProbe !== undefined) &&
-    settings.multiplyReflections
-  ) {
-    Object.assign(defines, { MULTIPLY_REFLECTIONS: 1 });
-  }
-  if (settings.customTime === 'freeze') Object.assign(defines, { CUSTOM_TIME_FREEZE: 1 });
-  if (settings.customTime === 'song') Object.assign(defines, { CUSTOM_TIME_SONG: 1 });
+  if (settings.bakedReflectionProbe !== undefined) defines.BAKED_REFLECTION_PROBE = 1;
+  if (settings.customTime === 'freeze') defines.CUSTOM_TIME_FREEZE = 1;
+  if (settings.customTime === 'song') defines.CUSTOM_TIME_SONG = 1;
   const material = new ShaderMaterial({
     defines,
     vertexShader: ENVIRONMENT_LIT_VERT,
@@ -344,21 +323,4 @@ export function createEnvironmentLitMaterial(
     };
   }
   return material;
-}
-
-export function createEnvironmentUnlitMaterial(
-  fog: FogUniforms,
-  color: Rgb,
-  alpha: number,
-  settings: MaterialFogSettings,
-) {
-  return new ShaderMaterial({
-    vertexShader: OBJECT_VERT,
-    fragmentShader: ENVIRONMENT_UNLIT_FRAG,
-    uniforms: {
-      ...materialFogUniforms(fog, settings),
-      _Color: { value: linearColor(color) },
-      _ColorAlpha: { value: alpha },
-    },
-  });
 }

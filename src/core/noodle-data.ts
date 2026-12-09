@@ -114,33 +114,111 @@ export const EMPTY_NOODLE_BEATMAP: NoodleBeatmapData = {
 };
 
 const optionalVectorSchema = beatSaberVector3Schema.optional().catch(undefined);
-function partialVector(value: BeatmapCustomDataValue | undefined): PartialVector3 | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const result: PartialVector3 = [
-    value[0] == null ? undefined : beatSaberNumberSchema.parse(value[0]),
-    value[1] == null ? undefined : beatSaberNumberSchema.parse(value[1]),
-    value[2] == null ? undefined : beatSaberNumberSchema.parse(value[2]),
-  ];
-  return result.every((entry) => entry === undefined) ? undefined : result;
+
+export function parseNoodleBeatmap(source: ParsedBeatmapCustomData, majorVersion: number): NoodleBeatmapData {
+  const version = majorVersion === 2 ? 2 : 3;
+  return {
+    version,
+    pointDefinitions: source.pointDefinitions,
+    ...parseEvents(source.events, source.pointDefinitions, version === 2),
+    localSpaceSaberTrail: beatSaberBooleanSchema.parse(source.localSpaceSaberTrail),
+  };
 }
 
-function rotation(value: BeatmapCustomDataValue | undefined) {
-  return rotationPoints(value)[0]?.value;
+export function parseNoodleObject(
+  customData: BeatmapCustomData | undefined,
+  majorVersion: number,
+  pointDefinitions: Readonly<Record<string, BeatmapCustomDataValue[]>>,
+): NoodleObjectData | undefined {
+  if (customData === undefined) return undefined;
+  const v2 = majorVersion === 2;
+  const objectTracks = beatSaberTrackSchema.parse(customData[v2 ? '_track' : 'track']);
+  const parsedAnimation = dataSchema.safeParse(customData[v2 ? '_animation' : 'animation']);
+  const animation = parsedAnimation.success
+    ? animationProperties(parsedAnimation.data, pointDefinitions, v2, true)
+    : undefined;
+  const uninteractable = v2
+    ? customData._interactable != null && !beatSaberBooleanSchema.parse(customData._interactable)
+    : beatSaberBooleanSchema.parse(customData.uninteractable);
+  const link = customData.link;
+  const noteJumpSpeed = customData[v2 ? '_noteJumpMovementSpeed' : 'noteJumpMovementSpeed'];
+  const noteSpawnOffset = customData[v2 ? '_noteJumpStartBeatOffset' : 'noteJumpStartBeatOffset'];
+  return {
+    tracks: objectTracks,
+    animation: animation !== undefined && Object.keys(animation).length > 0 ? animation : undefined,
+    localRotation: rotation(customData[v2 ? '_localRotation' : 'localRotation']),
+    scale: v2 ? undefined : partialVector(customData.scale),
+    obstacleSize: partialVector(customData[v2 ? '_scale' : 'size']),
+    link: link?.constructor === String ? String(link) : undefined,
+    uninteractable,
+    disableGravity: beatSaberBooleanSchema.parse(customData[v2 ? '_disableNoteGravity' : 'disableNoteGravity']),
+    disableLook: beatSaberBooleanSchema.parse(customData[v2 ? '_disableNoteLook' : 'disableNoteLook']),
+    noteJumpSpeed: noteJumpSpeed == null ? undefined : beatSaberNumberSchema.parse(noteJumpSpeed),
+    noteSpawnOffset: noteSpawnOffset == null ? undefined : beatSaberNumberSchema.parse(noteSpawnOffset),
+  };
 }
 
-function animated<T>(
-  data: BeatmapCustomData,
-  name: string,
+function parseEvents(
+  events: readonly { time: number; type: string; data: BeatmapCustomData }[],
   definitions: Readonly<Record<string, BeatmapCustomDataValue[]>>,
-  parse: (
-    value: BeatmapCustomDataValue | undefined,
-    definitions: Readonly<Record<string, BeatmapCustomDataValue[]>>,
-  ) => T[],
-): Animated<T> | undefined {
-  if (!(name in data)) return undefined;
-  if (data[name] === null) return null;
-  const result = parse(data[name], definitions);
-  return result.length === 0 ? undefined : result;
+  v2: boolean,
+) {
+  const trackEvents: NoodleTrackEvent[] = [];
+  const parentEvents: NoodleParentEvent[] = [];
+  const playerEvents: NoodlePlayerEvent[] = [];
+  for (const [order, event] of events.entries()) {
+    const data = event.data;
+    if (event.type === 'AnimateTrack' || event.type === 'AssignPathAnimation') {
+      const eventTracks = beatSaberTrack(data[v2 ? '_track' : 'track']);
+      if (eventTracks.length === 0) continue;
+      const eventEasing = data[v2 ? '_easing' : 'easing'];
+      trackEvents.push({
+        jsonTime: event.time,
+        songBpmTime: 0,
+        order,
+        type: event.type,
+        tracks: eventTracks,
+        duration: beatSaberNumber(data[v2 ? '_duration' : 'duration']),
+        durationSongBpmTime: 0,
+        easing: eventEasing?.constructor === String ? String(eventEasing) : undefined,
+        repeat: v2 ? 0 : Math.max(Math.trunc(beatSaberNumber(data.repeat)), 0),
+        animation: animationProperties(data, definitions, v2),
+      });
+      continue;
+    }
+    if (event.type === 'AssignTrackParent') {
+      const parentTrack = data[v2 ? '_parentTrack' : 'parentTrack'];
+      if (parentTrack?.constructor !== String) continue;
+      parentEvents.push({
+        jsonTime: event.time,
+        songBpmTime: 0,
+        order,
+        parentTrack: String(parentTrack),
+        childrenTracks: beatSaberTrack(data[v2 ? '_childrenTracks' : 'childrenTracks']),
+        worldPositionStays: beatSaberBoolean(data[v2 ? '_worldPositionStays' : 'worldPositionStays']),
+        transform: parentTransform(data, v2),
+      });
+      continue;
+    }
+    if (event.type === 'AssignPlayerToTrack') {
+      const track = data[v2 ? '_track' : 'track'];
+      const target = data[v2 ? '_target' : 'target'];
+      if (track?.constructor !== String) continue;
+      playerEvents.push({
+        jsonTime: event.time,
+        songBpmTime: 0,
+        order,
+        track: String(track),
+        target: target?.constructor === String ? String(target) : 'Root',
+      });
+    }
+  }
+  const byTime = (left: { jsonTime: number; order?: number }, right: { jsonTime: number; order?: number }) =>
+    left.jsonTime - right.jsonTime || (left.order ?? 0) - (right.order ?? 0);
+  trackEvents.sort(byTime);
+  parentEvents.sort(byTime);
+  playerEvents.sort(byTime);
+  return { trackEvents, parentEvents, playerEvents };
 }
 
 function animationProperties(
@@ -210,116 +288,31 @@ function parentTransform(data: BeatmapCustomData, v2: boolean): NoodleParentTran
   };
 }
 
-function parseEvents(
-  events: readonly { time: number; type: string; data: BeatmapCustomData }[],
+function animated<T>(
+  data: BeatmapCustomData,
+  name: string,
   definitions: Readonly<Record<string, BeatmapCustomDataValue[]>>,
-  v2: boolean,
-) {
-  const trackEvents: NoodleTrackEvent[] = [];
-  const parentEvents: NoodleParentEvent[] = [];
-  const playerEvents: NoodlePlayerEvent[] = [];
-  for (const [order, event] of events.entries()) {
-    const data = event.data;
-    if (event.type === 'AnimateTrack' || event.type === 'AssignPathAnimation') {
-      const eventTracks = beatSaberTrack(data[v2 ? '_track' : 'track']);
-      if (eventTracks.length === 0) continue;
-      const eventEasing = data[v2 ? '_easing' : 'easing'];
-      trackEvents.push({
-        jsonTime: event.time,
-        songBpmTime: 0,
-        order,
-        type: event.type,
-        tracks: eventTracks,
-        duration: beatSaberNumber(data[v2 ? '_duration' : 'duration']),
-        durationSongBpmTime: 0,
-        easing: eventEasing?.constructor === String ? String(eventEasing) : undefined,
-        repeat: v2 ? 0 : Math.max(Math.trunc(beatSaberNumber(data.repeat)), 0),
-        animation: animationProperties(data, definitions, v2),
-      });
-      continue;
-    }
-    if (event.type === 'AssignTrackParent') {
-      const parentTrack = data[v2 ? '_parentTrack' : 'parentTrack'];
-      if (parentTrack?.constructor !== String) continue;
-      parentEvents.push({
-        jsonTime: event.time,
-        songBpmTime: 0,
-        order,
-        parentTrack: String(parentTrack),
-        childrenTracks: beatSaberTrack(data[v2 ? '_childrenTracks' : 'childrenTracks']),
-        worldPositionStays: beatSaberBoolean(data[v2 ? '_worldPositionStays' : 'worldPositionStays']),
-        transform: parentTransform(data, v2),
-      });
-      continue;
-    }
-    if (event.type === 'AssignPlayerToTrack') {
-      const track = data[v2 ? '_track' : 'track'];
-      const target = data[v2 ? '_target' : 'target'];
-      if (track?.constructor !== String) continue;
-      playerEvents.push({
-        jsonTime: event.time,
-        songBpmTime: 0,
-        order,
-        track: String(track),
-        target: target?.constructor === String ? String(target) : 'Root',
-      });
-    }
-  }
-  const byTime = (left: { jsonTime: number; order?: number }, right: { jsonTime: number; order?: number }) =>
-    left.jsonTime - right.jsonTime || (left.order ?? 0) - (right.order ?? 0);
-  trackEvents.sort(byTime);
-  parentEvents.sort(byTime);
-  playerEvents.sort(byTime);
-  return { trackEvents, parentEvents, playerEvents };
+  parse: (
+    value: BeatmapCustomDataValue | undefined,
+    definitions: Readonly<Record<string, BeatmapCustomDataValue[]>>,
+  ) => T[],
+): Animated<T> | undefined {
+  if (!(name in data)) return undefined;
+  if (data[name] === null) return null;
+  const result = parse(data[name], definitions);
+  return result.length === 0 ? undefined : result;
 }
 
-export function parseNoodleBeatmap(source: ParsedBeatmapCustomData, majorVersion: number): NoodleBeatmapData {
-  const version = majorVersion === 2 ? 2 : 3;
-  return {
-    version,
-    pointDefinitions: source.pointDefinitions,
-    ...parseEvents(source.events, source.pointDefinitions, version === 2),
-    localSpaceSaberTrail: beatSaberBooleanSchema.parse(source.localSpaceSaberTrail),
-  };
+function rotation(value: BeatmapCustomDataValue | undefined) {
+  return rotationPoints(value)[0]?.value;
 }
 
-export function parseNoodleObject(
-  customData: BeatmapCustomData | undefined,
-  majorVersion: number,
-  pointDefinitions: Readonly<Record<string, BeatmapCustomDataValue[]>>,
-): NoodleObjectData | undefined {
-  if (customData === undefined) return undefined;
-  const v2 = majorVersion === 2;
-  const objectTracks = beatSaberTrackSchema.parse(customData[v2 ? '_track' : 'track']);
-  const animationData = customData[v2 ? '_animation' : 'animation'];
-  const parsedAnimation = dataSchema.safeParse(animationData);
-  const animation = parsedAnimation.success
-    ? animationProperties(parsedAnimation.data, pointDefinitions, v2, true)
-    : undefined;
-  const localRotation = rotation(customData[v2 ? '_localRotation' : 'localRotation']);
-  const objectScale = v2 ? undefined : partialVector(customData.scale);
-  const obstacleSize = partialVector(customData[v2 ? '_scale' : 'size']);
-  const uninteractable = v2
-    ? customData._interactable != null && !beatSaberBooleanSchema.parse(customData._interactable)
-    : beatSaberBooleanSchema.parse(customData.uninteractable);
-  const link = customData.link;
-  return {
-    tracks: objectTracks,
-    animation: animation !== undefined && Object.keys(animation).length > 0 ? animation : undefined,
-    localRotation,
-    scale: objectScale,
-    obstacleSize,
-    link: link?.constructor === String ? String(link) : undefined,
-    uninteractable,
-    disableGravity: beatSaberBooleanSchema.parse(customData[v2 ? '_disableNoteGravity' : 'disableNoteGravity']),
-    disableLook: beatSaberBooleanSchema.parse(customData[v2 ? '_disableNoteLook' : 'disableNoteLook']),
-    noteJumpSpeed:
-      customData[v2 ? '_noteJumpMovementSpeed' : 'noteJumpMovementSpeed'] == null
-        ? undefined
-        : beatSaberNumberSchema.parse(customData[v2 ? '_noteJumpMovementSpeed' : 'noteJumpMovementSpeed']),
-    noteSpawnOffset:
-      customData[v2 ? '_noteJumpStartBeatOffset' : 'noteJumpStartBeatOffset'] == null
-        ? undefined
-        : beatSaberNumberSchema.parse(customData[v2 ? '_noteJumpStartBeatOffset' : 'noteJumpStartBeatOffset']),
-  };
+function partialVector(value: BeatmapCustomDataValue | undefined): PartialVector3 | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const result: PartialVector3 = [
+    value[0] == null ? undefined : beatSaberNumberSchema.parse(value[0]),
+    value[1] == null ? undefined : beatSaberNumberSchema.parse(value[1]),
+    value[2] == null ? undefined : beatSaberNumberSchema.parse(value[2]),
+  ];
+  return result.every((entry) => entry === undefined) ? undefined : result;
 }

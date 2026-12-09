@@ -78,12 +78,6 @@ function measureMarker(marker: HTMLDivElement | null): MarkerLayout | null {
   };
 }
 
-function renderInto(viewer: ViewerHandle, canvas: HTMLCanvasElement, context: OffscreenCanvasRenderingContext2D) {
-  if (!viewer.lifecycle.renderNow()) return false;
-  context.drawImage(canvas, 0, 0, context.canvas.width, context.canvas.height);
-  return true;
-}
-
 function drawMarker(
   context: OffscreenCanvasRenderingContext2D,
   x: number,
@@ -179,7 +173,8 @@ export function useLoopCapture({
         for (let wait = 0; rendered && viewer.view.textSyncing && wait < textSyncWaits; wait++) {
           await nextTask();
         }
-        rendered &&= renderInto(viewer, canvas, context);
+        rendered &&= viewer.lifecycle.renderNow();
+        if (rendered) context.drawImage(canvas, 0, 0, width, height);
         if (slice !== null && isCutSliceVisible(time, slice)) {
           drawCutSlice(context, viewer.view, slice, width, height, scale);
         }

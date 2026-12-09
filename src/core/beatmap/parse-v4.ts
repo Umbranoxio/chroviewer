@@ -114,67 +114,6 @@ const v4BookmarksSchema = z
   })
   .catch({ color: '', bookmarks: [] });
 
-interface NoteData {
-  posX: number;
-  posY: number;
-  color: number;
-  cutDirection: number;
-  angleOffset: number;
-}
-
-interface BombData {
-  posX: number;
-  posY: number;
-}
-
-interface ObstacleData {
-  posX: number;
-  posY: number;
-  duration: number;
-  width: number;
-  height: number;
-}
-
-interface ArcData {
-  headControlPointLengthMultiplier: number;
-  tailControlPointLengthMultiplier: number;
-  midAnchorMode: number;
-}
-
-interface ChainData {
-  tailPosX: number;
-  tailPosY: number;
-  sliceCount: number;
-  squish: number;
-}
-
-interface NjsEventData {
-  usePrevious: number;
-  easing: number;
-  relativeNjs: number;
-}
-
-interface RotationData {
-  executionTime: number;
-  rotation: number;
-}
-
-function at<T>(list: T[], index: number, name: string): T {
-  const item = list[index];
-  if (item === undefined) throw new Error(`missing ${name} common data at index ${String(index)}`);
-  return item;
-}
-
-function readNoteData(node: z.infer<typeof noteDataSchema>): NoteData {
-  return {
-    posX: node.x,
-    posY: node.y,
-    color: node.c,
-    cutDirection: node.d,
-    angleOffset: node.a,
-  };
-}
-
 export function parseV4Difficulty(input: BeatSaberJsonValue): Difficulty {
   const root = v4DifficultySchema.parse(input);
   const version = root.version;
@@ -185,66 +124,28 @@ export function parseV4Difficulty(input: BeatSaberJsonValue): Difficulty {
     difficulty.noodle = parseNoodleBeatmap(customData, 3);
   }
 
-  const notesData = root.colorNotesData.map(readNoteData);
-  const bombsData = root.bombNotesData.map((node): BombData => ({ posX: node.x, posY: node.y }));
-  const obstaclesData = root.obstaclesData.map((node): ObstacleData => {
-    return {
-      posX: node.x,
-      posY: node.y,
-      duration: node.d,
-      width: node.w,
-      height: node.h,
-    };
-  });
-  const arcsData = root.arcsData.map((node): ArcData => {
-    return {
-      headControlPointLengthMultiplier: node.m,
-      tailControlPointLengthMultiplier: node.tm,
-      midAnchorMode: node.a,
-    };
-  });
-  const chainsData = root.chainsData.map((node): ChainData => {
-    return {
-      tailPosX: node.tx,
-      tailPosY: node.ty,
-      sliceCount: node.c,
-      squish: node.s,
-    };
-  });
-  const njsEventsData = root.njsEventData.map((node): NjsEventData => {
-    return {
-      usePrevious: node.p,
-      easing: node.e,
-      relativeNjs: node.d,
-    };
-  });
-  const rotationsData = root.spawnRotationsData.map((node): RotationData => ({
-    executionTime: node.t,
-    rotation: node.r,
-  }));
-
   for (const node of root.colorNotes) {
-    const data = at(notesData, node.i, 'note');
+    const data = at(root.colorNotesData, node.i, 'note');
     difficulty.notes.push({
       jsonTime: node.b,
       songBpmTime: 0,
-      posX: data.posX,
-      posY: data.posY,
-      type: data.color,
-      cutDirection: data.cutDirection,
-      angleOffset: data.angleOffset,
+      posX: data.x,
+      posY: data.y,
+      type: data.c,
+      cutDirection: data.d,
+      angleOffset: data.a,
       rotation: node.r,
       customFake: false,
     });
   }
 
   for (const node of root.bombNotes) {
-    const data = at(bombsData, node.i, 'bomb');
+    const data = at(root.bombNotesData, node.i, 'bomb');
     difficulty.notes.push({
       jsonTime: node.b,
       songBpmTime: 0,
-      posX: data.posX,
-      posY: data.posY,
+      posX: data.x,
+      posY: data.y,
       type: NoteType.Bomb,
       cutDirection: 0,
       angleOffset: 0,
@@ -254,88 +155,88 @@ export function parseV4Difficulty(input: BeatSaberJsonValue): Difficulty {
   }
 
   for (const node of root.obstacles) {
-    const data = at(obstaclesData, node.i, 'obstacle');
+    const data = at(root.obstaclesData, node.i, 'obstacle');
     difficulty.obstacles.push({
       jsonTime: node.b,
       songBpmTime: 0,
       rotation: node.r,
-      posX: data.posX,
-      posY: data.posY,
-      type: data.posY >= 2 ? 1 : 0,
-      duration: data.duration,
+      posX: data.x,
+      posY: data.y,
+      type: data.y >= 2 ? 1 : 0,
+      duration: data.d,
       durationSongBpmTime: 0,
-      width: data.width,
-      height: data.height,
+      width: data.w,
+      height: data.h,
       customFake: false,
     });
   }
 
   for (const node of root.arcs) {
-    const head = at(notesData, node.hi, 'arc head');
-    const tail = at(notesData, node.ti, 'arc tail');
-    const data = at(arcsData, node.ai, 'arc');
+    const head = at(root.colorNotesData, node.hi, 'arc head');
+    const tail = at(root.colorNotesData, node.ti, 'arc tail');
+    const data = at(root.arcsData, node.ai, 'arc');
     difficulty.arcs.push({
       jsonTime: node.hb,
       songBpmTime: 0,
-      color: head.color,
-      posX: head.posX,
-      posY: head.posY,
-      cutDirection: head.cutDirection,
-      angleOffset: head.angleOffset,
+      color: head.c,
+      posX: head.x,
+      posY: head.y,
+      cutDirection: head.d,
+      angleOffset: head.a,
       rotation: node.hr,
-      headControlPointLengthMultiplier: data.headControlPointLengthMultiplier,
+      headControlPointLengthMultiplier: data.m,
       tailJsonTime: node.tb,
       tailSongBpmTime: 0,
-      tailPosX: tail.posX,
-      tailPosY: tail.posY,
-      tailCutDirection: tail.cutDirection,
-      tailControlPointLengthMultiplier: data.tailControlPointLengthMultiplier,
+      tailPosX: tail.x,
+      tailPosY: tail.y,
+      tailCutDirection: tail.d,
+      tailControlPointLengthMultiplier: data.tm,
       tailRotation: node.tr,
-      midAnchorMode: data.midAnchorMode,
+      midAnchorMode: data.a,
     });
   }
 
   for (const node of root.chains) {
-    const head = at(notesData, node.i, 'chain head');
-    const data = at(chainsData, node.ci, 'chain');
+    const head = at(root.colorNotesData, node.i, 'chain head');
+    const data = at(root.chainsData, node.ci, 'chain');
     difficulty.chains.push({
       jsonTime: node.hb,
       songBpmTime: 0,
-      color: head.color,
-      posX: head.posX,
-      posY: head.posY,
-      cutDirection: head.cutDirection,
-      angleOffset: head.angleOffset,
+      color: head.c,
+      posX: head.x,
+      posY: head.y,
+      cutDirection: head.d,
+      angleOffset: head.a,
       rotation: node.hr,
       tailJsonTime: node.tb,
       tailSongBpmTime: 0,
-      tailPosX: data.tailPosX,
-      tailPosY: data.tailPosY,
+      tailPosX: data.tx,
+      tailPosY: data.ty,
       tailRotation: node.tr,
-      sliceCount: data.sliceCount,
-      squish: data.squish,
+      sliceCount: data.c,
+      squish: data.s,
       customFake: false,
     });
   }
 
   for (const node of root.njsEvents) {
-    const data = at(njsEventsData, node.i, 'njs event');
+    const data = at(root.njsEventData, node.i, 'njs event');
     difficulty.njsEvents.push({
       jsonTime: node.b,
       songBpmTime: 0,
-      usePrevious: data.usePrevious,
-      easing: data.easing,
-      relativeNjs: data.relativeNjs,
+      usePrevious: data.p,
+      easing: data.e,
+      relativeNjs: data.d,
     });
   }
 
   for (const node of root.spawnRotations) {
-    const data = at(rotationsData, node.i, 'spawn rotation');
+    const data = at(root.spawnRotationsData, node.i, 'spawn rotation');
     difficulty.rotationEvents.push({
       jsonTime: node.b,
       songBpmTime: 0,
-      executionTime: Math.min(Math.max(data.executionTime, 0), 1),
-      rotation: data.rotation,
+      executionTime: Math.min(Math.max(data.t, 0), 1),
+      rotation: data.r,
     });
   }
 
@@ -372,31 +273,25 @@ export function loadV4Bookmarks(input: BeatSaberJsonValue, difficulty: Difficult
 
 export function loadV4Lightshow(input: BeatSaberJsonValue, difficulty: Difficulty): void {
   const root = v4LightshowSchema.parse(input);
-  const basicEventsData = root.basicEventsData.map((node) => ({
-    type: node.t,
-    value: node.i,
-    floatValue: node.f,
-  }));
-  const colorBoostEventsData = root.colorBoostEventsData.map((node) => ({ boost: node.b }));
 
   for (const node of root.basicEvents) {
-    const data = at(basicEventsData, node.i, 'basic event');
+    const data = at(root.basicEventsData, node.i, 'basic event');
     difficulty.events.push({
       jsonTime: node.b,
       songBpmTime: 0,
-      type: data.type,
-      value: data.value,
-      floatValue: data.floatValue,
+      type: data.t,
+      value: data.i,
+      floatValue: data.f,
     });
   }
 
   for (const node of root.colorBoostEvents) {
-    const data = at(colorBoostEventsData, node.i, 'color boost event');
+    const data = at(root.colorBoostEventsData, node.i, 'color boost event');
     difficulty.events.push({
       jsonTime: node.b,
       songBpmTime: 0,
       type: 5,
-      value: data.boost,
+      value: data.b,
       floatValue: 0,
     });
   }
@@ -408,4 +303,10 @@ export function loadV4Lightshow(input: BeatSaberJsonValue, difficulty: Difficult
   sortByJsonTime(difficulty.lightRotationEventBoxGroups);
   sortByJsonTime(difficulty.lightTranslationEventBoxGroups);
   sortByJsonTime(difficulty.fxEventBoxGroups);
+}
+
+function at<T>(list: T[], index: number, name: string): T {
+  const item = list[index];
+  if (item === undefined) throw new Error(`missing ${name} common data at index ${String(index)}`);
+  return item;
 }

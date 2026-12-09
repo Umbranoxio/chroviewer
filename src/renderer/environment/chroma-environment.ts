@@ -49,6 +49,138 @@ interface LookupEntry {
   index: number;
 }
 
+export function buildChromaEnvironmentVariant(
+  sourceData: EnvironmentData,
+  source: ChromaEnvironmentData,
+): ChromaEnvironmentVariant {
+  const data = structuredClone(sourceData);
+  const tracks = new Map<string, number[]>();
+  const materialTracks = new Map<string, string[]>();
+  const fogTracks = new Set<string>();
+  const tubeTracks = new Map<string, number[]>();
+  const registeredLights = registeredLightIds(data);
+  const animatedFogTracks = new Set(
+    source.componentAnimations.flatMap((animation) =>
+      animation.components.BloomFogEnvironment === undefined ? [] : animation.track,
+    ),
+  );
+  const animatedTubeTracks = new Set(
+    source.componentAnimations.flatMap((animation) =>
+      animation.components.TubeBloomPrePassLight === undefined ? [] : animation.track,
+    ),
+  );
+  const lookups = data.objects.flatMap((object, index) =>
+    (object.components?.ChromaIDMarker ?? []).flatMap((marker) =>
+      marker.enabled ? [{ id: marker.ChromaID, index }] : [],
+    ),
+  );
+  addRuntimeRingLookups(data, lookups);
+
+  function addComponentTracks(enhancement: ChromaEnvironmentEnhancement, indices: readonly number[]) {
+    for (const track of enhancement.track) {
+      if (animatedFogTracks.has(track) || enhancement.components?.BloomFogEnvironment !== undefined) {
+        fogTracks.add(track);
+      }
+      if (!animatedTubeTracks.has(track) && enhancement.components?.TubeBloomPrePassLight === undefined) continue;
+      for (const index of indices) addTrack(tubeTracks, track, index);
+    }
+  }
+
+  for (const [enhancementIndex, enhancement] of source.enhancements.entries()) {
+    if (enhancement.geometry !== undefined) {
+      const meshName = `__chroma_geometry_${enhancement.geometry.type}`;
+      const mesh = data.meshes[meshName] ?? geometryMesh(enhancement.geometry.type);
+      const material =
+        enhancement.geometry.material instanceof Object
+          ? enhancement.geometry.material
+          : source.materials[enhancement.geometry.material];
+      const materialName = addGeometryMaterial(
+        data,
+        source,
+        materialTracks,
+        enhancement.geometry.material,
+        enhancementIndex,
+      );
+      if (mesh === undefined || material === undefined || materialName === undefined) continue;
+      data.meshes[meshName] = mesh;
+      const objectIndex = data.objects.length;
+      const objectName = `${enhancement.geometry.type}${material.shader}`;
+      data.objects.push({
+        name: objectName,
+        parent: -1,
+        active: enhancement.active ?? true,
+        chromaGenerated: true,
+        position: [0, 0, 0],
+        rotation: [...identityRotation],
+        scale: [...identityScale],
+        mesh: meshName,
+        materials: [materialName],
+        components: geometryComponents(material.shader, objectIndex, meshName, enhancement.geometry.collision),
+      });
+      lookups.push({
+        id: nextGeneratedRootId(data, lookups, objectName),
+        index: objectIndex,
+      });
+      applyTransform(data, objectIndex, enhancement, source.version);
+      applyComponents(data, [objectIndex], enhancement, source.version, false);
+      const light = enhancement.components?.ILightWithId;
+      registerGeometryLight(
+        data,
+        objectIndex,
+        registeredLights,
+        light?.lightId ?? enhancement.lightId,
+        light?.type ?? enhancement.lightType,
+      );
+      addComponentTracks(enhancement, [objectIndex]);
+      for (const track of enhancement.track) addTrack(tracks, track, objectIndex);
+      continue;
+    }
+
+    const matches = matcherFor(enhancement);
+    const matched = [...new Set(lookups.filter((lookup) => matches(lookup.id)).map((lookup) => lookup.index))];
+    for (const original of matched) {
+      const targets: { root: number; indices: number[] }[] = [];
+      if (enhancement.duplicate === undefined)
+        targets.push({
+          root: original,
+          indices: subtreeIndices(data.objects, original),
+        });
+      else {
+        for (let index = 0; index < Math.max(enhancement.duplicate, 0); index++) {
+          targets.push(duplicateSubtree(data, lookups, original));
+        }
+      }
+      for (const target of targets) {
+        const object = data.objects[target.root];
+        if (object === undefined) continue;
+        if (enhancement.active !== undefined) object.active = enhancement.active;
+        if (enhancement.track.length > 0) setBoxLightUpdateTransform(data, target.indices, 0);
+        if (enhancement.duplicate !== undefined) setBoxLightUpdateTransform(data, target.indices, 1);
+        if (enhancement.duplicate === undefined) applyComponents(data, target.indices, enhancement, source.version);
+        else {
+          const light = enhancement.components?.ILightWithId;
+          registerLights(
+            data,
+            target.indices,
+            registeredLights,
+            light?.lightId ?? enhancement.lightId,
+            light?.type ?? enhancement.lightType,
+          );
+          applyComponents(data, target.indices, enhancement, source.version, false);
+        }
+        addComponentTracks(enhancement, target.indices);
+        if (enhancement.track.length === 0) {
+          applyTransform(data, target.root, enhancement, source.version);
+        } else {
+          wrapTrackedObject(data, tracks, target.root, enhancement, source.version);
+        }
+      }
+    }
+  }
+
+  return { data, tracks, materialTracks, fogTracks, tubeTracks, source };
+}
+
 function mapPosition(value: ChromaVector, version: number): [number, number, number] {
   const scale = version === 2 ? laneSize : 1;
   return [value[0] * scale, value[1] * scale, -value[2] * scale];
@@ -149,13 +281,16 @@ function addRuntimeRingLookups(data: EnvironmentData, lookups: LookupEntry[]) {
     const rightOrder = Number(/^.*\.\[(\d+)]/.exec(rightId ?? '')?.[1] ?? Number.MAX_SAFE_INTEGER);
     return leftOrder - rightOrder || left - right;
   });
+  const rootPrefix = `${data.id}.[`;
   const environmentRootCount =
     Math.max(
       -1,
       ...lookups.flatMap((lookup) => {
-        if (data.objects[lookup.index]?.parent !== -1) return [];
-        const match = new RegExp(`^${data.id}\\.\\[(\\d+)]`).exec(lookup.id);
-        return match?.[1] === undefined ? [] : [Number(match[1])];
+        if (data.objects[lookup.index]?.parent !== -1 || !lookup.id.startsWith(rootPrefix)) return [];
+        const closeBracket = lookup.id.indexOf(']', rootPrefix.length);
+        if (closeBracket <= rootPrefix.length) return [];
+        const digits = lookup.id.slice(rootPrefix.length, closeBracket);
+        return /^\d+$/.test(digits) ? [Number(digits)] : [];
       }),
     ) + 1;
   const sourceLookups = [...lookups];
@@ -196,10 +331,12 @@ function subtreeIndices(objects: EnvironmentObjectData[], root: number) {
 
 type SerializableValue = string | number | boolean | null | SerializableValue[] | { [key: string]: SerializableValue };
 
+const objectIndexSchema = z.number();
+
 function cloneWithRemappedReferences<T extends object>(value: T, remap: Map<number, number>): T {
   const clone = structuredClone(value);
   const serialized = JSON.stringify(value, (key, current: SerializableValue) => {
-    const objectIndex = z.number().safeParse(current);
+    const objectIndex = objectIndexSchema.safeParse(current);
     return key === 'obj' && objectIndex.success ? (remap.get(objectIndex.data) ?? objectIndex.data) : current;
   });
   Object.assign(clone, JSON.parse(serialized));
@@ -209,7 +346,7 @@ function cloneWithRemappedReferences<T extends object>(value: T, remap: Map<numb
 function appendReferences(references: ObjectReference[], remap: Map<number, number>) {
   const clones = references
     .filter((reference) => remap.has(reference.obj))
-    .map((reference) => cloneWithRemappedReferences(reference, remap));
+    .map((reference) => ({ ...reference, obj: remap.get(reference.obj) ?? reference.obj }));
   references.push(...clones);
 }
 
@@ -288,16 +425,8 @@ function markerFor(data: EnvironmentData, index: number) {
   return data.objects[index]?.components?.ChromaIDMarker?.find((marker) => marker.enabled);
 }
 
-function nextCloneRootId(lookups: LookupEntry[], originalId: string) {
-  const separator = originalId.lastIndexOf('.[');
-  if (separator < 0) return `${originalId}(Clone)`;
-  const parent = originalId.slice(0, separator);
-  const segment = originalId.slice(separator + 1);
-  const parsed = /^\[(\d+)\](.*)$/.exec(segment);
-  if (parsed === null) return `${originalId}(Clone)`;
-  const parsedIndex = parsed[1];
-  if (parsedIndex === undefined) return `${originalId}(Clone)`;
-  let sibling = Number(parsedIndex);
+function maxSiblingIndex(lookups: LookupEntry[], parent: string, initial: number) {
+  let sibling = initial;
   const prefix = `${parent}.[`;
   for (const lookup of lookups) {
     if (!lookup.id.startsWith(prefix)) continue;
@@ -306,6 +435,17 @@ function nextCloneRootId(lookups: LookupEntry[], originalId: string) {
     const candidate = /^\[(\d+)\]/.exec(suffix);
     if (candidate !== null) sibling = Math.max(sibling, Number(candidate[1]));
   }
+  return sibling;
+}
+
+function nextCloneRootId(lookups: LookupEntry[], originalId: string) {
+  const separator = originalId.lastIndexOf('.[');
+  if (separator < 0) return `${originalId}(Clone)`;
+  const parent = originalId.slice(0, separator);
+  const parsed = /^\[(\d+)\](.*)$/.exec(originalId.slice(separator + 1));
+  const parsedIndex = parsed?.[1];
+  if (parsed === null || parsedIndex === undefined) return `${originalId}(Clone)`;
+  const sibling = maxSiblingIndex(lookups, parent, Number(parsedIndex));
   return `${parent}.[${String(sibling + 1)}]${parsed[2] ?? ''}(Clone)`;
 }
 
@@ -335,15 +475,7 @@ function addDuplicatedLookups(
 
 function nextGeneratedRootId(data: EnvironmentData, lookups: LookupEntry[], name: string) {
   const scene = lookups[0]?.id.split('.[')[0] ?? data.id;
-  const prefix = `${scene}.[`;
-  let sibling = -1;
-  for (const lookup of lookups) {
-    if (!lookup.id.startsWith(prefix)) continue;
-    const suffix = lookup.id.slice(scene.length + 1);
-    if (suffix.includes('.')) continue;
-    const parsed = /^\[(\d+)\]/.exec(suffix);
-    if (parsed !== null) sibling = Math.max(sibling, Number(parsed[1]));
-  }
+  const sibling = maxSiblingIndex(lookups, scene, -1);
   return `${scene}.[${String(sibling + 1)}]${name}`;
 }
 
@@ -896,19 +1028,9 @@ function addTrack(tracks: Map<string, number[]>, name: string, index: number) {
   else if (!targets.includes(index)) targets.push(index);
 }
 
-function enhancementTracks(enhancement: ChromaEnvironmentEnhancement) {
-  return enhancement.track;
-}
-
-function disableTrackedBoxLightTransforms(data: EnvironmentData, indices: readonly number[]) {
+function setBoxLightUpdateTransform(data: EnvironmentData, indices: readonly number[], value: 0 | 1) {
   for (const index of indices) {
-    for (const light of data.objects[index]?.components?.ParametricBoxLight ?? []) light.UpdateTransform = 0;
-  }
-}
-
-function refreshDuplicatedBoxLightTransforms(data: EnvironmentData, indices: readonly number[]) {
-  for (const index of indices) {
-    for (const light of data.objects[index]?.components?.ParametricBoxLight ?? []) light.UpdateTransform = 1;
+    for (const light of data.objects[index]?.components?.ParametricBoxLight ?? []) light.UpdateTransform = value;
   }
 }
 
@@ -920,7 +1042,7 @@ function wrapTrackedObject(
   version: number,
 ) {
   const target = data.objects[targetIndex];
-  const trackNames = enhancementTracks(enhancement);
+  const trackNames = enhancement.track;
   if (target === undefined || trackNames.length === 0) return targetIndex;
   const wrapperIndex = data.objects.length;
   const wrapper: EnvironmentObjectData = {
@@ -939,136 +1061,4 @@ function wrapTrackedObject(
   applyTransform(data, wrapperIndex, enhancement, version);
   for (const track of trackNames) addTrack(tracks, track, wrapperIndex);
   return wrapperIndex;
-}
-
-export function buildChromaEnvironmentVariant(
-  sourceData: EnvironmentData,
-  source: ChromaEnvironmentData,
-): ChromaEnvironmentVariant {
-  const data = structuredClone(sourceData);
-  const tracks = new Map<string, number[]>();
-  const materialTracks = new Map<string, string[]>();
-  const fogTracks = new Set<string>();
-  const tubeTracks = new Map<string, number[]>();
-  const registeredLights = registeredLightIds(data);
-  const animatedFogTracks = new Set(
-    source.componentAnimations.flatMap((animation) =>
-      animation.components.BloomFogEnvironment === undefined ? [] : animation.track,
-    ),
-  );
-  const animatedTubeTracks = new Set(
-    source.componentAnimations.flatMap((animation) =>
-      animation.components.TubeBloomPrePassLight === undefined ? [] : animation.track,
-    ),
-  );
-  const lookups = data.objects.flatMap((object, index) =>
-    (object.components?.ChromaIDMarker ?? []).flatMap((marker) =>
-      marker.enabled ? [{ id: marker.ChromaID, index }] : [],
-    ),
-  );
-  addRuntimeRingLookups(data, lookups);
-
-  function addComponentTracks(enhancement: ChromaEnvironmentEnhancement, indices: readonly number[]) {
-    for (const track of enhancementTracks(enhancement)) {
-      if (animatedFogTracks.has(track) || enhancement.components?.BloomFogEnvironment !== undefined) {
-        fogTracks.add(track);
-      }
-      if (!animatedTubeTracks.has(track) && enhancement.components?.TubeBloomPrePassLight === undefined) continue;
-      for (const index of indices) addTrack(tubeTracks, track, index);
-    }
-  }
-
-  for (const [enhancementIndex, enhancement] of source.enhancements.entries()) {
-    if (enhancement.geometry !== undefined) {
-      const meshName = `__chroma_geometry_${enhancement.geometry.type}`;
-      const mesh = data.meshes[meshName] ?? geometryMesh(enhancement.geometry.type);
-      const material =
-        enhancement.geometry.material instanceof Object
-          ? enhancement.geometry.material
-          : source.materials[enhancement.geometry.material];
-      const materialName = addGeometryMaterial(
-        data,
-        source,
-        materialTracks,
-        enhancement.geometry.material,
-        enhancementIndex,
-      );
-      if (mesh === undefined || material === undefined || materialName === undefined) continue;
-      data.meshes[meshName] = mesh;
-      const objectIndex = data.objects.length;
-      const objectName = `${enhancement.geometry.type}${material.shader}`;
-      data.objects.push({
-        name: objectName,
-        parent: -1,
-        active: enhancement.active ?? true,
-        chromaGenerated: true,
-        position: [0, 0, 0],
-        rotation: [...identityRotation],
-        scale: [...identityScale],
-        mesh: meshName,
-        materials: [materialName],
-        components: geometryComponents(material.shader, objectIndex, meshName, enhancement.geometry.collision),
-      });
-      lookups.push({
-        id: nextGeneratedRootId(data, lookups, objectName),
-        index: objectIndex,
-      });
-      applyTransform(data, objectIndex, enhancement, source.version);
-      applyComponents(data, [objectIndex], enhancement, source.version, false);
-      const light = enhancement.components?.ILightWithId;
-      registerGeometryLight(
-        data,
-        objectIndex,
-        registeredLights,
-        light?.lightId ?? enhancement.lightId,
-        light?.type ?? enhancement.lightType,
-      );
-      addComponentTracks(enhancement, [objectIndex]);
-      for (const track of enhancementTracks(enhancement)) addTrack(tracks, track, objectIndex);
-      continue;
-    }
-
-    const matches = matcherFor(enhancement);
-    const matched = [...new Set(lookups.filter((lookup) => matches(lookup.id)).map((lookup) => lookup.index))];
-    for (const original of matched) {
-      const targets: { root: number; indices: number[] }[] = [];
-      if (enhancement.duplicate === undefined)
-        targets.push({
-          root: original,
-          indices: subtreeIndices(data.objects, original),
-        });
-      else {
-        for (let index = 0; index < Math.max(enhancement.duplicate, 0); index++) {
-          targets.push(duplicateSubtree(data, lookups, original));
-        }
-      }
-      for (const target of targets) {
-        const object = data.objects[target.root];
-        if (object === undefined) continue;
-        if (enhancement.active !== undefined) object.active = enhancement.active;
-        if (enhancementTracks(enhancement).length > 0) disableTrackedBoxLightTransforms(data, target.indices);
-        if (enhancement.duplicate !== undefined) refreshDuplicatedBoxLightTransforms(data, target.indices);
-        if (enhancement.duplicate === undefined) applyComponents(data, target.indices, enhancement, source.version);
-        else {
-          const light = enhancement.components?.ILightWithId;
-          registerLights(
-            data,
-            target.indices,
-            registeredLights,
-            light?.lightId ?? enhancement.lightId,
-            light?.type ?? enhancement.lightType,
-          );
-          applyComponents(data, target.indices, enhancement, source.version, false);
-        }
-        addComponentTracks(enhancement, target.indices);
-        if (enhancementTracks(enhancement).length === 0) {
-          applyTransform(data, target.root, enhancement, source.version);
-        } else {
-          wrapTrackedObject(data, tracks, target.root, enhancement, source.version);
-        }
-      }
-    }
-  }
-
-  return { data, tracks, materialTracks, fogTracks, tubeTracks, source };
 }

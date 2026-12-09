@@ -1,40 +1,43 @@
 import type { EnvironmentWorkerResponse } from './environment-worker-protocol';
 import type { EnvironmentData } from './types';
 
+function abortError(signal?: AbortSignal) {
+  return signal?.reason instanceof Error
+    ? signal.reason
+    : new DOMException('environment load was cancelled', 'AbortError');
+}
+
 export function loadEnvironmentData(id: string, signal?: AbortSignal) {
+  if (signal?.aborted === true) return Promise.reject(abortError(signal));
+
   const worker = new Worker(new URL('./environment-worker.ts', import.meta.url), { type: 'module' });
   return new Promise<EnvironmentData>((resolve, reject) => {
-    function dispose() {
-      signal?.removeEventListener('abort', abort);
+    let settled = false;
+
+    function finish(action: () => void) {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener('abort', onAbort);
       worker.terminate();
+      action();
     }
 
-    function abort() {
-      dispose();
-      reject(
-        signal?.reason instanceof Error
-          ? signal.reason
-          : new DOMException('environment load was cancelled', 'AbortError'),
-      );
+    function onAbort() {
+      finish(() => reject(abortError(signal)));
     }
 
-    if (signal?.aborted === true) {
-      abort();
-      return;
-    }
-    signal?.addEventListener('abort', abort, { once: true });
+    signal?.addEventListener('abort', onAbort, { once: true });
     worker.onmessage = (event: MessageEvent<EnvironmentWorkerResponse>) => {
-      dispose();
-      if (event.data.ok) resolve(event.data.data);
-      else reject(new Error(event.data.error));
+      finish(() => {
+        if (event.data.ok) resolve(event.data.data);
+        else reject(new Error(event.data.error));
+      });
     };
     worker.onerror = (event) => {
-      dispose();
-      reject(new Error(event.message || 'environment worker failed'));
+      finish(() => reject(new Error(event.message || 'environment worker failed')));
     };
     worker.onmessageerror = () => {
-      dispose();
-      reject(new Error('environment worker returned unreadable data'));
+      finish(() => reject(new Error('environment worker returned unreadable data')));
     };
     worker.postMessage({
       id,

@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { create } from '@bufbuild/protobuf';
 import { useQuery } from '@tanstack/react-query';
-import { Result } from 'better-result';
 
 import { scoreSaberPlayerQueryOptions } from '../../sources/scoresaber/queries';
-import { LiveChatMessageKind, LiveChatMessageSchema } from './generated/proto/scoresaber/live/v1/chat_pb';
-import { retainedChatMessages, upsertChatMessage } from './live-chat-state';
-import type { LiveRuntime } from './live-runtime';
-import { initialLiveState } from './live-state';
+import { createOptimisticChatMessage, retainedChatMessages, upsertChatMessage } from './live-chat-state';
+import { initialLiveState, sendSocketBytes, type LiveRuntime } from './live-runtime';
 import type { LiveExperienceOptions, LiveExperienceState } from './live-types';
 import { encodeChatEnvelope } from './ludus-protocol';
 import { useLiveConnection } from './use-live-connection';
@@ -39,52 +35,47 @@ export function useLiveExperience(options: LiveExperienceOptions) {
 
   const sendChatMessage = useCallback((text: string) => {
     const runtime = runtimeRef.current;
-    const socket = runtime?.socket;
+    const connection = runtime?.connection;
     const message = text.trim();
     if (
       runtime === null ||
-      socket?.readyState !== WebSocket.OPEN ||
-      runtime.connectionId === '' ||
+      connection?.phase !== 'connected' ||
+      connection.connectionId === '' ||
       runtime.targetMatchId === '' ||
       message === ''
-    )
+    ) {
       return false;
+    }
     const messageId = crypto.randomUUID();
-    const bytes = encodeChatEnvelope(
-      runtime.targetMatchId,
-      message,
-      runtime.outgoingSequence++,
-      runtime.connectionId,
-      messageId,
-    );
-    const result = Result.try(() => {
-      socket.send(bytes);
-    });
-    if (result.isErr()) return false;
-    runtime.pendingChatMessageIds.push(messageId);
-    setState((current) => {
-      const lastSequence = current.messages.at(-1)?.roomSequence ?? 0n;
-      const optimistic = create(LiveChatMessageSchema, {
+    const sent = sendSocketBytes(
+      connection.socket,
+      encodeChatEnvelope(
+        runtime.targetMatchId,
+        message,
+        runtime.outgoingSequence++,
+        connection.connectionId,
         messageId,
-        matchId: runtime.targetMatchId,
-        senderConnectionId: runtime.connectionId,
-        senderPlayerId: runtime.sessionPlayerId,
-        kind: LiveChatMessageKind.CHAT,
-        text: message,
-        createdAtUnixMs: BigInt(Date.now()),
-        roomSequence: lastSequence + 1n,
-      });
-      return {
-        ...current,
-        chatError: false,
-        messages: upsertChatMessage(
-          current.messages,
-          optimistic,
-          retainedChatMessages + runtime.pendingChatMessageIds.length,
-        ),
-        pendingChatMessageIds: [...runtime.pendingChatMessageIds],
-      };
-    });
+      ),
+    );
+    if (!sent) return false;
+    runtime.pendingChatMessageIds.push(messageId);
+    setState((current) => ({
+      ...current,
+      chatError: false,
+      messages: upsertChatMessage(
+        current.messages,
+        createOptimisticChatMessage({
+          lastSequence: current.messages.at(-1)?.roomSequence ?? 0n,
+          matchId: runtime.targetMatchId,
+          messageId,
+          senderConnectionId: connection.connectionId,
+          senderPlayerId: runtime.sessionPlayerId,
+          text: message,
+        }),
+        retainedChatMessages + runtime.pendingChatMessageIds.length,
+      ),
+      pendingChatMessageIds: [...runtime.pendingChatMessageIds],
+    }));
     return true;
   }, []);
 

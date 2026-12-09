@@ -1,3 +1,5 @@
+import { Result } from 'better-result';
+
 import type { WorkerOperation, WorkerRequest, WorkerResponse, WorkerSuccess } from './protocol';
 
 export interface ParseDifficultyOptions {
@@ -20,18 +22,20 @@ interface PendingRequest {
   reject: (error: Error) => void;
 }
 
+type ParserState = { kind: 'open'; pending: Map<number, PendingRequest> } | { kind: 'closed'; error: Error };
+
 export class BeatmapParser {
   private readonly worker: BeatmapParserWorker;
   private nextId = 0;
-  private readonly pending = new Map<number, PendingRequest>();
-  private failure: Error | null = null;
+  private state: ParserState = { kind: 'open', pending: new Map() };
 
   constructor(worker?: BeatmapParserWorker) {
     this.worker = worker ?? new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
     this.worker.onmessage = (event) => {
-      const pending = this.pending.get(event.data.id);
+      if (this.state.kind !== 'open') return;
+      const pending = this.state.pending.get(event.data.id);
       if (pending === undefined) return;
-      this.pending.delete(event.data.id);
+      this.state.pending.delete(event.data.id);
       if (!event.data.ok) {
         pending.reject(new Error(event.data.error));
       } else if (event.data.kind !== pending.kind) {
@@ -41,26 +45,11 @@ export class BeatmapParser {
       }
     };
     this.worker.onerror = (event) => {
-      this.fail(new Error(event.message || 'beatmap parser worker failed'));
+      this.close(new Error(event.message || 'beatmap parser worker failed'));
     };
     this.worker.onmessageerror = () => {
-      this.fail(new Error('beatmap parser worker returned an unreadable response'));
+      this.close(new Error('beatmap parser worker returned an unreadable response'));
     };
-  }
-
-  private fail(error: Error) {
-    if (this.failure !== null) return;
-    this.failure = error;
-    for (const pending of this.pending.values()) pending.reject(error);
-    this.pending.clear();
-  }
-
-  private request(message: WorkerRequest, transfer: Transferable[] = []): Promise<WorkerSuccess> {
-    if (this.failure !== null) return Promise.reject(this.failure);
-    return new Promise((resolve, reject) => {
-      this.pending.set(message.id, { kind: message.kind, resolve, reject });
-      this.worker.postMessage(message, transfer);
-    });
   }
 
   async parseInfo(text: string) {
@@ -90,7 +79,33 @@ export class BeatmapParser {
   }
 
   dispose() {
-    this.fail(new Error('beatmap parser disposed'));
+    this.close(new Error('beatmap parser disposed'));
     this.worker.terminate();
+  }
+
+  private request(message: WorkerRequest, transfer: Transferable[] = []): Promise<WorkerSuccess> {
+    if (this.state.kind === 'closed') return Promise.reject(this.state.error);
+    const { pending } = this.state;
+    return new Promise((resolve, reject) => {
+      pending.set(message.id, { kind: message.kind, resolve, reject });
+      const posted = Result.try(() => {
+        this.worker.postMessage(message, transfer);
+      });
+      if (posted.isErr()) {
+        pending.delete(message.id);
+        reject(posted.error instanceof Error ? posted.error : new Error(String(posted.error)));
+      }
+    });
+  }
+
+  private close(error: Error) {
+    if (this.state.kind === 'closed') return;
+    const { pending } = this.state;
+    this.state = { kind: 'closed', error };
+    this.worker.onmessage = null;
+    this.worker.onerror = null;
+    this.worker.onmessageerror = null;
+    for (const request of pending.values()) request.reject(error);
+    pending.clear();
   }
 }

@@ -51,96 +51,6 @@ const custom = (event: BasicEvent, v2: string, v3: string) => event.customData?.
 const tickAt = (seconds: number) => Math.max(1, Math.ceil(seconds / FIXED_DELTA));
 const lerp = (start: number, end: number, time: number) => start + (end - start) * Math.min(Math.max(time, 0), 1);
 
-function addPropagation(
-  changes: TargetChange[][],
-  startTick: number,
-  order: number,
-  angle: number,
-  step: number,
-  propagationSpeed: number,
-  flexySpeed: number,
-) {
-  if (propagationSpeed <= 0) return;
-  let progressPos = 0;
-  let relativeTick = 0;
-  while (progressPos < changes.length) {
-    let progress = Math.floor(progressPos);
-    while (progress < progressPos + propagationSpeed && progress < changes.length) {
-      changes[progress]?.push({
-        tick: startTick + relativeTick,
-        order,
-        target: angle + progress * step,
-        speed: flexySpeed,
-      });
-      progress++;
-    }
-    progressPos += propagationSpeed;
-    relativeTick++;
-  }
-}
-
-function approachTarget(value: number, target: number, speed: number, ticks: number) {
-  return target + (value - target) * (1 - Math.min(Math.max(FIXED_DELTA * speed, 0), 1)) ** ticks;
-}
-
-function compileChanges(initial: number, changes: TargetChange[]) {
-  const sampled: SampledTargetChange[] = [];
-  let value = initial;
-  let target = initial;
-  let speed = 0;
-  let nextTick = 1;
-  let index = 0;
-  while (index < changes.length) {
-    const tick = changes[index]?.tick ?? Infinity;
-    const count = tick - nextTick;
-    if (count > 0) value = approachTarget(value, target, speed, count);
-    while (changes[index]?.tick === tick) {
-      target = changes[index]?.target ?? target;
-      speed = changes[index]?.speed ?? speed;
-      index++;
-    }
-    sampled.push({ tick, target, speed, valueBefore: value });
-    nextTick = tick;
-  }
-  return sampled;
-}
-
-function valueAfterTicks(initial: number, changes: SampledTargetChange[], ticks: number) {
-  if (ticks <= 0) return initial;
-  let low = 0;
-  let high = changes.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if ((changes[middle]?.tick ?? Infinity) <= ticks) low = middle + 1;
-    else high = middle;
-  }
-  const change = changes[low - 1];
-  return change === undefined
-    ? initial
-    : approachTarget(change.valueBefore, change.target, change.speed, ticks - change.tick + 1);
-}
-
-function sampleChanges(initial: number, changes: SampledTargetChange[], seconds: number) {
-  const ticks = Math.floor(seconds / FIXED_DELTA);
-  const fraction = seconds / FIXED_DELTA - ticks;
-  const previous = valueAfterTicks(initial, changes, Math.max(ticks - 1, 0));
-  const current = valueAfterTicks(initial, changes, ticks);
-  return lerp(previous, current, fraction);
-}
-
-function sortChanges(changes: TargetChange[][]) {
-  for (const entries of changes) entries.sort((a, b) => a.tick - b.tick || b.order - a.order);
-  return changes;
-}
-
-function randomStep(config: RingRotationConfig, event: BasicEvent, index: number, random: RingRandom) {
-  const value = random(event, index, 'step');
-  if (config.stepType === 0) return value * config.step;
-  if (config.stepType === 1) return -config.step + value * config.step * 2;
-  if (config.stepType === 2) return value > 0.5 ? config.step : 0;
-  return 0;
-}
-
 export function createRingRotationSampler(
   events: BasicEvent[],
   songBpm: number,
@@ -259,4 +169,94 @@ export function deterministicRingRandom(seed: number): RingRandom {
     const value = Math.sin(seed * 23.1407 + time * 91.737 + index * 17.119 + (channel === 'step' ? 1 : 0));
     return value - Math.floor(value);
   };
+}
+
+function addPropagation(
+  changes: TargetChange[][],
+  startTick: number,
+  order: number,
+  angle: number,
+  step: number,
+  propagationSpeed: number,
+  flexySpeed: number,
+) {
+  if (propagationSpeed <= 0) return;
+  let progressPos = 0;
+  let relativeTick = 0;
+  while (progressPos < changes.length) {
+    let progress = Math.floor(progressPos);
+    while (progress < progressPos + propagationSpeed && progress < changes.length) {
+      changes[progress]?.push({
+        tick: startTick + relativeTick,
+        order,
+        target: angle + progress * step,
+        speed: flexySpeed,
+      });
+      progress++;
+    }
+    progressPos += propagationSpeed;
+    relativeTick++;
+  }
+}
+
+function sortChanges(changes: TargetChange[][]) {
+  for (const entries of changes) entries.sort((a, b) => a.tick - b.tick || b.order - a.order);
+  return changes;
+}
+
+function compileChanges(initial: number, changes: TargetChange[]) {
+  const sampled: SampledTargetChange[] = [];
+  let value = initial;
+  let target = initial;
+  let speed = 0;
+  let nextTick = 1;
+  let index = 0;
+  while (index < changes.length) {
+    const tick = changes[index]?.tick ?? Infinity;
+    const count = tick - nextTick;
+    if (count > 0) value = approachTarget(value, target, speed, count);
+    while (changes[index]?.tick === tick) {
+      target = changes[index]?.target ?? target;
+      speed = changes[index]?.speed ?? speed;
+      index++;
+    }
+    sampled.push({ tick, target, speed, valueBefore: value });
+    nextTick = tick;
+  }
+  return sampled;
+}
+
+function sampleChanges(initial: number, changes: SampledTargetChange[], seconds: number) {
+  const ticks = Math.floor(seconds / FIXED_DELTA);
+  const fraction = seconds / FIXED_DELTA - ticks;
+  const previous = valueAfterTicks(initial, changes, Math.max(ticks - 1, 0));
+  const current = valueAfterTicks(initial, changes, ticks);
+  return lerp(previous, current, fraction);
+}
+
+function valueAfterTicks(initial: number, changes: SampledTargetChange[], ticks: number) {
+  if (ticks <= 0) return initial;
+  let low = 0;
+  let high = changes.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if ((changes[middle]?.tick ?? Infinity) <= ticks) low = middle + 1;
+    else high = middle;
+  }
+  const change = changes[low - 1];
+  return change === undefined
+    ? initial
+    : approachTarget(change.valueBefore, change.target, change.speed, ticks - change.tick + 1);
+}
+
+function approachTarget(value: number, target: number, speed: number, ticks: number) {
+  return target + (value - target) * (1 - Math.min(Math.max(FIXED_DELTA * speed, 0), 1)) ** ticks;
+}
+
+function randomStep(config: RingRotationConfig, event: BasicEvent, index: number, random: RingRandom) {
+  const value = random(event, index, 'step');
+  if (config.stepType === 0) return value * config.step;
+  if (config.stepType === 1) return -config.step + value * config.step * 2;
+  if (config.stepType === 2) return value > 0.5 ? config.step : 0;
+  return 0;
 }

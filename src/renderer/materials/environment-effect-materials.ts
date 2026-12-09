@@ -162,13 +162,13 @@ export function createFakeGlowMaterial(
     ...textureUniforms('_MainTex', mainTexture),
   };
   if (sizeParams !== undefined) Object.assign(uniforms, { _SizeParams: { value: new Vector4(...sizeParams) } });
-  const defines = {};
-  if (mainTexture !== undefined) Object.assign(defines, { MAIN_TEXTURE: 1 });
-  if (settings.parametricSlice) Object.assign(defines, { PARAMETRIC_SLICE: 1 });
-  if (settings.yAxisBillboard) Object.assign(defines, { Y_AXIS_BILLBOARD: 1 });
-  if (settings.alphaWidthScale) Object.assign(defines, { ALPHA_WIDTH_SCALE: 1 });
-  if (worldNoise !== undefined) Object.assign(defines, { WORLD_NOISE: 1 });
-  if (worldSpaceFade !== undefined) Object.assign(defines, { WORLD_SPACE_FADE: 1 });
+  const defines: Record<string, number> = {};
+  if (mainTexture !== undefined) defines.MAIN_TEXTURE = 1;
+  if (settings.parametricSlice) defines.PARAMETRIC_SLICE = 1;
+  if (settings.yAxisBillboard) defines.Y_AXIS_BILLBOARD = 1;
+  if (settings.alphaWidthScale) defines.ALPHA_WIDTH_SCALE = 1;
+  if (worldNoise !== undefined) defines.WORLD_NOISE = 1;
+  if (worldSpaceFade !== undefined) defines.WORLD_SPACE_FADE = 1;
   const material = new ShaderMaterial({
     vertexShader: sizeParams === undefined && !settings.parametricSlice ? OBJECT_VERT : FAKE_GLOW_VERT,
     fragmentShader: FAKE_GLOW_FRAG,
@@ -196,40 +196,40 @@ export function createCustomParticlesMaterial(
   },
   settings: CustomParticlesSettings,
 ) {
-  const defines = {};
-  if (settings.vertexColor) Object.assign(defines, { USE_VERTEX_COLOR: 1 });
-  if (settings.vertexRedIsAlpha) Object.assign(defines, { VERTEX_RED_IS_ALPHA: 1 });
-  if (settings.vertexSquareAlpha) Object.assign(defines, { VERTEX_SQUARE_ALPHA: 1 });
-  if (settings.vertexChannelsAlpha) Object.assign(defines, { VERTEX_CHANNELS_A: 1 });
+  const defines: Record<string, number> = {};
+  if (settings.vertexColor) defines.USE_VERTEX_COLOR = 1;
+  if (settings.vertexRedIsAlpha) defines.VERTEX_RED_IS_ALPHA = 1;
+  if (settings.vertexSquareAlpha) defines.VERTEX_SQUARE_ALPHA = 1;
+  if (settings.vertexChannelsAlpha) defines.VERTEX_CHANNELS_A = 1;
   if (textures.displacement !== undefined) {
-    Object.assign(defines, { VERTEX_DISPLACEMENT: 1 });
-    if (settings.spatialDisplacement) Object.assign(defines, { SPATIAL_DISPLACEMENT: 1 });
+    defines.VERTEX_DISPLACEMENT = 1;
+    if (settings.spatialDisplacement) defines.SPATIAL_DISPLACEMENT = 1;
   }
-  if (settings.textureColor) Object.assign(defines, { TEXTURE_COLOR: 1 });
-  if (settings.alphaChannelRed) Object.assign(defines, { ALPHA_CHANNEL_RED: 1 });
-  if (settings.squareAlpha) Object.assign(defines, { SQUARE_ALPHA: 1 });
-  if (settings.forcedWhiteBoost) Object.assign(defines, { FORCED_WHITE_BOOST: 1 });
-  if (settings.billboard === 'camera') Object.assign(defines, { BILLBOARD_CAMERA: 1 });
-  if (settings.billboard === 'yAxis') Object.assign(defines, { BILLBOARD_Y_AXIS: 1 });
-  if (settings.customTime === 'freeze') Object.assign(defines, { CUSTOM_TIME_FREEZE: 1 });
-  if (settings.customTime === 'song') Object.assign(defines, { CUSTOM_TIME_SONG: 1 });
-  if (settings.flipbook !== undefined) Object.assign(defines, { TEXTURE_FLIPBOOK: 1 });
-  if (textures.main !== undefined) Object.assign(defines, { MAIN_TEXTURE: 1 });
+  if (settings.textureColor) defines.TEXTURE_COLOR = 1;
+  if (settings.alphaChannelRed) defines.ALPHA_CHANNEL_RED = 1;
+  if (settings.squareAlpha) defines.SQUARE_ALPHA = 1;
+  if (settings.forcedWhiteBoost) defines.FORCED_WHITE_BOOST = 1;
+  if (settings.billboard === 'camera') defines.BILLBOARD_CAMERA = 1;
+  if (settings.billboard === 'yAxis') defines.BILLBOARD_Y_AXIS = 1;
+  if (settings.customTime === 'freeze') defines.CUSTOM_TIME_FREEZE = 1;
+  if (settings.customTime === 'song') defines.CUSTOM_TIME_SONG = 1;
+  if (settings.flipbook !== undefined) defines.TEXTURE_FLIPBOOK = 1;
+  if (textures.main !== undefined) defines.MAIN_TEXTURE = 1;
   if (textures.mask !== undefined) {
-    Object.assign(defines, { MASK: 1 });
-    if (settings.maskRedIsAlpha) Object.assign(defines, { MASK_RED_IS_ALPHA: 1 });
-    if (settings.maskBlend === 'add') Object.assign(defines, { MASK_BLEND_ADD: 1 });
-    if (settings.maskBlend === 'maskedAdd') Object.assign(defines, { MASK_BLEND_MASKED_ADD: 1 });
+    defines.MASK = 1;
+    if (settings.maskRedIsAlpha) defines.MASK_RED_IS_ALPHA = 1;
+    if (settings.maskBlend === 'add') defines.MASK_BLEND_ADD = 1;
+    if (settings.maskBlend === 'maskedAdd') defines.MASK_BLEND_MASKED_ADD = 1;
   }
   if (textures.mask2 !== undefined) {
-    Object.assign(defines, { MASK2: 1 });
-    if (settings.mask2RedIsAlpha) Object.assign(defines, { MASK2_RED_IS_ALPHA: 1 });
-    if (settings.mask2Blend === 'add') Object.assign(defines, { MASK2_BLEND_ADD: 1 });
-    if (settings.mask2Blend === 'maskedAdd') Object.assign(defines, { MASK2_BLEND_MASKED_ADD: 1 });
+    defines.MASK2 = 1;
+    if (settings.mask2RedIsAlpha) defines.MASK2_RED_IS_ALPHA = 1;
+    if (settings.mask2Blend === 'add') defines.MASK2_BLEND_ADD = 1;
+    if (settings.mask2Blend === 'maskedAdd') defines.MASK2_BLEND_MASKED_ADD = 1;
   }
-  if (textures.colorGradient !== undefined) Object.assign(defines, { COLOR_GRADIENT: 1 });
-  if (settings.fogType === 'lerp') Object.assign(defines, { FOG_LERP: 1 });
-  if (settings.fogType === 'alpha') Object.assign(defines, { FOG_ALPHA: 1 });
+  if (textures.colorGradient !== undefined) defines.COLOR_GRADIENT = 1;
+  if (settings.fogType === 'lerp') defines.FOG_LERP = 1;
+  if (settings.fogType === 'alpha') defines.FOG_ALPHA = 1;
   const elapsed = { value: 0 };
   const material = new ShaderMaterial({
     defines,
@@ -373,9 +373,9 @@ export function createOpaqueCloudMaterial(
   },
 ) {
   const time = { value: 0 };
-  const defines = {};
-  if (mainTexture !== undefined) Object.assign(defines, { MAIN_TEXTURE: 1 });
-  if (noiseTexture !== undefined) Object.assign(defines, { NOISE_TEXTURE: 1 });
+  const defines: Record<string, number> = {};
+  if (mainTexture !== undefined) defines.MAIN_TEXTURE = 1;
+  if (noiseTexture !== undefined) defines.NOISE_TEXTURE = 1;
   const material = new ShaderMaterial({
     defines,
     vertexShader: CLOUDS_VERT,

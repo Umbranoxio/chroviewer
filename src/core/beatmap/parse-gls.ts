@@ -217,85 +217,6 @@ interface V3Group {
 type V4BoxData = z.infer<typeof v4BoxDataSchema>;
 type V4Gls = z.infer<typeof v4GlsSchema>;
 
-function at<T>(items: T[], index: number, name: string): T {
-  const item = items[index];
-  if (item === undefined) throw new Error(`missing ${name} common data at index ${String(index)}`);
-  return item;
-}
-
-function parseIndexFilter(node: z.infer<typeof indexFilterSchema>): IndexFilter {
-  return {
-    type: node.f,
-    param0: node.p,
-    param1: node.t,
-    reverse: node.r,
-    chunks: node.c,
-    random: node.n,
-    seed: node.s,
-    limit: node.l,
-    limitAffectsType: node.d,
-  };
-}
-
-function parseColorEventV3(node: z.infer<typeof v3ColorEventSchema>): LightColorEvent {
-  return {
-    relativeJsonTime: node.b,
-    color: node.c,
-    brightness: node.s,
-    usePrevious: node.i === 2 ? 1 : 0,
-    easing: node.i === 0 ? -1 : 0,
-    frequency: node.f,
-    strobeBrightness: node.sb,
-    strobeFade: node.sf,
-    customData: node.customData,
-  };
-}
-
-function parseRotationEventV3(node: z.infer<typeof v3RotationEventSchema>): LightRotationEvent {
-  return {
-    relativeJsonTime: node.b,
-    rotation: node.r,
-    direction: node.o,
-    easing: node.e,
-    loop: node.l,
-    usePrevious: node.p,
-    customData: node.customData,
-  };
-}
-
-function parseTranslationEventV3(node: z.infer<typeof v3TranslationEventSchema>): LightTranslationEvent {
-  return {
-    relativeJsonTime: node.b,
-    translation: node.t,
-    easing: node.e,
-    usePrevious: node.p,
-    customData: node.customData,
-  };
-}
-
-function parseBoxBase<T>(node: V3BoxBase, events: T[], distribution: number): EventBox<T> {
-  return {
-    indexFilter: parseIndexFilter(node.f),
-    beatDistribution: node.w,
-    beatDistributionType: node.d,
-    distribution,
-    distributionType: node.t,
-    affectFirst: node.b,
-    easing: node.i,
-    events,
-  };
-}
-
-function parseGroup<T>(node: V3Group, boxes: T[]): EventBoxGroup<T> {
-  return {
-    jsonTime: node.b,
-    songBpmTime: 0,
-    id: node.g,
-    boxes,
-    customData: node.customData,
-  };
-}
-
 export function parseV3Gls(input: BeatSaberJsonValue, difficulty: Difficulty): void {
   const root = v3GlsSchema.parse(input);
 
@@ -340,35 +261,6 @@ export function parseV3Gls(input: BeatSaberJsonValue, difficulty: Difficulty): v
   }
 }
 
-function parseV4BoxData(node: V4BoxData) {
-  return {
-    beatDistribution: node.w,
-    beatDistributionType: node.d,
-    distribution: node.s,
-    distributionType: node.t,
-    affectFirst: node.b,
-    easing: node.e,
-    axis: node.a,
-    flip: node.f,
-  };
-}
-
-function v4Groups(root: V4Gls, type: number, boxData: V4BoxData[], filters: IndexFilter[]) {
-  return root.eventBoxGroups
-    .filter((group) => group.t === type)
-    .map((group) => ({
-      jsonTime: group.b,
-      songBpmTime: 0,
-      id: group.g,
-      customData: group.customData,
-      boxes: group.e.map((box) => ({
-        indexFilter: { ...at(filters, box.f, 'index filter') },
-        ...parseV4BoxData(at(boxData, box.e, 'event box')),
-        events: box.l,
-      })),
-    }));
-}
-
 export function loadV4Gls(input: BeatSaberJsonValue, difficulty: Difficulty): void {
   const root = v4GlsSchema.parse(input);
   const filters = root.indexFilters.map(parseIndexFilter);
@@ -376,30 +268,28 @@ export function loadV4Gls(input: BeatSaberJsonValue, difficulty: Difficulty): vo
   difficulty.lightColorEventBoxGroups.push(
     ...v4Groups(root, 1, root.lightColorEventBoxes, filters).map((group) => ({
       ...group,
-      boxes: group.boxes.map((box): LightColorEventBox => {
-        return {
-          indexFilter: box.indexFilter,
-          beatDistribution: box.beatDistribution,
-          beatDistributionType: box.beatDistributionType,
-          distribution: box.distribution,
-          distributionType: box.distributionType,
-          affectFirst: box.affectFirst,
-          easing: box.easing,
-          events: box.events.map((event) => {
-            const data = at(root.lightColorEvents, event.i, 'event');
-            return {
-              relativeJsonTime: event.b,
-              color: data.c,
-              brightness: data.b,
-              easing: data.e,
-              usePrevious: data.p,
-              frequency: data.f,
-              strobeBrightness: data.sb,
-              strobeFade: data.sf,
-            };
-          }),
-        };
-      }),
+      boxes: group.boxes.map((box): LightColorEventBox => ({
+        indexFilter: box.indexFilter,
+        beatDistribution: box.beatDistribution,
+        beatDistributionType: box.beatDistributionType,
+        distribution: box.distribution,
+        distributionType: box.distributionType,
+        affectFirst: box.affectFirst,
+        easing: box.easing,
+        events: box.events.map((event) => {
+          const data = at(root.lightColorEvents, event.i, 'event');
+          return {
+            relativeJsonTime: event.b,
+            color: data.c,
+            brightness: data.b,
+            easing: data.e,
+            usePrevious: data.p,
+            frequency: data.f,
+            strobeBrightness: data.sb,
+            strobeFade: data.sf,
+          };
+        }),
+      })),
     })),
   );
 
@@ -408,8 +298,6 @@ export function loadV4Gls(input: BeatSaberJsonValue, difficulty: Difficulty): vo
       ...group,
       boxes: group.boxes.map((box): LightTransformEventBox<LightRotationEvent> => ({
         ...box,
-        axis: box.axis,
-        flip: box.flip,
         events: box.events.map((event) => {
           const data = at(root.lightRotationEvents, event.i, 'event');
           return {
@@ -430,8 +318,6 @@ export function loadV4Gls(input: BeatSaberJsonValue, difficulty: Difficulty): vo
       ...group,
       boxes: group.boxes.map((box): LightTransformEventBox<LightTranslationEvent> => ({
         ...box,
-        axis: box.axis,
-        flip: box.flip,
         events: box.events.map((event) => {
           const data = at(root.lightTranslationEvents, event.i, 'event');
           return {
@@ -449,26 +335,129 @@ export function loadV4Gls(input: BeatSaberJsonValue, difficulty: Difficulty): vo
     ...v4Groups(root, 4, root.fxEventBoxes, filters).map((group) => ({
       ...group,
       type: 0,
-      boxes: group.boxes.map((box): EventBox<FloatFxEvent> => {
-        return {
-          indexFilter: box.indexFilter,
-          beatDistribution: box.beatDistribution,
-          beatDistributionType: box.beatDistributionType,
-          distribution: box.distribution,
-          distributionType: box.distributionType,
-          affectFirst: box.affectFirst,
-          easing: box.easing,
-          events: box.events.map((event) => {
-            const data = at(root.floatFxEvents, event.i, 'event');
-            return {
-              relativeJsonTime: event.b,
-              value: data.v,
-              easing: data.e,
-              usePrevious: data.p,
-            };
-          }),
-        };
-      }),
+      boxes: group.boxes.map((box): EventBox<FloatFxEvent> => ({
+        indexFilter: box.indexFilter,
+        beatDistribution: box.beatDistribution,
+        beatDistributionType: box.beatDistributionType,
+        distribution: box.distribution,
+        distributionType: box.distributionType,
+        affectFirst: box.affectFirst,
+        easing: box.easing,
+        events: box.events.map((event) => {
+          const data = at(root.floatFxEvents, event.i, 'event');
+          return {
+            relativeJsonTime: event.b,
+            value: data.v,
+            easing: data.e,
+            usePrevious: data.p,
+          };
+        }),
+      })),
     })),
   );
+}
+
+function parseIndexFilter(node: z.infer<typeof indexFilterSchema>): IndexFilter {
+  return {
+    type: node.f,
+    param0: node.p,
+    param1: node.t,
+    reverse: node.r,
+    chunks: node.c,
+    random: node.n,
+    seed: node.s,
+    limit: node.l,
+    limitAffectsType: node.d,
+  };
+}
+
+function parseBoxBase<T>(node: V3BoxBase, events: T[], distribution: number): EventBox<T> {
+  return {
+    indexFilter: parseIndexFilter(node.f),
+    beatDistribution: node.w,
+    beatDistributionType: node.d,
+    distribution,
+    distributionType: node.t,
+    affectFirst: node.b,
+    easing: node.i,
+    events,
+  };
+}
+
+function parseGroup<T>(node: V3Group, boxes: T[]): EventBoxGroup<T> {
+  return {
+    jsonTime: node.b,
+    songBpmTime: 0,
+    id: node.g,
+    boxes,
+    customData: node.customData,
+  };
+}
+
+function parseColorEventV3(node: z.infer<typeof v3ColorEventSchema>): LightColorEvent {
+  return {
+    relativeJsonTime: node.b,
+    color: node.c,
+    brightness: node.s,
+    usePrevious: node.i === 2 ? 1 : 0,
+    easing: node.i === 0 ? -1 : 0,
+    frequency: node.f,
+    strobeBrightness: node.sb,
+    strobeFade: node.sf,
+    customData: node.customData,
+  };
+}
+
+function parseRotationEventV3(node: z.infer<typeof v3RotationEventSchema>): LightRotationEvent {
+  return {
+    relativeJsonTime: node.b,
+    rotation: node.r,
+    direction: node.o,
+    easing: node.e,
+    loop: node.l,
+    usePrevious: node.p,
+    customData: node.customData,
+  };
+}
+
+function parseTranslationEventV3(node: z.infer<typeof v3TranslationEventSchema>): LightTranslationEvent {
+  return {
+    relativeJsonTime: node.b,
+    translation: node.t,
+    easing: node.e,
+    usePrevious: node.p,
+    customData: node.customData,
+  };
+}
+
+function v4Groups(root: V4Gls, type: number, boxData: V4BoxData[], filters: IndexFilter[]) {
+  return root.eventBoxGroups
+    .filter((group) => group.t === type)
+    .map((group) => ({
+      jsonTime: group.b,
+      songBpmTime: 0,
+      id: group.g,
+      customData: group.customData,
+      boxes: group.e.map((box) => {
+        const data = at(boxData, box.e, 'event box');
+        return {
+          indexFilter: { ...at(filters, box.f, 'index filter') },
+          beatDistribution: data.w,
+          beatDistributionType: data.d,
+          distribution: data.s,
+          distributionType: data.t,
+          affectFirst: data.b,
+          easing: data.e,
+          axis: data.a,
+          flip: data.f,
+          events: box.l,
+        };
+      }),
+    }));
+}
+
+function at<T>(items: T[], index: number, name: string): T {
+  const item = items[index];
+  if (item === undefined) throw new Error(`missing ${name} common data at index ${String(index)}`);
+  return item;
 }

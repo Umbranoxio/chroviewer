@@ -41,6 +41,30 @@ export function useViewerSources({ setError, setSettings, onClearViewer, onMapLo
     setSourceChoices,
   });
 
+  async function loadWatchPartyMap(
+    fetchSource: typeof fetchBeatSaverHash | typeof fetchBeatSaverMap,
+    input: string,
+    signal?: AbortSignal,
+  ) {
+    const requestId = files.beginSourceRequest();
+    files.pendingSharedViewRef.current = null;
+    setLiveDownloadProgress(null);
+    const source = await fetchSource(input, {
+      onProgress(progress) {
+        if (files.isSourceRequestCurrent(requestId)) setLiveDownloadProgress(progress);
+      },
+      signal,
+    });
+    if (!files.isSourceRequestCurrent(requestId)) return Result.ok(null);
+    if (source.isErr()) return Result.err(source.error);
+    const identity = { key: source.value.key, hash: source.value.hash };
+    const loaded = await files.loadSourceFiles(requestId, source.value.files, null, { identity });
+    if (loaded.isErr()) return Result.err(loaded.error);
+    if (!files.isSourceRequestCurrent(requestId)) return Result.ok(null);
+    liveMapCache.current.set(source.value);
+    return Result.ok({ identity, rows: loaded.value });
+  }
+
   return {
     audioDataRef: files.audioDataRef,
     clearSource: files.clearSource,
@@ -55,15 +79,14 @@ export function useViewerSources({ setError, setSettings, onClearViewer, onMapLo
     async loadLiveReplay(hash: string, replay: Replay) {
       const requestId = files.beginSourceRequest();
       files.pendingSharedViewRef.current = {};
+      setLiveDownloadProgress(null);
       const cached = liveMapCache.current.get(hash);
       if (cached !== undefined) {
-        setLiveDownloadProgress(null);
         const loaded = await files.loadSourceFiles(requestId, cached.files, replay, {
           identity: { key: cached.key, hash: cached.hash },
         });
         return loaded.isErr() ? Result.err(loaded.error) : Result.ok(undefined);
       }
-      setLiveDownloadProgress(null);
       const source = await fetchBeatSaverHash(hash, {
         onProgress(progress) {
           if (files.isSourceRequestCurrent(requestId)) setLiveDownloadProgress(progress);
@@ -78,45 +101,11 @@ export function useViewerSources({ setError, setSettings, onClearViewer, onMapLo
       if (files.isSourceRequestCurrent(requestId)) liveMapCache.current.set(source.value);
       return Result.ok(undefined);
     },
-    async loadWatchPartyMapByHash(hash: string, signal?: AbortSignal) {
-      const requestId = files.beginSourceRequest();
-      files.pendingSharedViewRef.current = null;
-      setLiveDownloadProgress(null);
-      const source = await fetchBeatSaverHash(hash, {
-        onProgress(progress) {
-          if (files.isSourceRequestCurrent(requestId)) setLiveDownloadProgress(progress);
-        },
-        signal,
-      });
-      if (!files.isSourceRequestCurrent(requestId)) return Result.ok(null);
-      if (source.isErr()) return Result.err(source.error);
-      const loaded = await files.loadSourceFiles(requestId, source.value.files, null, {
-        identity: { key: source.value.key, hash: source.value.hash },
-      });
-      if (loaded.isErr()) return Result.err(loaded.error);
-      if (!files.isSourceRequestCurrent(requestId)) return Result.ok(null);
-      liveMapCache.current.set(source.value);
-      return Result.ok({ identity: { key: source.value.key, hash: source.value.hash }, rows: loaded.value });
+    loadWatchPartyMapByHash(hash: string, signal?: AbortSignal) {
+      return loadWatchPartyMap(fetchBeatSaverHash, hash, signal);
     },
-    async loadWatchPartyMapById(input: string, signal?: AbortSignal) {
-      const requestId = files.beginSourceRequest();
-      files.pendingSharedViewRef.current = null;
-      setLiveDownloadProgress(null);
-      const source = await fetchBeatSaverMap(input, {
-        onProgress(progress) {
-          if (files.isSourceRequestCurrent(requestId)) setLiveDownloadProgress(progress);
-        },
-        signal,
-      });
-      if (!files.isSourceRequestCurrent(requestId)) return Result.ok(null);
-      if (source.isErr()) return Result.err(source.error);
-      const loaded = await files.loadSourceFiles(requestId, source.value.files, null, {
-        identity: { key: source.value.key, hash: source.value.hash },
-      });
-      if (loaded.isErr()) return Result.err(loaded.error);
-      if (!files.isSourceRequestCurrent(requestId)) return Result.ok(null);
-      liveMapCache.current.set(source.value);
-      return Result.ok({ identity: { key: source.value.key, hash: source.value.hash }, rows: loaded.value });
+    loadWatchPartyMapById(input: string, signal?: AbortSignal) {
+      return loadWatchPartyMap(fetchBeatSaverMap, input, signal);
     },
     loadSource: remote.loadSource,
     liveDownloadProgress,

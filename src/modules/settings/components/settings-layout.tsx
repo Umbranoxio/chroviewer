@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
 
 import { ChevronRight, RotateCcw } from 'lucide-react';
-import { Collapsible } from 'radix-ui';
 
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
@@ -47,26 +47,33 @@ interface FoldedSettingsSectionProps {
 
 export function FoldedSettingsSection({ title, control, open, onOpenChange, children }: FoldedSettingsSectionProps) {
   return (
-    <Collapsible.Root asChild open={open} onOpenChange={onOpenChange}>
-      <section className="min-w-0">
-        <div className="bg-background sticky top-0 z-10">
-          <div className="bg-card/40 flex items-center gap-3 pr-3.5">
-            <Collapsible.Trigger className="focus-visible:ring-ring/40 flex min-h-12 min-w-0 flex-1 items-center gap-2 pl-3 text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-inset">
-              <ChevronRight
-                aria-hidden
-                className={cn(
-                  'text-muted-foreground size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none',
-                  open && 'rotate-90',
-                )}
+    <Collapsible open={open} onOpenChange={onOpenChange} render={<section className="min-w-0" />}>
+      <div className="bg-background sticky top-0 z-10">
+        <div className="bg-card/40 flex items-center gap-3 pr-3.5">
+          <CollapsibleTrigger
+            render={
+              <button
+                type="button"
+                className="focus-visible:ring-ring/40 flex min-h-12 min-w-0 flex-1 items-center gap-2 pl-3 text-left text-sm font-medium outline-none focus-visible:ring-3 focus-visible:ring-inset"
               />
-              <span className="truncate">{title}</span>
-            </Collapsible.Trigger>
-            {control !== undefined && <div className="flex shrink-0 items-center gap-1.5">{control}</div>}
-          </div>
+            }
+          >
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                'text-muted-foreground size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none',
+                open && 'rotate-90',
+              )}
+            />
+            <span className="truncate">{title}</span>
+          </CollapsibleTrigger>
+          {control !== undefined && <div className="flex shrink-0 items-center gap-1.5">{control}</div>}
         </div>
-        <Collapsible.Content className="pb-2 pl-6">{children}</Collapsible.Content>
-      </section>
-    </Collapsible.Root>
+      </div>
+      <CollapsibleContent>
+        <div className="pb-2 pl-6">{children}</div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 
@@ -129,7 +136,7 @@ interface ResetButtonProps {
 export function ResetButton({ label, disabled, onClick }: ResetButtonProps) {
   return (
     <Button
-      className="text-muted-foreground size-7"
+      className="size-7"
       type="button"
       variant="ghost"
       size="icon-sm"
@@ -158,21 +165,16 @@ export function SegmentedControl<Value extends string>({
 }: SegmentedControlProps<Value>) {
   return (
     <ToggleGroup
-      className="bg-muted/50 rounded-lg p-0.5"
-      type="single"
-      value={value}
+      variant="segmented"
+      size="sm"
+      value={[value]}
       aria-label={label}
-      onValueChange={(next) => {
-        const option = options.find((candidate) => candidate.value === next);
-        if (option !== undefined) onValueChange(option.value);
+      onValueChange={([next]) => {
+        if (next !== undefined) onValueChange(next);
       }}
     >
       {options.map((option) => (
-        <ToggleGroupItem
-          key={option.value}
-          className="data-[state=on]:bg-primary data-[state=on]:text-primary-foreground h-7 px-2.5 text-xs"
-          value={option.value}
-        >
+        <ToggleGroupItem key={option.value} value={option.value}>
           {option.label}
         </ToggleGroupItem>
       ))}

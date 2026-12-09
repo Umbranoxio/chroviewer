@@ -2,6 +2,7 @@ import {
   colorSchemeForDifficulty,
   difficultyRank,
   environmentNameForDifficulty,
+  type InfoDifficulty,
   type MapInfo,
   usesLegacyNoodleV2Semantics,
 } from '../../core/beatmap/info';
@@ -41,7 +42,7 @@ function coverMimeType(name: string) {
   return '';
 }
 
-function difficultyLabel(difficulty: MapInfo['difficultySets'][number]['difficulties'][number]) {
+function difficultyLabel(difficulty: InfoDifficulty) {
   const customLabel = difficulty.customLabel.trim();
   if (customLabel !== '') return customLabel;
   return difficulty.difficulty === 'ExpertPlus' ? 'Expert+' : difficulty.difficulty;
@@ -101,11 +102,8 @@ export async function parseMapPackage(
       /\.(dat|json)$/i.test(file.name) &&
       (!hasPlayableReplayDifficulty || replayTextFiles.has(file.name.toLowerCase())),
   );
-  const fileTexts = await Promise.all(textFiles.map((file) => file.text()));
-  for (const [index, file] of textFiles.entries()) {
-    const text = fileTexts[index];
-    if (text !== undefined) texts.set(file.name.toLowerCase(), text);
-  }
+  const fileTexts = await Promise.all(textFiles.map(async (file) => ({ name: file.name, text: await file.text() })));
+  for (const { name, text } of fileTexts) texts.set(name.toLowerCase(), text);
 
   const coverFile =
     info.coverImageFilename === ''

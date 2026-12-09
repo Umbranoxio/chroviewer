@@ -18,21 +18,21 @@ interface BeatLeaderReference {
 }
 
 const scoreSchema = z.object({
-  id: z.number().int().nonnegative(),
+  id: z.int().nonnegative(),
   song: z.object({
     hash: z.string(),
   }),
   difficulty: z.object({
-    value: z.number().int(),
+    value: z.int(),
     modeName: z.string().min(1),
   }),
   player: z.object({
     id: z.string().min(1),
     name: z.string(),
     avatar: z.string(),
-    country: z.string().nullable().optional(),
+    country: z.string().nullish(),
   }),
-  replay: z.url().nullable().optional(),
+  replay: z.url().nullish(),
 });
 
 type ScoreContract = z.infer<typeof scoreSchema>;
@@ -42,11 +42,35 @@ const playerSchema = z.object({
   name: z.string(),
   avatar: z.string(),
   country: z.string(),
-  rank: z.number().int().nonnegative(),
-  countryRank: z.number().int().nonnegative(),
+  rank: z.int().nonnegative(),
+  countryRank: z.int().nonnegative(),
 });
 
-type PlayerContract = z.infer<typeof playerSchema>;
+const leaderboardEntrySchema = z
+  .object({
+    id: z.string().min(1).optional(),
+    leaderboardId: z.string().min(1).optional(),
+    difficulty: z.object({
+      value: z.int(),
+      modeName: z.string().min(1),
+    }),
+  })
+  .transform((item) => {
+    const modeName = item.difficulty.modeName;
+    return {
+      id: item.leaderboardId ?? item.id ?? '',
+      difficulty: item.difficulty.value,
+      gameMode: modeName.startsWith('Solo') ? modeName : `Solo${modeName}`,
+    };
+  });
+
+const leaderboardsResponseSchema = z
+  .union([
+    z.object({ leaderboards: z.array(leaderboardEntrySchema) }),
+    z.array(leaderboardEntrySchema),
+    leaderboardEntrySchema,
+  ])
+  .transform((data) => (Array.isArray(data) ? data : 'leaderboards' in data ? data.leaderboards : [data]));
 
 export function beatLeaderReference(input: string): BeatLeaderReference | null {
   const value = input.trim();
@@ -55,10 +79,73 @@ export function beatLeaderReference(input: string): BeatLeaderReference | null {
   const normalized = /^[a-z]+:\/\//i.test(value) ? value : `https://${value}`;
   if (!URL.canParse(normalized)) return null;
   const url = new URL(normalized);
-  if (!/(^|\.)beatleader\.xyz$/i.test(url.hostname) && !/(^|\.)beatleader\.com$/i.test(url.hostname)) return null;
+  if (
+    url.hostname !== 'beatleader.xyz' &&
+    !url.hostname.endsWith('.beatleader.xyz') &&
+    url.hostname !== 'beatleader.com' &&
+    !url.hostname.endsWith('.beatleader.com')
+  ) {
+    return null;
+  }
   const score = /\/score\/(\d+)/i.exec(url.pathname)?.[1];
-  if (score !== undefined && /^\d+$/.test(score)) return { kind: 'score', id: score };
-  return null;
+  return score === undefined ? null : { kind: 'score', id: score };
+}
+
+export async function fetchBeatLeaderPlayer(
+  playerId: string,
+  options: ResolveOptions = {},
+): Promise<SourceResult<ScoreSaberReplayPlayer>> {
+  const player = await requestJson(`${env.VITE_BEATLEADER_API_URL}/player/${playerId}`, playerSchema, {
+    ...options,
+    source: 'beatleader',
+    label: `BeatLeader player ${playerId}`,
+    operation: 'load-player',
+  });
+  return player.map((value) => ({
+    id: value.id,
+    name: value.name || 'Player',
+    avatar: value.avatar,
+    country: value.country,
+    rank: value.rank > 0 ? value.rank : undefined,
+    countryRank: value.countryRank > 0 ? value.countryRank : undefined,
+  }));
+}
+
+export async function fetchBeatLeaderReplayMetadata(scoreId: string, options: ResolveOptions = {}) {
+  if (!/^\d+$/.test(scoreId)) {
+    return Result.err(
+      new SourceError({
+        message: 'invalid BeatLeader score ID',
+        source: 'beatleader',
+        operation: 'parse-score-id',
+      }),
+    );
+  }
+  const score = await requestJson(`${env.VITE_BEATLEADER_API_URL}/score/${scoreId}`, scoreSchema, {
+    ...options,
+    source: 'beatleader',
+    label: `BeatLeader score ${scoreId}`,
+    operation: 'load-score',
+  });
+  return score.andThen((value) => replayMetadata(value, scoreId));
+}
+
+export function fetchBeatLeaderReplayFile(url: string, options: ResolveOptions = {}) {
+  return requestArrayBuffer(url, {
+    ...options,
+    source: 'beatleader',
+    label: 'BeatLeader replay',
+    operation: 'download-replay',
+  });
+}
+
+export function fetchBeatLeaderLeaderboards(hash: string, options: ResolveOptions = {}) {
+  return requestJson(`${env.VITE_BEATLEADER_API_URL}/leaderboards/hash/${hash}`, leaderboardsResponseSchema, {
+    ...options,
+    source: 'beatleader',
+    label: `BeatLeader leaderboards for ${hash}`,
+    operation: 'load-leaderboards',
+  });
 }
 
 function replayMetadata(score: ScoreContract, requestedScoreId: string) {
@@ -86,99 +173,5 @@ function replayMetadata(score: ScoreContract, requestedScoreId: string) {
       country: player.country ?? '',
     },
     replayUrl: score.replay,
-  });
-}
-
-function replayPlayer(player: PlayerContract, fallback: ScoreSaberReplayPlayer) {
-  return {
-    id: player.id || fallback.id,
-    name: player.name || fallback.name,
-    avatar: player.avatar || fallback.avatar,
-    country: player.country || fallback.country,
-    rank: player.rank > 0 ? player.rank : undefined,
-    countryRank: player.countryRank > 0 ? player.countryRank : undefined,
-  };
-}
-
-export async function fetchBeatLeaderPlayer(
-  playerId: string,
-  options: ResolveOptions = {},
-): Promise<SourceResult<ScoreSaberReplayPlayer>> {
-  const player = await requestJson(`${env.VITE_BEATLEADER_API_URL}/player/${playerId}`, playerSchema, {
-    ...options,
-    source: 'beatleader',
-    label: `BeatLeader player ${playerId}`,
-    operation: 'load-player',
-  });
-  return player.map((value) => replayPlayer(value, { id: playerId, name: 'Player', avatar: '', country: '' }));
-}
-
-export async function fetchBeatLeaderReplayMetadata(scoreId: string, options: ResolveOptions = {}) {
-  if (!/^\d+$/.test(scoreId)) {
-    return Result.err(
-      new SourceError({
-        message: 'invalid BeatLeader score ID',
-        source: 'beatleader',
-        operation: 'parse-score-id',
-      }),
-    );
-  }
-  return Result.gen(async function* () {
-    const score = yield* Result.await(
-      requestJson(`${env.VITE_BEATLEADER_API_URL}/score/${scoreId}`, scoreSchema, {
-        ...options,
-        source: 'beatleader',
-        label: `BeatLeader score ${scoreId}`,
-        operation: 'load-score',
-      }),
-    );
-    return replayMetadata(score, scoreId);
-  });
-}
-
-export function fetchBeatLeaderReplayFile(url: string, options: ResolveOptions = {}) {
-  return requestArrayBuffer(url, {
-    ...options,
-    source: 'beatleader',
-    label: `BeatLeader replay`,
-    operation: 'download-replay',
-  });
-}
-
-const leaderboardEntrySchema = z
-  .object({
-    id: z.string().min(1).optional(),
-    leaderboardId: z.string().min(1).optional(),
-    difficulty: z.object({
-      value: z.number().int(),
-      modeName: z.string().min(1),
-    }),
-  })
-  .transform((item) => {
-    const modeName = item.difficulty.modeName;
-    return {
-      id: item.leaderboardId ?? item.id ?? '',
-      difficulty: item.difficulty.value,
-      gameMode: modeName.startsWith('Solo') ? modeName : `Solo${modeName}`,
-    };
-  });
-
-const leaderboardsResponseSchema = z
-  .union([
-    z.object({ leaderboards: z.array(leaderboardEntrySchema) }),
-    z.array(leaderboardEntrySchema),
-    leaderboardEntrySchema,
-  ])
-  .transform((data) => {
-    const items = Array.isArray(data) ? data : 'leaderboards' in data ? data.leaderboards : [data];
-    return items;
-  });
-
-export async function fetchBeatLeaderLeaderboards(hash: string, options: ResolveOptions = {}) {
-  return requestJson(`${env.VITE_BEATLEADER_API_URL}/leaderboards/hash/${hash}`, leaderboardsResponseSchema, {
-    ...options,
-    source: 'beatleader',
-    label: `BeatLeader leaderboards for ${hash}`,
-    operation: 'load-leaderboards',
   });
 }

@@ -38,23 +38,22 @@ export function beatSaverKey(input: string) {
   const normalized = /^[a-z]+:\/\//i.test(value) ? value : `https://${value}`;
   if (!URL.canParse(normalized)) return null;
   const url = new URL(normalized);
-  if (!/(^|\.)beatsaver\.com$/i.test(url.hostname)) return null;
+  if (url.hostname !== 'beatsaver.com' && !url.hostname.endsWith('.beatsaver.com')) return null;
   return /\/(?:maps|beatmap)\/([0-9a-f]+)/i.exec(url.pathname)?.[1]?.toLowerCase() ?? null;
 }
 
-export function fetchBeatSaverMap(input: string, options: ResolveOptions = {}) {
+export async function fetchBeatSaverMap(input: string, options: ResolveOptions = {}) {
   const key = beatSaverKey(input);
-  return key === null
-    ? Promise.resolve(
-        Result.err(
-          new SourceError({
-            message: 'enter a BeatSaver key or map URL',
-            source: 'beatsaver',
-            operation: 'parse-map-reference',
-          }),
-        ),
-      )
-    : fetchBeatSaver(`/maps/id/${key}`, `BeatSaver map ${key}`, options);
+  if (key === null) {
+    return Result.err(
+      new SourceError({
+        message: 'enter a BeatSaver key or map URL',
+        source: 'beatsaver',
+        operation: 'parse-map-reference',
+      }),
+    );
+  }
+  return fetchBeatSaver(`/maps/id/${key}`, `BeatSaver map ${key}`, options);
 }
 
 export async function fetchBeatSaverHash(hash: string, options: ResolveOptions = {}) {

@@ -1,4 +1,4 @@
-import { useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from 'react';
+import { useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type WheelEvent } from 'react';
 
 import { CircleOff, Pause, X } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'use-intl';
@@ -39,35 +39,31 @@ const markerTranslationKeys: MarkerTranslationKeys = {
   pause: 'markerPause',
 };
 
-const timelineLanes = [1, 2, 3, 4];
-const timelineBoundaries = [0, 1, 2, 3, 4];
+type CssVars<Name extends string> = CSSProperties & Record<Name, string>;
 
-function laneTop(lane: number) {
-  const clampedLane = Math.min(Math.max(lane, 1), timelineLanes.length);
-  return ((clampedLane - 0.5) / timelineLanes.length) * 100;
-}
+const laneCount = 4;
+const laneBoundaries = [0, 25, 50, 75, 100];
 
 function markerTop(marker: TimelineMarker) {
-  return marker.lane === undefined ? 50 : laneTop(marker.lane);
+  if (!('lane' in marker)) return 50;
+  return ((Math.min(Math.max(marker.lane, 1), laneCount) - 0.5) / laneCount) * 100;
 }
 
 function MarkerGlyph({ marker }: { marker: TimelineMarker }) {
-  if (marker.kind === 'miss') {
-    return <CircleOff aria-hidden className="drop-shadow-sm" color="#fff" strokeWidth={3} />;
+  switch (marker.kind) {
+    case 'miss':
+      return <CircleOff aria-hidden className="drop-shadow-sm" color="#fff" strokeWidth={3} />;
+    case 'bad-cut':
+      return <X aria-hidden className="drop-shadow-sm" color="#f00" strokeWidth={3.5} />;
+    case 'pause':
+      return <Pause aria-hidden className="drop-shadow-sm" color="#0ff" strokeWidth={3.5} />;
+    case 'bookmark': {
+      const style: CssVars<'--swatch-color'> = { '--swatch-color': marker.color };
+      return (
+        <span aria-hidden className="bg-swatch size-1.5 rounded-sm border border-white/70 shadow-sm" style={style} />
+      );
+    }
   }
-  if (marker.kind === 'bad-cut') {
-    return <X aria-hidden className="drop-shadow-sm" color="#f00" strokeWidth={3.5} />;
-  }
-  if (marker.kind === 'pause') {
-    return <Pause aria-hidden className="drop-shadow-sm" color="#0ff" strokeWidth={3.5} />;
-  }
-  return (
-    <span
-      aria-hidden
-      className="size-1.5 rounded-sm border border-white/70 shadow-sm"
-      style={{ backgroundColor: marker.color }}
-    />
-  );
 }
 
 export function TimelineSlider({
@@ -86,6 +82,8 @@ export function TimelineSlider({
   const t = useTranslations('viewer.transport');
   const [preview, setPreview] = useState<{ time: number; left: number } | null>(null);
   const playheadProgress = duration <= 0 ? 0 : Math.min(Math.max(time / duration, 0), 1) * 100;
+  const playheadStyle: CssVars<'--pos-x'> = { '--pos-x': `${String(playheadProgress)}%` };
+  const previewStyle: CssVars<'--pos-x'> = { '--pos-x': `${String(preview?.left ?? 0)}%` };
 
   function positionAt(event: ReactPointerEvent<HTMLElement>) {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -114,75 +112,82 @@ export function TimelineSlider({
         min={0}
         max={duration}
         step={0.01}
-        value={[time]}
+        value={time}
         aria-readonly={!interactive}
         tabIndex={interactive ? undefined : -1}
         onPointerDown={(event) => {
           if (interactive && event.button === 0) onSeek(positionAt(event).time);
         }}
-        onValueChange={([value]) => {
-          if (interactive && value !== undefined) onSeek(value);
+        onValueChange={(value) => {
+          if (interactive) onSeek(value);
         }}
       />
       <div aria-hidden className="pointer-events-none absolute inset-0">
-        {timelineBoundaries.map((boundary) => (
-          <span
-            key={boundary}
-            className="border-border/45 absolute inset-x-0 border-t"
-            style={{ top: `${String((boundary / timelineLanes.length) * 100)}%` }}
-          />
-        ))}
+        {laneBoundaries.map((boundary) => {
+          const style: CssVars<'--pos-y'> = { '--pos-y': `${String(boundary)}%` };
+          return (
+            <span key={boundary} className="border-border/45 top-pos-y absolute inset-x-0 border-t" style={style} />
+          );
+        })}
       </div>
       <span
         aria-hidden
-        className="bg-timeline-playhead pointer-events-none absolute inset-y-0 z-20 w-0.5 -translate-x-1/2 animate-none shadow-none transition-none"
-        style={{ left: `${String(playheadProgress)}%` }}
+        className="bg-timeline-playhead left-pos-x pointer-events-none absolute inset-y-0 z-20 w-0.5 -translate-x-1/2 animate-none shadow-none transition-none"
+        style={playheadStyle}
       />
-      <TooltipProvider delayDuration={100}>
+      <TooltipProvider delay={100}>
         <div className="pointer-events-none absolute inset-0 z-10">
           {markers.map((marker) => {
             const title = t(markerTranslationKeys[marker.kind]);
             const progress = duration <= 0 ? 0 : Math.min(Math.max(marker.time / duration, 0), 1) * 100;
+            const style: CssVars<'--pos-x' | '--pos-y'> = {
+              '--pos-x': `${String(progress)}%`,
+              '--pos-y': `${String(markerTop(marker))}%`,
+            };
             return (
               <Tooltip key={marker.id}>
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="icon-2xs"
-                    className="group pointer-events-auto absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full transition-transform duration-150 ease-out hover:z-20 hover:-translate-y-[62%] hover:scale-110 focus-visible:z-20 focus-visible:-translate-y-[62%] focus-visible:scale-110 [&_svg]:size-2"
-                    style={{ left: `${String(progress)}%`, top: `${String(markerTop(marker))}%` }}
-                    aria-label={`${title}, ${formatDuration(marker.time, locale)}`}
-                    tabIndex={interactive ? undefined : -1}
-                    onPointerEnter={() => {
-                      setPreview(null);
-                    }}
-                    onPointerMove={(event) => {
-                      event.stopPropagation();
-                    }}
-                    onClick={() => {
-                      if (interactive) onSeek(marker.time);
-                    }}
-                  >
-                    <MarkerGlyph marker={marker} />
-                  </Button>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="marker"
+                      className="group left-pos-x top-pos-y pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 hover:z-20 hover:-translate-y-[62%] hover:scale-110 focus-visible:z-20 focus-visible:-translate-y-[62%] focus-visible:scale-110"
+                      style={style}
+                      aria-label={`${title}, ${formatDuration(marker.time, locale)}`}
+                      tabIndex={interactive ? undefined : -1}
+                      onPointerEnter={() => {
+                        setPreview(null);
+                      }}
+                      onPointerMove={(event) => {
+                        event.stopPropagation();
+                      }}
+                      onClick={() => {
+                        if (interactive) onSeek(marker.time);
+                      }}
+                    />
+                  }
+                >
+                  <MarkerGlyph marker={marker} />
                 </TooltipTrigger>
-                <TooltipContent className="flex flex-col gap-1">
-                  <span className="font-medium">{title}</span>
-                  {marker.text !== undefined && marker.text !== '' && (
-                    <span className="max-w-56 whitespace-pre-wrap">{marker.text}</span>
-                  )}
-                  <span className="text-muted-foreground tabular-nums">
-                    {formatDuration(marker.time, locale)} · {format.number(marker.beat, 'beat')}
-                  </span>
-                  {marker.lane !== undefined && (
-                    <span className="text-muted-foreground">{t('markerLane', { lane: marker.lane })}</span>
-                  )}
-                  {marker.duration !== undefined && (
-                    <span className="text-muted-foreground">
-                      {t('markerPauseLength', { duration: formatDuration(marker.duration, locale) })}
+                <TooltipContent>
+                  <div className="flex flex-col gap-1">
+                    <span className="font-medium">{title}</span>
+                    {marker.kind === 'bookmark' && marker.text !== '' && (
+                      <span className="max-w-56 whitespace-pre-wrap">{marker.text}</span>
+                    )}
+                    <span className="text-muted-foreground tabular-nums">
+                      {formatDuration(marker.time, locale)} · {format.number(marker.beat, 'beat')}
                     </span>
-                  )}
+                    {'lane' in marker && (
+                      <span className="text-muted-foreground">{t('markerLane', { lane: marker.lane })}</span>
+                    )}
+                    {marker.kind === 'pause' && (
+                      <span className="text-muted-foreground">
+                        {t('markerPauseLength', { duration: formatDuration(marker.duration, locale) })}
+                      </span>
+                    )}
+                  </div>
                 </TooltipContent>
               </Tooltip>
             );
@@ -191,8 +196,8 @@ export function TimelineSlider({
       </TooltipProvider>
       {preview !== null && (
         <div
-          className="border-border bg-popover text-popover-foreground pointer-events-none absolute bottom-full mb-1.5 flex min-w-14 -translate-x-1/2 flex-col items-center gap-0.5 rounded-md border px-2 py-1.5 text-xs leading-none tabular-nums shadow-md"
-          style={{ left: `${String(preview.left)}%` }}
+          className="border-border bg-popover text-popover-foreground left-pos-x pointer-events-none absolute bottom-full mb-1.5 flex min-w-14 -translate-x-1/2 flex-col items-center gap-0.5 rounded-md border px-2 py-1.5 text-xs leading-none tabular-nums shadow-md"
+          style={previewStyle}
           role="tooltip"
         >
           <span>{formatDuration(preview.time, locale)}</span>

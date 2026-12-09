@@ -16,6 +16,15 @@ export interface EnvironmentMotion {
   glsTranslationGroups: EnvironmentGlsTranslationGroup[];
 }
 
+export function buildEnvironmentMotion(data: EnvironmentData, nodes: Group[]): EnvironmentMotion {
+  return {
+    rotations: buildRotations(data, nodes),
+    ringGroups: buildRingGroups(data, nodes),
+    glsRotationGroups: buildGlsRotationGroups(data, nodes),
+    glsTranslationGroups: buildGlsTranslationGroups(data, nodes),
+  };
+}
+
 function buildRotations(data: EnvironmentData, nodes: Group[]) {
   const rotations: EnvironmentRotation[] = [];
   data.objects.forEach((object, objectIndex) => {
@@ -197,13 +206,4 @@ function buildGlsTranslationGroups(data: EnvironmentData, nodes: Group[]) {
           ]
         : [],
   );
-}
-
-export function buildEnvironmentMotion(data: EnvironmentData, nodes: Group[]): EnvironmentMotion {
-  return {
-    rotations: buildRotations(data, nodes),
-    ringGroups: buildRingGroups(data, nodes),
-    glsRotationGroups: buildGlsRotationGroups(data, nodes),
-    glsTranslationGroups: buildGlsTranslationGroups(data, nodes),
-  };
 }

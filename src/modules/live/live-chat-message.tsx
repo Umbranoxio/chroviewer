@@ -32,7 +32,7 @@ export function LiveChatMessageRow({ actions, message, grouped, pending }: LiveC
 
   if (!isChat) {
     return (
-      <div className="text-muted-foreground my-1 flex items-start gap-2 px-1 text-[11px] leading-relaxed">
+      <div className="text-muted-foreground text-2xs my-1 flex items-start gap-2 px-1 leading-relaxed">
         <span className="shrink-0 tabular-nums opacity-60">{time}</span>
         <span className="min-w-0 break-words italic">{message.text}</span>
       </div>
@@ -70,7 +70,7 @@ export function LiveChatMessageRow({ actions, message, grouped, pending }: LiveC
               <Clock3 className="text-muted-foreground ml-auto size-3" aria-label={t('chat.sending')} />
             ) : (
               <time
-                className="text-muted-foreground ml-auto shrink-0 text-[10px] opacity-0 transition-opacity group-hover:opacity-100 max-sm:opacity-60"
+                className="text-muted-foreground text-3xs ml-auto shrink-0 opacity-0 transition-opacity group-hover:opacity-100 max-sm:opacity-60"
                 dateTime={createdAt.toISOString()}
               >
                 {time}
@@ -79,7 +79,7 @@ export function LiveChatMessageRow({ actions, message, grouped, pending }: LiveC
             {actions}
           </div>
         )}
-        <p className="mt-1 text-[13px] leading-relaxed break-words whitespace-pre-wrap">{linkify(message.text)}</p>
+        <p className="text-chat mt-1 leading-relaxed break-words whitespace-pre-wrap">{linkify(message.text)}</p>
       </div>
     </div>
   );
@@ -87,7 +87,7 @@ export function LiveChatMessageRow({ actions, message, grouped, pending }: LiveC
 
 function ChatAvatar({ profile, name }: { profile: ScoreSaberReplayPlayer | null | undefined; name: string }) {
   return (
-    <span className="bg-secondary flex size-7 items-center justify-center overflow-hidden rounded-full text-[10px] font-semibold">
+    <span className="bg-secondary text-3xs flex size-7 items-center justify-center overflow-hidden rounded-full font-semibold">
       {profile?.avatar ? (
         <img className="size-full object-cover" src={profile.avatar} alt="" loading="lazy" />
       ) : (

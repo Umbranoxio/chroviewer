@@ -102,6 +102,90 @@ export class InvalidHsvProfile extends TaggedError('InvalidHsvProfile')<{
   message: string;
 }> {}
 
+export function parseHitScoreVisualizerProfile(text: string) {
+  if (utf8Encoder.encode(text).length > MAX_HSV_PROFILE_BYTES) {
+    return Result.err(invalid(`profile is larger than ${String(MAX_HSV_PROFILE_BYTES / 1024)} KB`));
+  }
+  const parsed = Result.try({
+    try: () => profileSchema.safeParse(JSON.parse(text)),
+    catch: () => invalid('profile is not valid JSON'),
+  });
+  if (parsed.isErr()) return Result.err(parsed.error);
+  return parsed.value.success ? readProfile(parsed.value.data) : Result.err(invalid('profile format is not supported'));
+}
+
+function readProfile(profile: Profile) {
+  const legacy = profile.majorVersion === undefined;
+  if (
+    !legacy &&
+    (profile.majorVersion !== 3 ||
+      !Number.isInteger(profile.minorVersion) ||
+      profile.minorVersion < 0 ||
+      profile.minorVersion > latestSupportedMinor)
+  ) {
+    return Result.err(invalid('only Hit Score Visualizer 3.0 through 3.7 profiles are supported'));
+  }
+
+  return Result.gen(function* () {
+    const displayMode = yield* readNamedIndex(
+      profile.displayMode,
+      displayModes,
+      legacy ? 4 : 0,
+      'display mode is not supported',
+    );
+    const judgments = yield* readJudgments(profile.judgments, 'judgments', true, legacy);
+    const chainHeadJudgments = yield* readJudgments(profile.chainHeadJudgments, 'chain head judgments', false, legacy);
+    const chainLinkDisplay = yield* readColoredText(profile.chainLinkDisplay, 'chain link display');
+    const beforeSegments = yield* readSegments(profile.beforeCutAngleJudgments, 'before cut angle judgments');
+    const accuracySegments = yield* readSegments(profile.accuracyJudgments, 'accuracy judgments');
+    const afterSegments = yield* readSegments(profile.afterCutAngleJudgments, 'after cut angle judgments');
+    const timeSegments = yield* readSegments(
+      legacy ? profile.timeDependencyJudgments : (profile.timeDependencyJudgments ?? profile.timeDependenceJudgments),
+      'time dependence judgments',
+      true,
+    );
+    const badCuts = yield* readBadCutDisplays(profile.badCutDisplays);
+    const misses = yield* readColoredTexts(profile.missDisplays, 'miss displays');
+    const timePrecision =
+      (legacy
+        ? profile.timeDependencyDecimalPrecision
+        : (profile.timeDependencyDecimalPrecision ?? profile.timeDependenceDecimalPrecision)) ?? (legacy ? 0 : 1);
+    const timeOffset =
+      (legacy
+        ? profile.timeDependencyDecimalOffset
+        : (profile.timeDependencyDecimalOffset ?? profile.timeDependenceDecimalOffset)) ?? (legacy ? 0 : 2);
+    if (!Number.isInteger(timePrecision) || timePrecision < 0 || timePrecision > 99) {
+      return Result.err(invalid('time dependence decimal precision is out of range'));
+    }
+    if (!Number.isInteger(timeOffset) || timeOffset < 0 || timeOffset > 38) {
+      return Result.err(invalid('time dependence decimal offset is out of range'));
+    }
+    const config: HitScoreVisualizerConfig = {
+      displayMode,
+      fixedPosition: vectorTuple(profile.fixedPosition),
+      targetPositionOffset: vectorTuple(profile.targetPositionOffset),
+      judgments,
+      chainHeadJudgments:
+        chainHeadJudgments.length === 0
+          ? [{ threshold: 0, text: '%s', color: '#ffffff', fade: false }]
+          : chainHeadJudgments,
+      chainLinkDisplay: chainLinkDisplay ?? {
+        text: '<u>%s',
+        color: '#ffffff',
+      },
+      beforeSegments,
+      accuracySegments,
+      afterSegments,
+      timeSegments,
+      badCuts,
+      misses,
+      timePrecision,
+      timeOffset,
+    };
+    return Result.ok(config);
+  });
+}
+
 function invalid(message: string) {
   return new InvalidHsvProfile({ message });
 }
@@ -118,32 +202,21 @@ function validateText(value: string, name: string) {
     : Result.err(invalid(`${name} contains text longer than ${String(maxStringBytes)} bytes`));
 }
 
-function readDisplayMode(value: string | number | undefined, legacy: boolean) {
-  if (value === undefined) return Result.ok(legacy ? 4 : 0);
+function readNamedIndex(
+  value: string | number | undefined,
+  names: readonly string[],
+  fallback: number,
+  errorMessage: string,
+) {
+  if (value === undefined) return Result.ok(fallback);
   const numeric = z.number().safeParse(value);
   if (numeric.success) {
-    return Number.isInteger(numeric.data) && numeric.data >= 0 && numeric.data < displayModes.length
+    return Number.isInteger(numeric.data) && numeric.data >= 0 && numeric.data < names.length
       ? Result.ok(numeric.data)
-      : Result.err(invalid('display mode is not supported'));
+      : Result.err(invalid(errorMessage));
   }
-  const index = displayModes.indexOf(z.string().parse(value).replaceAll('_', '').toLowerCase());
-  return index === -1 ? Result.err(invalid('display mode is not supported')) : Result.ok(index);
-}
-
-function readBadCutType(value: string | number | undefined) {
-  if (value === undefined) return Result.ok(0);
-  const numeric = z.number().safeParse(value);
-  if (numeric.success) {
-    return Number.isInteger(numeric.data) && numeric.data >= 0 && numeric.data < badCutTypes.length
-      ? Result.ok(numeric.data)
-      : Result.err(invalid('bad cut display type is not supported'));
-  }
-  const index = badCutTypes.indexOf(z.string().parse(value).replaceAll('_', '').toLowerCase());
-  return index === -1 ? Result.err(invalid('bad cut display type is not supported')) : Result.ok(index);
-}
-
-function colorChannel(value: number) {
-  return Math.round(Math.min(Math.max(value, 0), 1) * 255);
+  const index = names.indexOf(z.string().parse(value).replaceAll('_', '').toLowerCase());
+  return index === -1 ? Result.err(invalid(errorMessage)) : Result.ok(index);
 }
 
 function colorHex(value: Color | undefined) {
@@ -152,7 +225,11 @@ function colorHex(value: Color | undefined) {
     : [value?.r ?? value?.R ?? 1, value?.g ?? value?.G ?? 1, value?.b ?? value?.B ?? 1];
   return `#${channels
     .slice(0, 3)
-    .map((channel) => colorChannel(channel).toString(16).padStart(2, '0'))
+    .map((channel) =>
+      Math.round(Math.min(Math.max(channel, 0), 1) * 255)
+        .toString(16)
+        .padStart(2, '0'),
+    )
     .join('')}`;
 }
 
@@ -163,11 +240,12 @@ function vectorTuple(value: Vector | undefined): readonly [number, number, numbe
     : [value.x ?? value.X ?? 0, value.y ?? value.Y ?? 0, value.z ?? value.Z ?? 0];
 }
 
-function validateThresholds(values: readonly { threshold: number }[], name: string) {
+function validateThresholds(values: readonly { threshold: number }[], name: string, floatThresholds = false) {
   const seen = new Set<number>();
   for (const value of values) {
-    if (!Number.isInteger(value.threshold) || value.threshold < 0 || value.threshold > 65_535)
+    if (!floatThresholds && (!Number.isInteger(value.threshold) || value.threshold < 0 || value.threshold > 65_535)) {
       return Result.err(invalid(`${name} contains an out-of-range threshold`));
+    }
     if (seen.has(value.threshold)) return Result.err(invalid(`${name} contains duplicate thresholds`));
     seen.add(value.threshold);
   }
@@ -205,14 +283,9 @@ function readSegments(source: Segment[] | undefined, name: string, floatThreshol
       text: value.text ?? '',
     }))
     .sort((left, right) => right.threshold - left.threshold);
-  const seen = new Set<number>();
+  const thresholds = validateThresholds(values, name, floatThresholds);
+  if (thresholds.isErr()) return Result.err(thresholds.error);
   for (const value of values) {
-    if ((!floatThresholds && !Number.isInteger(value.threshold)) || (!floatThresholds && value.threshold < 0))
-      return Result.err(invalid(`${name} contains an out-of-range threshold`));
-    if (!floatThresholds && value.threshold > 65_535)
-      return Result.err(invalid(`${name} contains an out-of-range threshold`));
-    if (seen.has(value.threshold)) return Result.err(invalid(`${name} contains duplicate thresholds`));
-    seen.add(value.threshold);
     const text = validateText(value.text, name);
     if (text.isErr()) return Result.err(text.error);
   }
@@ -246,91 +319,9 @@ function readBadCutDisplays(source: BadCutDisplay[] | undefined) {
     const text = value.text ?? '';
     const validText = validateText(text, 'bad cut displays');
     if (validText.isErr()) return Result.err(validText.error);
-    const type = readBadCutType(value.type);
+    const type = readNamedIndex(value.type, badCutTypes, 0, 'bad cut display type is not supported');
     if (type.isErr()) return Result.err(type.error);
     values.push({ text, color: colorHex(value.color), type: type.value });
   }
   return Result.ok(values);
-}
-
-function readProfile(profile: Profile) {
-  const legacy = profile.majorVersion === undefined;
-  if (
-    !legacy &&
-    (profile.majorVersion !== 3 ||
-      !Number.isInteger(profile.minorVersion) ||
-      profile.minorVersion < 0 ||
-      profile.minorVersion > latestSupportedMinor)
-  )
-    return Result.err(invalid('only Hit Score Visualizer 3.0 through 3.7 profiles are supported'));
-  const displayMode = readDisplayMode(profile.displayMode, legacy);
-  if (displayMode.isErr()) return Result.err(displayMode.error);
-  const judgments = readJudgments(profile.judgments, 'judgments', true, legacy);
-  if (judgments.isErr()) return Result.err(judgments.error);
-  const chainHeadJudgments = readJudgments(profile.chainHeadJudgments, 'chain head judgments', false, legacy);
-  if (chainHeadJudgments.isErr()) return Result.err(chainHeadJudgments.error);
-  const chainLinkDisplay = readColoredText(profile.chainLinkDisplay, 'chain link display');
-  if (chainLinkDisplay.isErr()) return Result.err(chainLinkDisplay.error);
-  const beforeSegments = readSegments(profile.beforeCutAngleJudgments, 'before cut angle judgments');
-  if (beforeSegments.isErr()) return Result.err(beforeSegments.error);
-  const accuracySegments = readSegments(profile.accuracyJudgments, 'accuracy judgments');
-  if (accuracySegments.isErr()) return Result.err(accuracySegments.error);
-  const afterSegments = readSegments(profile.afterCutAngleJudgments, 'after cut angle judgments');
-  if (afterSegments.isErr()) return Result.err(afterSegments.error);
-  const timeSegments = readSegments(
-    legacy ? profile.timeDependencyJudgments : (profile.timeDependencyJudgments ?? profile.timeDependenceJudgments),
-    'time dependence judgments',
-    true,
-  );
-  if (timeSegments.isErr()) return Result.err(timeSegments.error);
-  const badCuts = readBadCutDisplays(profile.badCutDisplays);
-  if (badCuts.isErr()) return Result.err(badCuts.error);
-  const misses = readColoredTexts(profile.missDisplays, 'miss displays');
-  if (misses.isErr()) return Result.err(misses.error);
-  const timePrecision =
-    (legacy
-      ? profile.timeDependencyDecimalPrecision
-      : (profile.timeDependencyDecimalPrecision ?? profile.timeDependenceDecimalPrecision)) ?? (legacy ? 0 : 1);
-  const timeOffset =
-    (legacy
-      ? profile.timeDependencyDecimalOffset
-      : (profile.timeDependencyDecimalOffset ?? profile.timeDependenceDecimalOffset)) ?? (legacy ? 0 : 2);
-  if (!Number.isInteger(timePrecision) || timePrecision < 0 || timePrecision > 99)
-    return Result.err(invalid('time dependence decimal precision is out of range'));
-  if (!Number.isInteger(timeOffset) || timeOffset < 0 || timeOffset > 38)
-    return Result.err(invalid('time dependence decimal offset is out of range'));
-  const config: HitScoreVisualizerConfig = {
-    displayMode: displayMode.value,
-    fixedPosition: vectorTuple(profile.fixedPosition),
-    targetPositionOffset: vectorTuple(profile.targetPositionOffset),
-    judgments: judgments.value,
-    chainHeadJudgments:
-      chainHeadJudgments.value.length === 0
-        ? [{ threshold: 0, text: '%s', color: '#ffffff', fade: false }]
-        : chainHeadJudgments.value,
-    chainLinkDisplay: chainLinkDisplay.value ?? {
-      text: '<u>%s',
-      color: '#ffffff',
-    },
-    beforeSegments: beforeSegments.value,
-    accuracySegments: accuracySegments.value,
-    afterSegments: afterSegments.value,
-    timeSegments: timeSegments.value,
-    badCuts: badCuts.value,
-    misses: misses.value,
-    timePrecision,
-    timeOffset,
-  };
-  return Result.ok(config);
-}
-
-export function parseHitScoreVisualizerProfile(text: string) {
-  if (utf8Encoder.encode(text).length > MAX_HSV_PROFILE_BYTES)
-    return Result.err(invalid(`profile is larger than ${String(MAX_HSV_PROFILE_BYTES / 1024)} KB`));
-  const parsed = Result.try({
-    try: () => profileSchema.safeParse(JSON.parse(text)),
-    catch: () => invalid('profile is not valid JSON'),
-  });
-  if (parsed.isErr()) return Result.err(parsed.error);
-  return parsed.value.success ? readProfile(parsed.value.data) : Result.err(invalid('profile format is not supported'));
 }

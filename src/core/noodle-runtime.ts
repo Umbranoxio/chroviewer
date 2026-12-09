@@ -167,6 +167,130 @@ const noTrackEvents: readonly NoodleTrackEvent[] = [];
 const noParentEvents: readonly NoodleParentEvent[] = [];
 const noPlayerEvents: readonly NoodleBeatmapData['playerEvents'][number][] = [];
 
+export function sampleNoodleObject(
+  object: NoodleObjectData | undefined,
+  data: NoodleBeatmapData,
+  beat: number,
+  objectTime: number,
+  context?: PointSampleContext,
+  leftHanded = false,
+  objectAddedBeat = Number.NEGATIVE_INFINITY,
+): NoodleTransform {
+  if (object === undefined) return {};
+  const time = trackTime(object, data, beat, context);
+  const localTime = time ?? objectTime;
+  const staticTransform = mergedStaticTracks(data, object.tracks, beat, context, objectAddedBeat);
+  const pathPosition = objectPathProperty(object, data, offsetPositionProperty, beat, localTime, context);
+  const pathRotation = objectPathProperty(object, data, offsetWorldRotationProperty, beat, localTime, context);
+  const pathScale = objectPathProperty(object, data, scaleProperty, beat, localTime, context);
+  const pathLocalRotation = objectPathProperty(object, data, localRotationProperty, beat, localTime, context);
+  const pathDissolve = objectPathProperty(object, data, dissolveProperty, beat, localTime, context);
+  const pathDissolveArrow = objectPathProperty(object, data, dissolveArrowProperty, beat, localTime, context);
+  const pathInteractable = objectPathProperty(object, data, interactableProperty, beat, localTime, context);
+  const pathDefinite = objectPathProperty(object, data, definitePositionProperty, beat, localTime, context);
+  const pathColor = objectPathProperty(object, data, colorProperty, beat, localTime, context);
+  const position = add(staticTransform.position, pathPosition);
+  return {
+    position,
+    rotation: multiplyQuaternions(staticTransform.rotation, pathRotation),
+    scale: multiplyVector(staticTransform.scale, pathScale),
+    localRotation: multiplyQuaternions(staticTransform.localRotation, pathLocalRotation),
+    dissolve: multiplyNumber(staticTransform.dissolve, pathDissolve),
+    dissolveArrow: multiplyNumber(staticTransform.dissolveArrow, pathDissolveArrow),
+    interactable: multiplyNumber(staticTransform.interactable, pathInteractable),
+    definitePosition: pathDefinite === undefined ? undefined : add(position, pathDefinite),
+    color: multiplyVector4(staticTransform.color, pathColor),
+    time,
+    parentMatrix: parentMatrixForTracks(data, object.tracks, beat, context, leftHanded, objectAddedBeat)?.toArray(),
+  };
+}
+
+export function sampleNoodleTrack(
+  data: NoodleBeatmapData,
+  track: string,
+  beat: number,
+  context?: PointSampleContext,
+  leftHanded = false,
+  objectAddedBeat = Number.NEGATIVE_INFINITY,
+): NoodleTransform {
+  if (data.version === 3) {
+    return {
+      position: persistentStaticProperty(data, track, positionProperty, beat, context),
+      localPosition: persistentStaticProperty(data, track, localPositionProperty, beat, context),
+      rotation: persistentStaticProperty(data, track, rotationPropertyValue, beat, context),
+      localRotation: persistentStaticProperty(data, track, localRotationProperty, beat, context),
+      scale: persistentStaticProperty(data, track, scaleProperty, beat, context),
+      parentMatrix: parentMatrixForTracks(data, [track], beat, context, leftHanded, objectAddedBeat)?.toArray(),
+      absolute: true,
+    };
+  }
+  const transform = mergedStaticTracks(data, [track], beat, context);
+  transform.parentMatrix = parentMatrixForTracks(data, [track], beat, context, leftHanded, objectAddedBeat)?.toArray();
+  return transform;
+}
+
+export function sampleNoodlePlayerTrack(
+  data: NoodleBeatmapData,
+  target: string,
+  beat: number,
+  context?: PointSampleContext,
+  leftHanded = false,
+) {
+  let index = playerEventIndexes.get(data);
+  if (index === undefined) {
+    index = new Map();
+    for (const event of data.playerEvents) {
+      const events = index.get(event.target);
+      if (events === undefined) {
+        index.set(event.target, [event]);
+        continue;
+      }
+      const previous = events.at(-1);
+      if (previous?.songBpmTime !== event.songBpmTime || eventOrder(previous) !== eventOrder(event)) {
+        events.push(event);
+      }
+    }
+    playerEventIndexes.set(data, index);
+  }
+  const assignments = index.get(target) ?? noPlayerEvents;
+  const assignment = assignments[lastEventIndex(assignments, beat)];
+  if (assignment === undefined) return {};
+  const transform = sampleNoodleTrack(data, assignment.track, beat, context, leftHanded, assignment.songBpmTime);
+  if (data.version !== 2) return transform;
+  return {
+    position: transform.position,
+    rotation: transform.rotation,
+    localRotation: transform.localRotation,
+    parentMatrix: transform.parentMatrix,
+  };
+}
+
+export function sampleNoodleParent(
+  data: NoodleBeatmapData,
+  tracks: readonly string[],
+  beat: number,
+  context?: PointSampleContext,
+) {
+  const event = latestParentEvent(data, tracks, beat);
+  if (event === undefined) return undefined;
+  return {
+    matrix: parentObjectMatrix(data, event, beat, context, false, new Set(), false).toArray(),
+    worldPositionStays: event.worldPositionStays,
+  };
+}
+
+export function noodleTrackControlsTime(object: NoodleObjectData | undefined, data: NoodleBeatmapData) {
+  if (object === undefined || object.tracks.length === 0) return false;
+  return object.tracks.some((track) => indexedTrackEvents(data, track, 'time', 'AnimateTrack').length > 0);
+}
+
+export function noodleTrackControlsInteractability(object: NoodleObjectData, data: NoodleBeatmapData) {
+  return object.tracks.some((track) => {
+    const events = indexedTrackPropertyEvents(data, track, 'interactable');
+    return events?.animateHasValue === true || events?.pathHasValue === true;
+  });
+}
+
 function indexedTrackPropertyEvents(data: NoodleBeatmapData, track: string, property: keyof NoodleAnimationProperties) {
   let index = trackEventIndexes.get(data);
   if (index === undefined) {
@@ -627,137 +751,4 @@ function parentMatrixForTracks(
   const attachedBeat = Math.max(event.songBpmTime, objectAddedBeat);
   const initial = parentObjectMatrix(data, event, attachedBeat, context, leftHanded, new Set(activeEvents), true);
   return current.multiply(initial.invert());
-}
-
-export function sampleNoodleParent(
-  data: NoodleBeatmapData,
-  tracks: readonly string[],
-  beat: number,
-  context?: PointSampleContext,
-) {
-  const event = latestParentEvent(data, tracks, beat);
-  if (event === undefined) return undefined;
-  return {
-    matrix: parentObjectMatrix(data, event, beat, context, false, new Set(), false).toArray(),
-    worldPositionStays: event.worldPositionStays,
-  };
-}
-
-function genericTrackTransform(
-  data: NoodleBeatmapData,
-  track: string,
-  beat: number,
-  context?: PointSampleContext,
-  leftHanded = false,
-  objectAddedBeat = Number.NEGATIVE_INFINITY,
-): NoodleTransform {
-  return {
-    position: persistentStaticProperty(data, track, positionProperty, beat, context),
-    localPosition: persistentStaticProperty(data, track, localPositionProperty, beat, context),
-    rotation: persistentStaticProperty(data, track, rotationPropertyValue, beat, context),
-    localRotation: persistentStaticProperty(data, track, localRotationProperty, beat, context),
-    scale: persistentStaticProperty(data, track, scaleProperty, beat, context),
-    parentMatrix: parentMatrixForTracks(data, [track], beat, context, leftHanded, objectAddedBeat)?.toArray(),
-    absolute: true,
-  };
-}
-
-export function sampleNoodleTrack(
-  data: NoodleBeatmapData,
-  track: string,
-  beat: number,
-  context?: PointSampleContext,
-  leftHanded = false,
-  objectAddedBeat = Number.NEGATIVE_INFINITY,
-) {
-  if (data.version === 3) return genericTrackTransform(data, track, beat, context, leftHanded, objectAddedBeat);
-  const transform = mergedStaticTracks(data, [track], beat, context);
-  transform.parentMatrix = parentMatrixForTracks(data, [track], beat, context, leftHanded, objectAddedBeat)?.toArray();
-  return transform;
-}
-
-export function sampleNoodlePlayerTrack(
-  data: NoodleBeatmapData,
-  target: string,
-  beat: number,
-  context?: PointSampleContext,
-  leftHanded = false,
-) {
-  let index = playerEventIndexes.get(data);
-  if (index === undefined) {
-    index = new Map();
-    for (const event of data.playerEvents) {
-      const events = index.get(event.target);
-      if (events === undefined) {
-        index.set(event.target, [event]);
-        continue;
-      }
-      const previous = events.at(-1);
-      if (previous?.songBpmTime !== event.songBpmTime || eventOrder(previous) !== eventOrder(event)) {
-        events.push(event);
-      }
-    }
-    playerEventIndexes.set(data, index);
-  }
-  const assignments = index.get(target) ?? noPlayerEvents;
-  const assignment = assignments[lastEventIndex(assignments, beat)];
-  if (assignment === undefined) return {};
-  const transform = sampleNoodleTrack(data, assignment.track, beat, context, leftHanded, assignment.songBpmTime);
-  if (data.version !== 2) return transform;
-  return {
-    position: transform.position,
-    rotation: transform.rotation,
-    localRotation: transform.localRotation,
-    parentMatrix: transform.parentMatrix,
-  };
-}
-
-export function noodleTrackControlsTime(object: NoodleObjectData | undefined, data: NoodleBeatmapData) {
-  if (object === undefined || object.tracks.length === 0) return false;
-  return object.tracks.some((track) => indexedTrackEvents(data, track, 'time', 'AnimateTrack').length > 0);
-}
-
-export function noodleTrackControlsInteractability(object: NoodleObjectData, data: NoodleBeatmapData) {
-  return object.tracks.some((track) => {
-    const events = indexedTrackPropertyEvents(data, track, 'interactable');
-    return events?.animateHasValue === true || events?.pathHasValue === true;
-  });
-}
-
-export function sampleNoodleObject(
-  object: NoodleObjectData | undefined,
-  data: NoodleBeatmapData,
-  beat: number,
-  objectTime: number,
-  context?: PointSampleContext,
-  leftHanded = false,
-  objectAddedBeat = Number.NEGATIVE_INFINITY,
-): NoodleTransform {
-  if (object === undefined) return {};
-  const time = trackTime(object, data, beat, context);
-  const localTime = time ?? objectTime;
-  const staticTransform = mergedStaticTracks(data, object.tracks, beat, context, objectAddedBeat);
-  const pathPosition = objectPathProperty(object, data, offsetPositionProperty, beat, localTime, context);
-  const pathRotation = objectPathProperty(object, data, offsetWorldRotationProperty, beat, localTime, context);
-  const pathScale = objectPathProperty(object, data, scaleProperty, beat, localTime, context);
-  const pathLocalRotation = objectPathProperty(object, data, localRotationProperty, beat, localTime, context);
-  const pathDissolve = objectPathProperty(object, data, dissolveProperty, beat, localTime, context);
-  const pathDissolveArrow = objectPathProperty(object, data, dissolveArrowProperty, beat, localTime, context);
-  const pathInteractable = objectPathProperty(object, data, interactableProperty, beat, localTime, context);
-  const pathDefinite = objectPathProperty(object, data, definitePositionProperty, beat, localTime, context);
-  const pathColor = objectPathProperty(object, data, colorProperty, beat, localTime, context);
-  const position = add(staticTransform.position, pathPosition);
-  return {
-    position,
-    rotation: multiplyQuaternions(staticTransform.rotation, pathRotation),
-    scale: multiplyVector(staticTransform.scale, pathScale),
-    localRotation: multiplyQuaternions(staticTransform.localRotation, pathLocalRotation),
-    dissolve: multiplyNumber(staticTransform.dissolve, pathDissolve),
-    dissolveArrow: multiplyNumber(staticTransform.dissolveArrow, pathDissolveArrow),
-    interactable: multiplyNumber(staticTransform.interactable, pathInteractable),
-    definitePosition: pathDefinite === undefined ? undefined : add(position, pathDefinite),
-    color: multiplyVector4(staticTransform.color, pathColor),
-    time,
-    parentMatrix: parentMatrixForTracks(data, object.tracks, beat, context, leftHanded, objectAddedBeat)?.toArray(),
-  };
 }

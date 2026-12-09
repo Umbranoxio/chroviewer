@@ -3,7 +3,7 @@ import { Mesh, type Object3D } from 'three';
 import { createBackgroundGradientMaterial } from '../materials/scene-materials';
 import { shaderUniformValue } from '../materials/shared';
 import { evaluateAnimationCurve } from './animation-curve';
-import { referenceKey, rendererObjectsForMpbController } from './environment-component-utils';
+import { componentAt, referenceKey, rendererObjectsForMpbController } from './environment-component-utils';
 import { fullscreenTriangleGeometry } from './environment-geometry';
 import { backgroundGradientTransform, lightBindings, lightSegment } from './environment-light-runtime';
 import type {
@@ -38,6 +38,44 @@ export interface EnvironmentLighting {
 
 const SKY_GRADIENT_WIDTH = 128;
 
+export function buildEnvironmentLighting(
+  data: EnvironmentData,
+  materialContext: EnvironmentMaterialContext,
+  scene: EnvironmentSceneBuild,
+): EnvironmentLighting {
+  const lightSegments: EnvironmentLightSegment[] = [];
+  const materialLights: EnvironmentMaterialLight[] = [];
+  addBackgroundGradients(data, materialContext, scene, materialLights);
+  const parametricTargets = addParametricLights(data, scene, lightSegments, materialLights);
+  addRectangleFakeGlowLights(data, scene, materialLights);
+  addCombinedMaterialLights(data, scene, materialLights);
+  return {
+    directionalLights: buildDirectionalLights(data, scene),
+    lightSegments,
+    materialLights,
+    parametricTargets,
+    backgroundGradient: buildBackgroundGradient(data),
+  };
+}
+
+export function buildBackgroundGradient(data: EnvironmentData): EnvironmentBackgroundGradient | null {
+  for (const [index, object] of data.objects.entries()) {
+    for (const gradient of object.components?.BackgroundGradient ?? []) {
+      if (!gradient.enabled || gradient.ExecutionTime !== 2 || gradient.Elements.length < 2) continue;
+      if (!objectActiveInHierarchy(data, index)) continue;
+      const ramp = new Uint8Array(SKY_GRADIENT_WIDTH * 4);
+      for (let pixel = 0; pixel < SKY_GRADIENT_WIDTH; pixel++) {
+        const color = evaluateGradientColor(gradient.Elements, pixel / (SKY_GRADIENT_WIDTH - 1));
+        for (let channel = 0; channel < 4; channel++) {
+          ramp[pixel * 4 + channel] = Math.round(Math.min(Math.max(color[channel] ?? 0, 0), 1) * 255);
+        }
+      }
+      return { ramp, tint: gradient.TintColor };
+    }
+  }
+  return null;
+}
+
 function evaluateGradientColor(elements: BackgroundGradientData['Elements'], t: number) {
   for (let index = elements.length - 2; index >= 0; index--) {
     const element = elements[index];
@@ -62,24 +100,6 @@ function objectActiveInHierarchy(data: EnvironmentData, index: number) {
   return false;
 }
 
-export function buildBackgroundGradient(data: EnvironmentData): EnvironmentBackgroundGradient | null {
-  for (const [index, object] of data.objects.entries()) {
-    for (const gradient of object.components?.BackgroundGradient ?? []) {
-      if (!gradient.enabled || gradient.ExecutionTime !== 2 || gradient.Elements.length < 2) continue;
-      if (!objectActiveInHierarchy(data, index)) continue;
-      const ramp = new Uint8Array(SKY_GRADIENT_WIDTH * 4);
-      for (let pixel = 0; pixel < SKY_GRADIENT_WIDTH; pixel++) {
-        const color = evaluateGradientColor(gradient.Elements, pixel / (SKY_GRADIENT_WIDTH - 1));
-        for (let channel = 0; channel < 4; channel++) {
-          ramp[pixel * 4 + channel] = Math.round(Math.min(Math.max(color[channel] ?? 0, 0), 1) * 255);
-        }
-      }
-      return { ramp, tint: gradient.TintColor };
-    }
-  }
-  return null;
-}
-
 function buildDirectionalLights(data: EnvironmentData, scene: EnvironmentSceneBuild) {
   const directionalLights: EnvironmentDirectionalLight[] = [];
   data.objects.forEach((object, index) => {
@@ -90,8 +110,7 @@ function buildDirectionalLights(data: EnvironmentData, scene: EnvironmentSceneBu
       );
       const inputs = (controller?.LightIntensityData ?? []).flatMap((reference) => {
         if (reference.component !== 'LightIntensityController') return [];
-        const input =
-          data.objects[reference.obj]?.components?.LightIntensityController?.[reference.componentIndex ?? 0];
+        const input = componentAt(data, reference.obj, 'LightIntensityController', reference.componentIndex ?? 0);
         if (!input?.enabled) return [];
         const effects = scene.lightEffectsByTarget.get(referenceKey(reference)) ?? [];
         return lightBindings(effects, input.ID).map((binding) => ({
@@ -216,20 +235,18 @@ function addParametricLights(
         const box = kind === 'box' ? childComponents?.ParametricBoxLight?.[target.componentIndex ?? 0] : undefined;
         const sprite =
           kind === 'sprite' ? childComponents?.ParametricSpriteLight?.[target.componentIndex ?? 0] : undefined;
-        const lightNode = targetNode;
-        const targetObjectIndex = target.obj;
-        let lightTransform: Object3D = lightNode;
+        const chromaGenerated = data.objects[target.obj]?.chromaGenerated === true;
+        let lightTransform: Object3D = targetNode;
         while (lightTransform.parent?.name.startsWith('__chroma_track_') === true) {
           lightTransform = lightTransform.parent;
         }
-        const controllerNode = node;
         if (sprite !== undefined) {
-          lightNode.traverse((child) => {
+          targetNode.traverse((child) => {
             const mesh = scene.rendererMeshes.get(child);
             if (mesh !== undefined) mesh.frustumCulled = false;
           });
         }
-        const renderer = scene.rendererMeshes.get(lightNode);
+        const renderer = scene.rendererMeshes.get(targetNode);
         const initialRendererVisible = renderer?.visible ?? true;
         const opaque = targetMaterials.some((material) => !material.transparent && material.depthWrite);
         let currentAlpha = 1;
@@ -237,23 +254,21 @@ function addParametricLights(
         let currentCollisionLength = Number.POSITIVE_INFINITY;
         let currentStartAlpha = controller.StartAlpha;
         if (box !== undefined && box.UpdateTransform !== 0) bindingTarget.matrixTargets.push(lightTransform);
-        function applyAlpha(alpha: number) {
+        const applyAlpha = (alpha: number) => {
           currentAlpha = alpha;
           const renderedAlpha = Math.max(Math.abs(alpha * intensityMultiplier), controller.MinAlpha);
           if (renderer !== undefined) {
             renderer.visible =
               initialRendererVisible &&
               (controller.DisableRenderersOnZeroAlpha === 0 || alpha > 0.01) &&
-              (data.objects[targetObjectIndex]?.chromaGenerated === true ||
-                !opaque ||
-                renderedAlpha * renderedAlpha > OPAQUE_LIGHT_MIN_EMISSION);
+              (chromaGenerated || !opaque || renderedAlpha * renderedAlpha > OPAQUE_LIGHT_MIN_EMISSION);
           }
           const lengthFactor =
             controller.MultiplyLengthByAlpha === 0 ? 1 : evaluateAnimationCurve(controller.AlphaToLengthCurve, alpha);
           let widthFactor = 1;
           if (controller.ThickenWithDistance !== 0) {
             const range = controller.MaxDistance - controller.MinDistance;
-            const worldZ = controllerNode.matrixWorld.elements[14];
+            const worldZ = node.matrixWorld.elements[14];
             const distance = range === 0 ? 0 : Math.min(Math.max((worldZ - controller.MinDistance) / range, 0), 1);
             const thickening = evaluateAnimationCurve(controller.ThickenCurve, distance);
             widthFactor =
@@ -309,7 +324,7 @@ function addParametricLights(
               size?.set(width * sprite.WidthMultiplier, length, controller.Center, width * 2 * sprite.WidthMultiplier);
             }
           }
-        }
+        };
         lengthSetters.push((length, collisionLength, startAlpha) => {
           currentLength = Math.max(length, 0);
           currentCollisionLength = Math.max(collisionLength, 0);
@@ -383,8 +398,7 @@ function addCombinedMaterialLights(
       if (materials.length === 0) continue;
       const inputs = controller.LightIntensityData.flatMap((reference) => {
         if (reference.component !== 'LightIntensityController') return [];
-        const input =
-          data.objects[reference.obj]?.components?.LightIntensityController?.[reference.componentIndex ?? 0];
+        const input = componentAt(data, reference.obj, 'LightIntensityController', reference.componentIndex ?? 0);
         if (input?.enabled !== true) return [];
         const effects = scene.lightEffectsByTarget.get(referenceKey(reference)) ?? [];
         if (effects.length === 0) return [];
@@ -415,24 +429,4 @@ function addCombinedMaterialLights(
       });
     }
   });
-}
-
-export function buildEnvironmentLighting(
-  data: EnvironmentData,
-  materialContext: EnvironmentMaterialContext,
-  scene: EnvironmentSceneBuild,
-): EnvironmentLighting {
-  const lightSegments: EnvironmentLightSegment[] = [];
-  const materialLights: EnvironmentMaterialLight[] = [];
-  addBackgroundGradients(data, materialContext, scene, materialLights);
-  const parametricTargets = addParametricLights(data, scene, lightSegments, materialLights);
-  addRectangleFakeGlowLights(data, scene, materialLights);
-  addCombinedMaterialLights(data, scene, materialLights);
-  return {
-    directionalLights: buildDirectionalLights(data, scene),
-    lightSegments,
-    materialLights,
-    parametricTargets,
-    backgroundGradient: buildBackgroundGradient(data),
-  };
 }

@@ -23,24 +23,22 @@ export function HitsoundFileRow({ kind, title, value, onChange }: HitsoundFileRo
       description={fileName ?? t('noHitsoundFile')}
       control={
         fileName === undefined ? (
-          <Button asChild variant="outline" size="sm">
-            <label>
-              <Upload />
-              {t('chooseHitsoundFile')}
-              <input
-                type="file"
-                accept="audio/*"
-                className="sr-only"
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  if (file === undefined) return;
-                  void saveCustomHitsound(kind, file).then((result) => {
-                    if (result.isOk()) onChange(`${file.name}?${Date.now()}`);
-                    else console.error(result.error);
-                  });
-                }}
-              />
-            </label>
+          <Button render={<label />} nativeButton={false} variant="outline" size="sm">
+            <Upload />
+            {t('chooseHitsoundFile')}
+            <input
+              type="file"
+              accept="audio/*"
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                if (file === undefined) return;
+                void saveCustomHitsound(kind, file).then((result) => {
+                  if (result.isOk()) onChange(`${file.name}?${Date.now()}`);
+                  else console.error(result.error);
+                });
+              }}
+            />
           </Button>
         ) : (
           <Button

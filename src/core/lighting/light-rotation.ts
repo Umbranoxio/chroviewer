@@ -14,6 +14,34 @@ interface RotationKeyframe {
   speed: number;
 }
 
+export function createLightRotationSampler(
+  events: BasicEvent[],
+  songBpm: number,
+  speedMultiplier: number,
+  random: RotationRandom,
+) {
+  return createRotationSampler(events, songBpm, 0, 180, speedMultiplier, false, random);
+}
+
+export function createLightPairRotationSampler(
+  events: BasicEvent[],
+  songBpm: number,
+  mirrored: boolean,
+  startAngle: number,
+  random: RotationRandom,
+) {
+  return createRotationSampler(events, songBpm, startAngle, 360 * (mirrored ? -1 : 1), 1, mirrored, random);
+}
+
+export function deterministicRotationRandom(seed: number): RotationRandom {
+  return (event, index, channel) => {
+    const value = Math.sin(
+      seed * 12.9898 + event.songBpmTime * 78.233 + index * 37.719 + (channel === 'angle' ? 1 : 0),
+    );
+    return value - Math.floor(value);
+  };
+}
+
 function createRotationSampler(
   events: BasicEvent[],
   songBpm: number,
@@ -80,33 +108,5 @@ function createRotationSampler(
     return keyframe === undefined
       ? startAngle
       : keyframe.angle + (beat - keyframe.beat) * degreesPerBeat * keyframe.speed;
-  };
-}
-
-export function createLightRotationSampler(
-  events: BasicEvent[],
-  songBpm: number,
-  speedMultiplier: number,
-  random: RotationRandom,
-) {
-  return createRotationSampler(events, songBpm, 0, 180, speedMultiplier, false, random);
-}
-
-export function createLightPairRotationSampler(
-  events: BasicEvent[],
-  songBpm: number,
-  mirrored: boolean,
-  startAngle: number,
-  random: RotationRandom,
-) {
-  return createRotationSampler(events, songBpm, startAngle, 360 * (mirrored ? -1 : 1), 1, mirrored, random);
-}
-
-export function deterministicRotationRandom(seed: number): RotationRandom {
-  return (event, index, channel) => {
-    const value = Math.sin(
-      seed * 12.9898 + event.songBpmTime * 78.233 + index * 37.719 + (channel === 'angle' ? 1 : 0),
-    );
-    return value - Math.floor(value);
   };
 }

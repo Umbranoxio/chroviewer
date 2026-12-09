@@ -1,4 +1,4 @@
-export type MirrorQuality = 'none' | 'low' | 'medium' | 'high';
+type MirrorQuality = 'none' | 'low' | 'medium' | 'high';
 
 export interface QualitySettings {
   mirrorQuality: MirrorQuality;

@@ -2,38 +2,6 @@ import type { InfoColorScheme } from '../beatmap/info';
 import { DEFAULT_COLORS, type Rgb } from '../colors';
 import type { ReplayColor, ReplayMetadata } from './types';
 
-function rgb(color: ReplayColor | undefined, fallback: Rgb): Rgb {
-  return color === undefined ? fallback : [color.x, color.y, color.z];
-}
-
-function mapColors(mapScheme?: InfoColorScheme) {
-  const custom = mapScheme?.customColors;
-  return {
-    leftNote: custom?.leftNote ?? mapScheme?.leftNote ?? DEFAULT_COLORS.leftNote,
-    rightNote: custom?.rightNote ?? mapScheme?.rightNote ?? DEFAULT_COLORS.rightNote,
-    obstacle: custom?.obstacle ?? mapScheme?.obstacle ?? DEFAULT_COLORS.obstacle,
-    environmentLeft:
-      custom?.environmentLeft ?? custom?.leftNote ?? mapScheme?.environmentLeft ?? DEFAULT_COLORS.environmentLeft,
-    environmentRight:
-      custom?.environmentRight ?? custom?.rightNote ?? mapScheme?.environmentRight ?? DEFAULT_COLORS.environmentRight,
-    environmentWhite: custom?.environmentWhite ?? mapScheme?.environmentWhite ?? DEFAULT_COLORS.environmentWhite,
-    environmentLeftBoost:
-      custom?.environmentLeftBoost ??
-      custom?.environmentLeft ??
-      custom?.leftNote ??
-      mapScheme?.environmentLeftBoost ??
-      DEFAULT_COLORS.environmentLeftBoost,
-    environmentRightBoost:
-      custom?.environmentRightBoost ??
-      custom?.environmentRight ??
-      custom?.rightNote ??
-      mapScheme?.environmentRightBoost ??
-      DEFAULT_COLORS.environmentRightBoost,
-    environmentWhiteBoost:
-      custom?.environmentWhiteBoost ?? mapScheme?.environmentWhiteBoost ?? DEFAULT_COLORS.environmentWhiteBoost,
-  };
-}
-
 export function replayColorScheme(metadata: ReplayMetadata | undefined, mapScheme?: InfoColorScheme) {
   if (metadata?.hasPlaySettings !== true) return mapScheme;
 
@@ -76,4 +44,36 @@ export function replayColorScheme(metadata: ReplayMetadata | undefined, mapSchem
     environmentRightBoost: rgb(metadata.environmentColor1Boost, base.environmentRightBoost),
     environmentWhiteBoost: rgb(metadata.environmentColorWBoost, base.environmentWhiteBoost),
   };
+}
+
+function mapColors(mapScheme?: InfoColorScheme) {
+  const custom = mapScheme?.customColors;
+  return {
+    leftNote: custom?.leftNote ?? mapScheme?.leftNote ?? DEFAULT_COLORS.leftNote,
+    rightNote: custom?.rightNote ?? mapScheme?.rightNote ?? DEFAULT_COLORS.rightNote,
+    obstacle: custom?.obstacle ?? mapScheme?.obstacle ?? DEFAULT_COLORS.obstacle,
+    environmentLeft:
+      custom?.environmentLeft ?? custom?.leftNote ?? mapScheme?.environmentLeft ?? DEFAULT_COLORS.environmentLeft,
+    environmentRight:
+      custom?.environmentRight ?? custom?.rightNote ?? mapScheme?.environmentRight ?? DEFAULT_COLORS.environmentRight,
+    environmentWhite: custom?.environmentWhite ?? mapScheme?.environmentWhite ?? DEFAULT_COLORS.environmentWhite,
+    environmentLeftBoost:
+      custom?.environmentLeftBoost ??
+      custom?.environmentLeft ??
+      custom?.leftNote ??
+      mapScheme?.environmentLeftBoost ??
+      DEFAULT_COLORS.environmentLeftBoost,
+    environmentRightBoost:
+      custom?.environmentRightBoost ??
+      custom?.environmentRight ??
+      custom?.rightNote ??
+      mapScheme?.environmentRightBoost ??
+      DEFAULT_COLORS.environmentRightBoost,
+    environmentWhiteBoost:
+      custom?.environmentWhiteBoost ?? mapScheme?.environmentWhiteBoost ?? DEFAULT_COLORS.environmentWhiteBoost,
+  };
+}
+
+function rgb(color: ReplayColor | undefined, fallback: Rgb): Rgb {
+  return color === undefined ? fallback : [color.x, color.y, color.z];
 }

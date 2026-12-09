@@ -31,7 +31,7 @@ export function BeatStepControl({
   return (
     <div
       className={cn(
-        'flex w-12 shrink-0 items-center justify-center gap-0.5 text-[10px] leading-none text-muted-foreground',
+        'flex w-12 shrink-0 items-center justify-center gap-0.5 text-3xs leading-none text-muted-foreground',
         className,
       )}
       aria-label={t('beatStep', { numerator, denominator })}

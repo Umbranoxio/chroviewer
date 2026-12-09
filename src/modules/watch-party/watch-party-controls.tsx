@@ -22,24 +22,24 @@ export function WatchPartyControls({ party }: WatchPartyControlsProps) {
   const loading = party.hostMapLoading || party.status === 'loading';
   const disabled = !party.connected || loading;
 
-  function submit() {
-    const input = mapInput.trim();
-    if (input === '') return;
-    void party.setMap(input);
-  }
-
   return (
-    <Card className="bg-card/88 flex w-[min(21rem,calc(100vw-1.5rem))] flex-col gap-2 p-2 backdrop-blur-xl max-sm:w-full max-sm:rounded-none">
-      <p className="text-muted-foreground px-0.5 text-[11px] font-medium tracking-wide uppercase">{t('controls')}</p>
+    <Card
+      variant="glass"
+      size="sm"
+      docked="mobile"
+      className="flex w-[min(21rem,calc(100vw-1.5rem))] flex-col max-sm:w-full"
+    >
+      <p className="text-muted-foreground text-2xs px-0.5 font-medium tracking-wide uppercase">{t('controls')}</p>
       <form
         className="flex gap-1.5"
         onSubmit={(event) => {
           event.preventDefault();
-          submit();
+          const input = mapInput.trim();
+          if (input !== '') void party.setMap(input);
         }}
       >
         <Input
-          className="bg-background/70 h-8 min-w-0 text-xs"
+          size="sm"
           value={mapInput}
           disabled={loading}
           aria-label={t('mapInput')}
@@ -48,14 +48,13 @@ export function WatchPartyControls({ party }: WatchPartyControlsProps) {
             setMapInput(event.currentTarget.value);
           }}
         />
-        <Button type="submit" size="sm" className="h-8" disabled={disabled || mapInput.trim() === ''}>
+        <Button type="submit" size="sm" disabled={disabled || mapInput.trim() === ''}>
           {t('set')}
         </Button>
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
-          className="size-8"
           disabled={disabled || !hasMap}
           aria-label={t('clear')}
           title={t('clear')}

@@ -37,18 +37,17 @@ export function ReplayPlayerCard({
   const live = liveViewerCount !== undefined;
   const queryOptions = platform === 'beatleader' ? beatLeaderPlayerQueryOptions : scoreSaberPlayerQueryOptions;
   const profile = useQuery(queryOptions(!live || resolvePlayer ? player.id : undefined)).data ?? player;
-  const rank = !showRanks || profile.rank === undefined ? undefined : format.number(profile.rank, 'integer');
+  const rank = showRanks && profile.rank !== undefined ? format.number(profile.rank, 'integer') : undefined;
   const countryRank =
-    !showRanks || profile.countryRank === undefined ? undefined : format.number(profile.countryRank, 'integer');
-  const viewerCount = liveViewerCount ?? null;
-  const viewerCountLabel = viewerCount === null ? null : format.number(viewerCount, 'integer');
+    showRanks && profile.countryRank !== undefined ? format.number(profile.countryRank, 'integer') : undefined;
+  const viewerCount =
+    liveViewerCount === undefined || liveViewerCount === null ? undefined : format.number(liveViewerCount, 'integer');
 
   return (
     <Card
-      className={cn(
-        'bg-card/88 flex overflow-hidden backdrop-blur-xl',
-        live ? 'w-72 rounded-b-none max-sm:w-full max-sm:rounded-none' : 'w-60 max-sm:w-52',
-      )}
+      variant="glass"
+      docked={live ? 'stack-head' : undefined}
+      className={cn('flex overflow-hidden', live ? 'w-72 max-sm:w-full' : 'w-60 max-sm:w-52')}
     >
       <div className="bg-muted w-14 shrink-0 overflow-hidden border-r max-sm:w-9">
         {profile.avatar === '' ? (
@@ -59,15 +58,15 @@ export function ReplayPlayerCard({
           <img className="size-full object-cover" src={profile.avatar} alt="" />
         )}
       </div>
-      <CardHeader className="flex min-w-0 flex-1 items-center p-2 max-sm:px-1.5 max-sm:py-1">
+      <CardHeader size="sm" className="flex min-w-0 flex-1 items-center">
         <div className="min-w-0 flex-1">
           {playerLabel !== undefined && (
-            <p className="text-muted-foreground truncate text-[10px] leading-none">{playerLabel}</p>
+            <p className="text-muted-foreground text-3xs truncate leading-none">{playerLabel}</p>
           )}
           <div className={cn('min-w-0', live && 'flex items-center gap-2')}>
             <div className="flex min-w-0 items-center gap-1.5">
               <CountryImage country={profile.country} />
-              <CardTitle className="min-w-0 truncate text-sm max-sm:text-xs">
+              <CardTitle size="sm" className="min-w-0">
                 <a
                   className="hover:text-muted-foreground transition-colors"
                   href={
@@ -82,8 +81,8 @@ export function ReplayPlayerCard({
                 </a>
               </CardTitle>
             </div>
-            {(rank !== undefined || countryRank !== undefined || viewerCount !== null) && (
-              <div className="text-muted-foreground flex shrink-0 items-center gap-1 text-xs max-sm:text-[10px]">
+            {(rank !== undefined || countryRank !== undefined || viewerCount !== undefined) && (
+              <div className="text-muted-foreground max-sm:text-3xs flex shrink-0 items-center gap-1 text-xs">
                 {rank !== undefined && (
                   <span className="flex items-center gap-1 tabular-nums" aria-label={t('globalRank', { rank })}>
                     <Globe2 className="size-2.5" />
@@ -100,10 +99,10 @@ export function ReplayPlayerCard({
                     {t('rank', { rank: countryRank })}
                   </span>
                 )}
-                {viewerCountLabel !== null && (
+                {viewerCount !== undefined && (
                   <span className="ml-auto flex items-center gap-1 tabular-nums">
                     <Users className="size-2.5" />
-                    {viewerCountLabel}
+                    {viewerCount}
                   </span>
                 )}
               </div>

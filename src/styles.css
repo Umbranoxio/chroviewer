@@ -119,10 +119,42 @@
   --color-difficulty-hard: var(--difficulty-hard);
   --color-difficulty-expert: var(--difficulty-expert);
   --color-difficulty-expert-plus: var(--difficulty-expert-plus);
+  --color-swatch: var(--swatch-color);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --text-3xs: 0.625rem;
+  --text-2xs: 0.6875rem;
+  --text-chat: 0.8125rem;
+  --tracking-wordmark: 0.12em;
+  --blur-2xs: 3px;
+  --drop-shadow-logo: 0 2px 3px rgb(0 0 0 / 0.3);
+  --drop-shadow-logo-glow: 0 0 12px rgb(255 255 255 / 0.14);
+  --spacing-safe-top: env(safe-area-inset-top);
+  --spacing-safe-right: env(safe-area-inset-right);
+  --spacing-safe-left: env(safe-area-inset-left);
+  --spacing-live-safe-bottom: var(--live-safe-area-bottom);
+  --spacing-pos-x: var(--pos-x);
+  --spacing-pos-y: var(--pos-y);
+}
+
+@utility transition-bottom {
+  transition-property: bottom;
+  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+  transition-duration: var(--tw-duration, var(--default-transition-duration));
+}
+
+@utility transition-filter-transform {
+  transition-property: filter, transform;
+  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+  transition-duration: var(--tw-duration, var(--default-transition-duration));
+}
+
+@utility transition-stroke-dashoffset {
+  transition-property: stroke-dashoffset;
+  transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+  transition-duration: var(--tw-duration, var(--default-transition-duration));
 }
 
 @layer base {

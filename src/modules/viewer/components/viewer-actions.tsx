@@ -63,16 +63,18 @@ export function ViewerActions({
     >
       {hasMap && shareEnabled && (
         <Popover open={shareOpen} onOpenChange={onShareOpenChange}>
-          <PopoverTrigger asChild>
-            <Button
-              className="max-sm:hidden"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={tc('shareLink')}
-              title={tc('shareLink')}
-            >
-              <Share2 />
-            </Button>
+          <PopoverTrigger
+            render={
+              <Button
+                className="max-sm:hidden"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={tc('shareLink')}
+                title={tc('shareLink')}
+              />
+            }
+          >
+            <Share2 />
           </PopoverTrigger>
           <PopoverContent>
             <SharePanel

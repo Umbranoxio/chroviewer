@@ -44,7 +44,7 @@ export function GeneralSettings({ active, settings, isMapPreview, onChange }: Ge
   return (
     <TabsContent
       value="general"
-      className="min-h-0 [scrollbar-gutter:stable_both-edges] overflow-y-auto data-[state=inactive]:hidden"
+      className="min-h-0 [scrollbar-gutter:stable_both-edges] overflow-y-auto data-hidden:hidden"
     >
       <div className="flex flex-col gap-6 px-5 py-5">
         {isMapPreview && (
@@ -127,10 +127,10 @@ export function GeneralSettings({ active, settings, isMapPreview, onChange }: Ge
             htmlFor="settings-hitsound-preset"
             control={
               <Select
+                items={hitsoundPresets}
                 value={settings.hitsoundPreset}
                 onValueChange={(value) => {
-                  const preset = hitsoundPresets.find((candidate) => candidate.value === value);
-                  if (preset !== undefined) update('hitsoundPreset', preset.value);
+                  if (value !== null) update('hitsoundPreset', value);
                 }}
               >
                 <SelectTrigger id="settings-hitsound-preset" className="w-40">

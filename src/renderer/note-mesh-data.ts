@@ -301,9 +301,8 @@ export const chainLinkMesh: PackedMesh = {
 export function unpackGeometry(mesh: PackedMesh) {
   const packed = Uint8Array.from(atob(mesh.data), (character) => character.charCodeAt(0));
   const bytes = unzlibSync(packed);
-  const values = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
   const attributeLength = mesh.vertexCount * 3;
-  const sourceBits = new Uint32Array(values.buffer, values.byteOffset, values.length);
+  const sourceBits = new Uint32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
   const positionBits = new Uint32Array(attributeLength);
   const normalBits = new Uint32Array(attributeLength);
   const indices: number[] = [];

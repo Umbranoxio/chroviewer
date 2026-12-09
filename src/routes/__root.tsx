@@ -6,7 +6,6 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { HeadContent, Outlet, Scripts, createRootRouteWithContext } from '@tanstack/react-router';
 
 import logoUrl from '../app/assets/logo.svg?url';
-import { defaultLocale } from '../i18n/config';
 import { AppIntlProvider } from '../i18n/provider';
 import type { RouterContext } from '../router';
 
@@ -75,7 +74,7 @@ function RootComponent() {
 
   return (
     <RootDocument>
-      <AppIntlProvider initialLocale={defaultLocale}>
+      <AppIntlProvider>
         <QueryClientProvider client={queryClient}>
           <Outlet />
         </QueryClientProvider>

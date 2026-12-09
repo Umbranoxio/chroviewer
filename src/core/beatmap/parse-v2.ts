@@ -76,75 +76,6 @@ type V2Obstacle = z.infer<typeof obstacleSchema>;
 
 const lightValueToRotationDegrees = [-60, -45, -30, -15, 15, 30, 45, 60];
 
-function rotationFromValue(value: number): number {
-  if (value >= 1000 && value <= 1720) return value - 1360;
-  const index = Math.min(Math.max(value, 0), lightValueToRotationDegrees.length - 1);
-  return lightValueToRotationDegrees[index] ?? 0;
-}
-
-function parseNote(node: V2Note): Note {
-  return {
-    jsonTime: node._time,
-    songBpmTime: 0,
-    posX: node._lineIndex,
-    posY: node._lineLayer,
-    type: node._type,
-    cutDirection: node._cutDirection,
-    angleOffset: 0,
-    rotation: 0,
-    customFake: booleanSchema.parse(node._customData?._fake),
-    customData: node._customData,
-  };
-}
-
-function parseObstacle(node: V2Obstacle): Obstacle {
-  const type = node._type;
-  return {
-    jsonTime: node._time,
-    songBpmTime: 0,
-    rotation: 0,
-    posX: node._lineIndex,
-    posY: type === 1 ? 2 : 0,
-    type,
-    duration: node._duration,
-    durationSongBpmTime: 0,
-    width: node._width,
-    height: type === 1 ? 3 : 5,
-    customFake: booleanSchema.parse(node._customData?._fake),
-    customData: node._customData,
-  };
-}
-
-function parseEvent(node: V2Event): BasicEvent {
-  return {
-    jsonTime: node._time,
-    songBpmTime: 0,
-    type: node._type,
-    value: node._value,
-    floatValue: node._floatValue ?? 1,
-    customData: node._customData,
-  };
-}
-
-function parseBpmEvent(node: V2Event): BpmEvent {
-  return {
-    jsonTime: node._time,
-    songBpmTime: 0,
-    bpm: requiredNumberSchema.parse(node._floatValue),
-  };
-}
-
-function parseRotationEvent(node: V2Event): RotationEvent {
-  const type = node._type;
-  return {
-    jsonTime: node._time,
-    songBpmTime: 0,
-    executionTime: type === 15 ? ExecutionTime.Late : ExecutionTime.Early,
-    rotation: rotationFromValue(node._value),
-    customData: node._customData,
-  };
-}
-
 export function parseV2Difficulty(input: BeatSaberJsonValue): Difficulty {
   const root = v2DifficultySchema.parse(input);
   const version = root._version;
@@ -183,4 +114,72 @@ export function parseV2Difficulty(input: BeatSaberJsonValue): Difficulty {
   sortByJsonTime(difficulty.obstacles);
 
   return difficulty;
+}
+
+function parseBpmEvent(node: V2Event): BpmEvent {
+  return {
+    jsonTime: node._time,
+    songBpmTime: 0,
+    bpm: requiredNumberSchema.parse(node._floatValue),
+  };
+}
+
+function parseRotationEvent(node: V2Event): RotationEvent {
+  return {
+    jsonTime: node._time,
+    songBpmTime: 0,
+    executionTime: node._type === 15 ? ExecutionTime.Late : ExecutionTime.Early,
+    rotation: rotationFromValue(node._value),
+    customData: node._customData,
+  };
+}
+
+function rotationFromValue(value: number): number {
+  if (value >= 1000 && value <= 1720) return value - 1360;
+  const index = Math.min(Math.max(value, 0), lightValueToRotationDegrees.length - 1);
+  return lightValueToRotationDegrees[index] ?? 0;
+}
+
+function parseEvent(node: V2Event): BasicEvent {
+  return {
+    jsonTime: node._time,
+    songBpmTime: 0,
+    type: node._type,
+    value: node._value,
+    floatValue: node._floatValue ?? 1,
+    customData: node._customData,
+  };
+}
+
+function parseNote(node: V2Note): Note {
+  return {
+    jsonTime: node._time,
+    songBpmTime: 0,
+    posX: node._lineIndex,
+    posY: node._lineLayer,
+    type: node._type,
+    cutDirection: node._cutDirection,
+    angleOffset: 0,
+    rotation: 0,
+    customFake: booleanSchema.parse(node._customData?._fake),
+    customData: node._customData,
+  };
+}
+
+function parseObstacle(node: V2Obstacle): Obstacle {
+  const type = node._type;
+  return {
+    jsonTime: node._time,
+    songBpmTime: 0,
+    rotation: 0,
+    posX: node._lineIndex,
+    posY: type === 1 ? 2 : 0,
+    type,
+    duration: node._duration,
+    durationSongBpmTime: 0,
+    width: node._width,
+    height: type === 1 ? 3 : 5,
+    customFake: booleanSchema.parse(node._customData?._fake),
+    customData: node._customData,
+  };
 }

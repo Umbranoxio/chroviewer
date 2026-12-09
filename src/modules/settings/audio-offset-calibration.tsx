@@ -25,9 +25,7 @@ export function AudioOffsetCalibration({ active, audioOffsetMs }: AudioOffsetCal
   const audioOffsetRef = useRef(audioOffsetMs);
   audioOffsetRef.current = audioOffsetMs;
 
-  useEffect(() => {
-    if (!active) setRunning(false);
-  }, [active]);
+  if (!active && running) setRunning(false);
 
   useEffect(() => {
     if (!running) return;

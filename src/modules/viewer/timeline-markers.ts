@@ -2,18 +2,18 @@ import { secondsToSongBpmTime, songBpmTimeToSeconds } from '../../core/beatmap/b
 import type { Bookmark, Difficulty } from '../../core/beatmap/types';
 import type { Replay } from '../../core/replay/types';
 
-export type TimelineMarkerKind = 'miss' | 'bad-cut' | 'pause' | 'bookmark';
-
-export interface TimelineMarker {
+interface MarkerBase {
   id: string;
-  kind: TimelineMarkerKind;
   time: number;
   beat: number;
-  duration?: number;
-  lane?: number;
-  text?: string;
-  color?: string;
 }
+
+export type TimelineMarker = MarkerBase &
+  (
+    | { kind: 'miss' | 'bad-cut'; lane: number }
+    | { kind: 'pause'; duration: number }
+    | { kind: 'bookmark'; text: string; color: string }
+  );
 
 function bookmarkColor(bookmark: Bookmark) {
   const clamp = (channel: number) => Math.min(Math.max(channel, 0), 1);

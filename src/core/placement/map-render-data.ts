@@ -167,101 +167,6 @@ const anyCutDirection = 8;
 const chainLinkScoringTypes = new Set([5, 8]);
 const defaultPlayerHeight = 1.8;
 
-function usesLegacySolidObstacleCore(color: ChromaColor | undefined, legacyPrefabScaling: boolean | undefined) {
-  return (
-    legacyPrefabScaling === true && color !== undefined && Math.max(color[0], color[1], color[2]) > 1 && color[3] < 0
-  );
-}
-
-function jumpOffsetYForPlayerHeight(playerHeight: number) {
-  return Math.min(Math.max((playerHeight - defaultPlayerHeight) * 0.5, -0.2), 0.6);
-}
-
-function playerHeightAt(events: readonly ReplayHeightEvent[], time: number, initialHeight: number) {
-  let low = 0;
-  let high = events.length;
-  while (low < high) {
-    const middle = Math.floor((low + high) / 2);
-    const event = events[middle];
-    if (event !== undefined && event.time <= time) low = middle + 1;
-    else high = middle;
-  }
-  return events[low - 1]?.height ?? initialHeight;
-}
-
-function noteJumpY(lineLayer: number, jumpOffsetY: number) {
-  if (lineLayer === 0) return 0.85 + jumpOffsetY;
-  if (lineLayer === 1) return 1.4 + jumpOffsetY;
-  if (lineLayer === 2) return 1.9 + jumpOffsetY;
-  return gridPosition(0, lineLayer).y + NOTE_Y_OFFSET + jumpOffsetY;
-}
-
-function objectJumpY(
-  object: Pick<NoteInstance | BombInstance, 'enterBeat' | 'lineLayer'>,
-  songBpm: number,
-  initialHeight: number,
-  heightEvents: readonly ReplayHeightEvent[],
-) {
-  const spawnTime = songBpmTimeToSeconds(object.enterBeat, songBpm);
-  return noteJumpY(
-    object.lineLayer,
-    jumpOffsetYForPlayerHeight(playerHeightAt(heightEvents, spawnTime, initialHeight)),
-  );
-}
-
-function approximately(left: number, right: number) {
-  return Math.abs(left - right) < Math.max(1e-6 * Math.max(Math.abs(left), Math.abs(right)), Number.EPSILON * 8);
-}
-
-function samePosition(left: { x: number; y: number }, right: { x: number; y: number }) {
-  return approximately(left.x, right.x) && approximately(left.y, right.y);
-}
-
-function objectColor(customData: Difficulty['notes'][number]['customData']): Rgb | undefined {
-  const color = chromaColor(customData);
-  return color === undefined ? undefined : [color[0], color[1], color[2]];
-}
-
-function mirrorCutDirection(cutDirection: number) {
-  if (cutDirection === 2) return 3;
-  if (cutDirection === 3) return 2;
-  if (cutDirection === 4) return 5;
-  if (cutDirection === 5) return 4;
-  if (cutDirection === 6) return 7;
-  if (cutDirection === 7) return 6;
-  return cutDirection;
-}
-
-function replayCutDirection(note: Difficulty['notes'][number], majorVersion: number, cutDirection: number) {
-  return majorVersion === 2 && cutDirection !== anyCutDirection && note.customData?._cutDirection != null
-    ? 1
-    : cutDirection;
-}
-
-function motionFor(
-  state: SpawnState,
-  beat: number,
-  leadInBeats: number,
-  usesGlobalNjs: boolean,
-  activationHjdBeats: number,
-  movementEndBeat = beat,
-  spawnAnchorBeat = beat,
-): ObjectMotion {
-  const spawnBeat = spawnAnchorBeat - state.halfJumpDurationInBeats;
-  return {
-    beat,
-    enterBeat: spawnAnchorBeat - activationHjdBeats - leadInBeats,
-    spawnBeat,
-    despawnBeat: movementEndBeat + activationHjdBeats,
-    hjdBeats: state.halfJumpDurationInBeats,
-    unitsPerBeat: state.halfJumpDistance / state.halfJumpDurationInBeats,
-    leadInBeats,
-    movementEndBeat,
-    spawnAnchorBeat,
-    usesGlobalNjs,
-  };
-}
-
 export function buildMapRenderData(difficulty: Difficulty, options: MapRenderOptions): MapRenderData {
   const heck = new HeckPlacement(difficulty, options.leftHanded === true);
   const provider = createSpawnProvider(
@@ -774,4 +679,99 @@ function propagateLinkedCut(
     object.replayEndTime = time;
     if ('replayEventType' in object) object.replayEventType = eventType;
   }
+}
+
+function motionFor(
+  state: SpawnState,
+  beat: number,
+  leadInBeats: number,
+  usesGlobalNjs: boolean,
+  activationHjdBeats: number,
+  movementEndBeat = beat,
+  spawnAnchorBeat = beat,
+): ObjectMotion {
+  const spawnBeat = spawnAnchorBeat - state.halfJumpDurationInBeats;
+  return {
+    beat,
+    enterBeat: spawnAnchorBeat - activationHjdBeats - leadInBeats,
+    spawnBeat,
+    despawnBeat: movementEndBeat + activationHjdBeats,
+    hjdBeats: state.halfJumpDurationInBeats,
+    unitsPerBeat: state.halfJumpDistance / state.halfJumpDurationInBeats,
+    leadInBeats,
+    movementEndBeat,
+    spawnAnchorBeat,
+    usesGlobalNjs,
+  };
+}
+
+function objectJumpY(
+  object: Pick<NoteInstance | BombInstance, 'enterBeat' | 'lineLayer'>,
+  songBpm: number,
+  initialHeight: number,
+  heightEvents: readonly ReplayHeightEvent[],
+) {
+  const spawnTime = songBpmTimeToSeconds(object.enterBeat, songBpm);
+  return noteJumpY(
+    object.lineLayer,
+    jumpOffsetYForPlayerHeight(playerHeightAt(heightEvents, spawnTime, initialHeight)),
+  );
+}
+
+function noteJumpY(lineLayer: number, jumpOffsetY: number) {
+  if (lineLayer === 0) return 0.85 + jumpOffsetY;
+  if (lineLayer === 1) return 1.4 + jumpOffsetY;
+  if (lineLayer === 2) return 1.9 + jumpOffsetY;
+  return gridPosition(0, lineLayer).y + NOTE_Y_OFFSET + jumpOffsetY;
+}
+
+function jumpOffsetYForPlayerHeight(playerHeight: number) {
+  return Math.min(Math.max((playerHeight - defaultPlayerHeight) * 0.5, -0.2), 0.6);
+}
+
+function playerHeightAt(events: readonly ReplayHeightEvent[], time: number, initialHeight: number) {
+  let low = 0;
+  let high = events.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    const event = events[middle];
+    if (event !== undefined && event.time <= time) low = middle + 1;
+    else high = middle;
+  }
+  return events[low - 1]?.height ?? initialHeight;
+}
+
+function usesLegacySolidObstacleCore(color: ChromaColor | undefined, legacyPrefabScaling: boolean | undefined) {
+  return (
+    legacyPrefabScaling === true && color !== undefined && Math.max(color[0], color[1], color[2]) > 1 && color[3] < 0
+  );
+}
+
+function approximately(left: number, right: number) {
+  return Math.abs(left - right) < Math.max(1e-6 * Math.max(Math.abs(left), Math.abs(right)), Number.EPSILON * 8);
+}
+
+function samePosition(left: { x: number; y: number }, right: { x: number; y: number }) {
+  return approximately(left.x, right.x) && approximately(left.y, right.y);
+}
+
+function objectColor(customData: Difficulty['notes'][number]['customData']): Rgb | undefined {
+  const color = chromaColor(customData);
+  return color === undefined ? undefined : [color[0], color[1], color[2]];
+}
+
+function mirrorCutDirection(cutDirection: number) {
+  if (cutDirection === 2) return 3;
+  if (cutDirection === 3) return 2;
+  if (cutDirection === 4) return 5;
+  if (cutDirection === 5) return 4;
+  if (cutDirection === 6) return 7;
+  if (cutDirection === 7) return 6;
+  return cutDirection;
+}
+
+function replayCutDirection(note: Difficulty['notes'][number], majorVersion: number, cutDirection: number) {
+  return majorVersion === 2 && cutDirection !== anyCutDirection && note.customData?._cutDirection != null
+    ? 1
+    : cutDirection;
 }

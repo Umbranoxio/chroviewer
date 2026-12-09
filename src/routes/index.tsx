@@ -44,26 +44,12 @@ export const Route = createFileRoute('/')({
       imageUrl.searchParams.set('playerId', partyPlayerId);
       if (metadata.playerName !== null) imageUrl.searchParams.set('name', metadata.playerName);
       if (metadata.avatarUrl !== null) imageUrl.searchParams.set('avatar', metadata.avatarUrl);
-      const image = imageUrl.toString();
-      const alt = 'ScoreSaber watch party invitation';
-      return {
-        meta: [
-          { title: metadata.title },
-          { property: 'og:title', content: metadata.title },
-          { property: 'og:description', content: metadata.description },
-          { name: 'description', content: metadata.description },
-          { property: 'og:image', content: image },
-          { property: 'og:image:width', content: '1200' },
-          { property: 'og:image:height', content: '630' },
-          { property: 'og:image:type', content: 'image/png' },
-          { property: 'og:image:alt', content: alt },
-          { name: 'twitter:card', content: 'summary_large_image' },
-          { name: 'twitter:title', content: metadata.title },
-          { name: 'twitter:description', content: metadata.description },
-          { name: 'twitter:image', content: image },
-          { name: 'twitter:image:alt', content: alt },
-        ],
-      };
+      return previewCardMeta({
+        title: metadata.title,
+        description: metadata.description,
+        image: imageUrl.toString(),
+        alt: 'ScoreSaber watch party invitation',
+      });
     }
 
     const scoreId = match.search.scoreId;
@@ -72,29 +58,13 @@ export const Route = createFileRoute('/')({
         try: () => getReplayPreviewTitle({ data: { scoreId }, signal: AbortSignal.timeout(headMetadataTimeoutMs) }),
         catch: (cause) => cause,
       });
-      const title = titleResult.isOk() ? titleResult.value : 'ScoreSaber Replay';
-      const description = 'ChroViewer';
-      const image = new URL(`/api/preview/replay?scoreId=${scoreId}`, requestOrigin()).toString();
-      const alt = 'ScoreSaber replay score card';
-      return {
-        meta: [
-          { title },
-          { name: 'theme-color', content: '#facc15' },
-          { property: 'og:title', content: title },
-          { property: 'og:description', content: description },
-          { name: 'description', content: description },
-          { property: 'og:image', content: image },
-          { property: 'og:image:width', content: '1200' },
-          { property: 'og:image:height', content: '630' },
-          { property: 'og:image:type', content: 'image/png' },
-          { property: 'og:image:alt', content: alt },
-          { name: 'twitter:card', content: 'summary_large_image' },
-          { name: 'twitter:title', content: title },
-          { name: 'twitter:description', content: description },
-          { name: 'twitter:image', content: image },
-          { name: 'twitter:image:alt', content: alt },
-        ],
-      };
+      return previewCardMeta({
+        title: titleResult.isOk() ? titleResult.value : 'ScoreSaber Replay',
+        description: 'ChroViewer',
+        image: new URL(`/api/preview/replay?scoreId=${scoreId}`, requestOrigin()).toString(),
+        alt: 'ScoreSaber replay score card',
+        themeColor: '#facc15',
+      });
     }
 
     const mapKey = match.search.map?.match(/^[0-9a-f]{1,16}$/i)?.[0].toLowerCase();
@@ -106,28 +76,14 @@ export const Route = createFileRoute('/')({
       const metadata = metadataResult.isOk()
         ? metadataResult.value
         : { title: 'BeatSaver Map', description: 'Preview this Beat Saber map in ChroViewer' };
-      const image = new URL(`/api/preview/map?mapKey=${mapKey}`, requestOrigin()).toString();
-      const alt = 'BeatSaver map preview card';
-      return {
-        meta: [
-          { title: metadata.title },
-          { name: 'theme-color', content: '#514290' },
-          { property: 'og:site_name', content: 'BeatSaver' },
-          { property: 'og:title', content: metadata.title },
-          { property: 'og:description', content: metadata.description },
-          { name: 'description', content: metadata.description },
-          { property: 'og:image', content: image },
-          { property: 'og:image:width', content: '1200' },
-          { property: 'og:image:height', content: '630' },
-          { property: 'og:image:type', content: 'image/png' },
-          { property: 'og:image:alt', content: alt },
-          { name: 'twitter:card', content: 'summary_large_image' },
-          { name: 'twitter:title', content: metadata.title },
-          { name: 'twitter:description', content: metadata.description },
-          { name: 'twitter:image', content: image },
-          { name: 'twitter:image:alt', content: alt },
-        ],
-      };
+      return previewCardMeta({
+        title: metadata.title,
+        description: metadata.description,
+        image: new URL(`/api/preview/map?mapKey=${mapKey}`, requestOrigin()).toString(),
+        alt: 'BeatSaver map preview card',
+        themeColor: '#514290',
+        siteName: 'BeatSaver',
+      });
     }
 
     const description = 'Preview Beat Saber maps and replays in your browser';
@@ -145,3 +101,40 @@ export const Route = createFileRoute('/')({
     };
   },
 });
+
+function previewCardMeta({
+  title,
+  description,
+  image,
+  alt,
+  themeColor,
+  siteName,
+}: {
+  title: string;
+  description: string;
+  image: string;
+  alt: string;
+  themeColor?: string;
+  siteName?: string;
+}) {
+  return {
+    meta: [
+      { title },
+      ...(themeColor === undefined ? [] : [{ name: 'theme-color', content: themeColor }]),
+      ...(siteName === undefined ? [] : [{ property: 'og:site_name', content: siteName }]),
+      { property: 'og:title', content: title },
+      { property: 'og:description', content: description },
+      { name: 'description', content: description },
+      { property: 'og:image', content: image },
+      { property: 'og:image:width', content: '1200' },
+      { property: 'og:image:height', content: '630' },
+      { property: 'og:image:type', content: 'image/png' },
+      { property: 'og:image:alt', content: alt },
+      { name: 'twitter:card', content: 'summary_large_image' },
+      { name: 'twitter:title', content: title },
+      { name: 'twitter:description', content: description },
+      { name: 'twitter:image', content: image },
+      { name: 'twitter:image:alt', content: alt },
+    ],
+  };
+}

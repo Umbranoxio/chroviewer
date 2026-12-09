@@ -57,20 +57,6 @@ type GroupEffectManagerType =
   | 'LightTranslationGroupEffectManager'
   | 'FloatFxGroupEffectManager';
 
-function groupEffectAt(data: EnvironmentData, reference: ObjectReference, effectType: GroupEffectType) {
-  const componentIndex = reference.componentIndex ?? 0;
-  switch (effectType) {
-    case 'FloatFxGroupEffect':
-      return componentAt(data, reference.obj, 'FloatFxGroupEffect', componentIndex);
-    case 'LightColorGroupEffect':
-      return componentAt(data, reference.obj, 'LightColorGroupEffect', componentIndex);
-    case 'LightRotationGroupEffect':
-      return componentAt(data, reference.obj, 'LightRotationGroupEffect', componentIndex);
-    case 'LightTranslationGroupEffect':
-      return componentAt(data, reference.obj, 'LightTranslationGroupEffect', componentIndex);
-  }
-}
-
 export function groupEffects(
   data: EnvironmentData,
   managerType: 'LightColorGroupEffectManager',
@@ -99,7 +85,7 @@ export function groupEffects(data: EnvironmentData, managerType: GroupEffectMana
       if (!manager.enabled) continue;
       for (const entry of manager.effectEntries) {
         if (entry.Effect.component !== effectType) continue;
-        const effect = groupEffectAt(data, entry.Effect, effectType);
+        const effect = data.objects[entry.Effect.obj]?.components?.[effectType]?.[entry.Effect.componentIndex ?? 0];
         if (effect !== undefined) effects.push({ groupId: entry.Group, effect });
       }
     }

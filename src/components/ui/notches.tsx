@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react';
+
 import { cn } from '@/lib/utils';
 
 interface NotchesProps {
@@ -6,47 +8,41 @@ interface NotchesProps {
   max?: number;
   step?: number;
   divisor?: number;
-  value?: number[];
+  value?: readonly number[];
 }
 
-function Notches({ orientation, min = 0, max = 100, step = 1, divisor = 1, value }: NotchesProps) {
-  return (
-    <>
-      {Array.from({ length: Math.round((max - min) / step) + 1 }).map((_, index, notches) => {
-        if (index % divisor !== 0) return null;
-        const isBigBoyNotch = [0, notches.length - 1, Math.floor((notches.length - 1) / 2)].includes(index);
-        const percentage = (index / (notches.length - 1)) * 100;
+const notchLength = {
+  horizontal: { active: 'h-6', major: 'h-4', minor: 'h-2' },
+  vertical: { active: 'w-6', major: 'w-4', minor: 'w-2' },
+};
 
-        const currentNotch = min + index * step;
-        const isActive = value !== undefined ? value.some((v) => v == currentNotch) : false;
+function Notches({ orientation, min = 0, max = 100, step = 1, divisor = 1, value = [] }: NotchesProps) {
+  const horizontal = orientation === 'horizontal';
+  const last = Math.round((max - min) / step);
+  const major = [0, last, Math.floor(last / 2)];
 
-        return (
-          <div
-            key={index}
-            style={orientation === 'horizontal' ? { left: `${percentage}%` } : { bottom: `${percentage}%` }}
-            className={cn(
-              'absolute rounded-full shrink-0 transition-all duration-100',
-              orientation === 'horizontal'
-                ? 'top-1/2 -translate-y-1/2 -translate-x-1/2 w-0.5'
-                : 'left-1/2 -translate-x-1/2 translate-y-1/2 h-0.5',
-              isBigBoyNotch && isActive ? 'bg-white' : 'bg-muted-foreground/20 z-10',
-              orientation === 'horizontal'
-                ? isActive
-                  ? 'h-6'
-                  : isBigBoyNotch
-                    ? 'h-4 bg-muted-foreground/20 z-10'
-                    : 'h-2'
-                : isActive
-                  ? 'w-6'
-                  : isBigBoyNotch
-                    ? 'w-4 bg-muted-foreground/20 z-10'
-                    : 'w-2',
-            )}
-          />
-        );
-      })}
-    </>
-  );
+  return Array.from({ length: last + 1 }, (_, index) => {
+    if (index % divisor !== 0) return null;
+    const isMajor = major.includes(index);
+    const isActive = value.includes(min + index * step);
+    const position = `${(index / last) * 100}%`;
+    const style: CSSProperties & Record<'--pos-x' | '--pos-y', string> = { '--pos-x': position, '--pos-y': position };
+
+    return (
+      <div
+        key={index}
+        style={style}
+        className={cn(
+          'absolute shrink-0 rounded-full transition-all duration-100',
+          horizontal
+            ? 'left-pos-x top-1/2 w-0.5 -translate-x-1/2 -translate-y-1/2'
+            : 'bottom-pos-y left-1/2 h-0.5 -translate-x-1/2 translate-y-1/2',
+          isMajor && isActive ? 'bg-white' : 'z-10 bg-muted-foreground/20',
+          notchLength[horizontal ? 'horizontal' : 'vertical'][isActive ? 'active' : isMajor ? 'major' : 'minor'],
+        )}
+      />
+    );
+  });
 }
 
 export { Notches };

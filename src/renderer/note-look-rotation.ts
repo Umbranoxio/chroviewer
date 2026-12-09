@@ -45,36 +45,6 @@ export class NoteLookRotation {
   private readonly end = new Quaternion();
   private readonly axisRotation = new Quaternion();
 
-  private setUnityEuler(target: Quaternion, x: number, y: number, z: number) {
-    target.setFromAxisAngle(yAxis, -y * degToRad);
-    target.multiply(this.axisRotation.setFromAxisAngle(xAxis, -x * degToRad));
-    target.multiply(this.axisRotation.setFromAxisAngle(zAxis, z * degToRad));
-  }
-
-  private setJumpRotation(
-    rotation: Quaternion,
-    endRotationDeg: number,
-    noteTime: number,
-    noteEndX: number,
-    noteEndY: number,
-    jumpProgress: number,
-  ) {
-    if (jumpProgress <= 0) {
-      rotation.identity();
-      return;
-    }
-    const endZ = ((endRotationDeg % 360) + 360) % 360;
-    this.setUnityEuler(this.end, 0, 0, endZ);
-    const randomIndex = Math.abs(roundToInt(noteTime * 10 + noteEndX * 2 + noteEndY * 2) % randomRotations.length);
-    const random = randomRotations[randomIndex] ?? defaultRandomRotation;
-    this.setUnityEuler(this.middle, random[0] * 20, random[1] * 20, endZ + random[2] * 20);
-    if (jumpProgress < 0.125) {
-      rotation.slerpQuaternions(this.identity, this.middle, Math.sin(jumpProgress * Math.PI * 4));
-      return;
-    }
-    rotation.slerpQuaternions(this.middle, this.end, Math.sin((jumpProgress - 0.125) * Math.PI * 2));
-  }
-
   apply(
     rotation: Quaternion,
     previousRotation: Quaternion,
@@ -127,5 +97,35 @@ export class NoteLookRotation {
         rotation.w + (this.look.w * sign - rotation.w) * blend,
       )
       .normalize();
+  }
+
+  private setJumpRotation(
+    rotation: Quaternion,
+    endRotationDeg: number,
+    noteTime: number,
+    noteEndX: number,
+    noteEndY: number,
+    jumpProgress: number,
+  ) {
+    if (jumpProgress <= 0) {
+      rotation.identity();
+      return;
+    }
+    const endZ = ((endRotationDeg % 360) + 360) % 360;
+    this.setUnityEuler(this.end, 0, 0, endZ);
+    const randomIndex = Math.abs(roundToInt(noteTime * 10 + noteEndX * 2 + noteEndY * 2) % randomRotations.length);
+    const random = randomRotations[randomIndex] ?? defaultRandomRotation;
+    this.setUnityEuler(this.middle, random[0] * 20, random[1] * 20, endZ + random[2] * 20);
+    if (jumpProgress < 0.125) {
+      rotation.slerpQuaternions(this.identity, this.middle, Math.sin(jumpProgress * Math.PI * 4));
+      return;
+    }
+    rotation.slerpQuaternions(this.middle, this.end, Math.sin((jumpProgress - 0.125) * Math.PI * 2));
+  }
+
+  private setUnityEuler(target: Quaternion, x: number, y: number, z: number) {
+    target.setFromAxisAngle(yAxis, -y * degToRad);
+    target.multiply(this.axisRotation.setFromAxisAngle(xAxis, -x * degToRad));
+    target.multiply(this.axisRotation.setFromAxisAngle(zAxis, z * degToRad));
   }
 }

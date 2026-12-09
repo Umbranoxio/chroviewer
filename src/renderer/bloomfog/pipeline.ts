@@ -60,10 +60,6 @@ export interface FogUniforms {
   _CustomFogHeightFogHeight: { value: number };
 }
 
-interface NullableTextureUniform {
-  value: Texture | null;
-}
-
 const MASK_X = [
   0, 0, 11, 27, 44, 65, 87, 109, 134, 156, 180, 201, 219, 236, 250, 255, 255, 255, 250, 236, 220, 201, 180, 157, 134,
   110, 87, 64, 44, 27, 11, 0,
@@ -117,6 +113,57 @@ function passMaterial(fragmentShader: string, uniforms: ShaderMaterial['uniforms
   });
 }
 
+const INITIAL_QUAD_CAPACITY = 256;
+
+function quadBuffers(capacity: number) {
+  const positions = new Float32Array(capacity * 12);
+  const viewPositions = new Float32Array(capacity * 12);
+  const colors = new Float32Array(capacity * 16);
+  const uvs = new Float32Array(capacity * 12);
+  return {
+    positions,
+    viewPositions,
+    colors,
+    uvs,
+    positionBits: new Uint32Array(positions.buffer),
+    viewPositionBits: new Uint32Array(viewPositions.buffer),
+    colorBits: new Uint32Array(colors.buffer),
+    uvBits: new Uint32Array(uvs.buffer),
+  };
+}
+
+type QuadBuffers = ReturnType<typeof quadBuffers>;
+
+function bindQuadGeometry(geometry: BufferGeometry, buffers: QuadBuffers, capacity: number) {
+  const index = new Uint32Array(capacity * 6);
+  for (let i = 0; i < capacity; i++) {
+    const vertex = i * 4;
+    index.set([vertex, vertex + 1, vertex + 2, vertex + 2, vertex + 3, vertex], i * 6);
+  }
+  const attribute = (name: string, array: Float32Array, itemSize: number) => {
+    const attribute = new BufferAttribute(array, itemSize);
+    attribute.setUsage(DynamicDrawUsage);
+    geometry.setAttribute(name, attribute);
+    return attribute;
+  };
+  const attributes = {
+    positions: attribute('position', buffers.positions, 3),
+    viewPositions: attribute('viewPos', buffers.viewPositions, 3),
+    colors: attribute('quadColor', buffers.colors, 4),
+    uvs: attribute('uv3', buffers.uvs, 3),
+  };
+  geometry.setIndex(new BufferAttribute(index, 1));
+  geometry.setDrawRange(0, 0);
+  return attributes;
+}
+
+function uploadQuadAttribute(attribute: BufferAttribute, array: Float32Array, quadCount: number) {
+  attribute.array = array;
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, quadCount * 4 * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 const layout = bloomfogPyramidLayout();
 
 export class BloomfogPipeline {
@@ -140,24 +187,10 @@ export class BloomfogPipeline {
     _CaptureOffset: { value: GAME_FOG_PARAMS.offset },
   };
 
-  private capacity = 0;
-  private quadAttributes: BufferAttribute[] = [];
-  private positionsArray = new Float32Array(0);
-  private viewPosArray = new Float32Array(0);
-  private colorsArray = new Float32Array(0);
-  private uvsArray = new Float32Array(0);
-  private positionsBits = new Uint32Array(0);
-  private viewPosBits = new Uint32Array(0);
-  private colorsBits = new Uint32Array(0);
-  private uvsBits = new Uint32Array(0);
-  private nextPositionsArray = new Float32Array(0);
-  private nextViewPosArray = new Float32Array(0);
-  private nextColorsArray = new Float32Array(0);
-  private nextUvsArray = new Float32Array(0);
-  private nextPositionsBits = new Uint32Array(0);
-  private nextViewPosBits = new Uint32Array(0);
-  private nextColorsBits = new Uint32Array(0);
-  private nextUvsBits = new Uint32Array(0);
+  private quadCapacity = INITIAL_QUAD_CAPACITY;
+  private uploadedQuads = quadBuffers(this.quadCapacity);
+  private pendingQuads = quadBuffers(this.quadCapacity);
+  private quadAttributes = bindQuadGeometry(this.quadGeometry, this.uploadedQuads, this.quadCapacity);
 
   private readonly addCaptureMaterial: ShaderMaterial;
   private readonly maxCaptureMaterial: ShaderMaterial;
@@ -166,9 +199,8 @@ export class BloomfogPipeline {
   private readonly finalUpsampleMaterial: ShaderMaterial;
   private readonly gradientMaterial: ShaderMaterial;
   private gradientTexture: DataTexture | null = null;
-  private readonly gradientTextureUniform: NullableTextureUniform = { value: null };
   private readonly gradientUniforms = {
-    _GradientTex: this.gradientTextureUniform,
+    _GradientTex: { value: this.gradientTexture },
     _InverseProjectionMatrix: { value: new Matrix4() },
     _CameraToWorldMatrix: { value: new Matrix4() },
     _Color: { value: new Vector4(1, 1, 1, 1) },
@@ -201,11 +233,11 @@ export class BloomfogPipeline {
   private readonly clearColorTmp = new Color();
   private readonly captureProjection = new Matrix4();
   private readonly lightQuadScratch = createLightQuadScratch();
+  // prepass holds this renderer's output for the cached inputs below; null means it must be redrawn
   private cachedRenderer: WebGLRenderer | null = null;
   private cachedQuadCount = -1;
   private cachedAdditiveQuadCount = -1;
   private cachedAutoExposureLimit = Number.NaN;
-  private cacheValid = false;
   private disposed = false;
 
   constructor() {
@@ -270,7 +302,6 @@ export class BloomfogPipeline {
       blendDstAlpha: OneFactor,
     });
 
-    this.ensureCapacity(1);
     this.captureMesh = new Mesh(this.quadGeometry, [this.addCaptureMaterial, this.maxCaptureMaterial]);
     this.captureMesh.frustumCulled = false;
     this.captureScene.add(this.captureMesh);
@@ -281,51 +312,20 @@ export class BloomfogPipeline {
   }
 
   private ensureCapacity(count: number) {
-    let capacity = Math.max(this.capacity, 256);
+    if (count <= this.quadCapacity) return;
+    let capacity = this.quadCapacity;
     while (capacity < count) capacity *= 2;
-    if (capacity === this.capacity) return;
     this.quadGeometry.dispose();
-    this.capacity = capacity;
-    this.positionsArray = new Float32Array(capacity * 12);
-    this.viewPosArray = new Float32Array(capacity * 12);
-    this.colorsArray = new Float32Array(capacity * 16);
-    this.uvsArray = new Float32Array(capacity * 12);
-    this.nextPositionsArray = new Float32Array(capacity * 12);
-    this.nextViewPosArray = new Float32Array(capacity * 12);
-    this.nextColorsArray = new Float32Array(capacity * 16);
-    this.nextUvsArray = new Float32Array(capacity * 12);
-    this.positionsBits = new Uint32Array(this.positionsArray.buffer);
-    this.viewPosBits = new Uint32Array(this.viewPosArray.buffer);
-    this.colorsBits = new Uint32Array(this.colorsArray.buffer);
-    this.uvsBits = new Uint32Array(this.uvsArray.buffer);
-    this.nextPositionsBits = new Uint32Array(this.nextPositionsArray.buffer);
-    this.nextViewPosBits = new Uint32Array(this.nextViewPosArray.buffer);
-    this.nextColorsBits = new Uint32Array(this.nextColorsArray.buffer);
-    this.nextUvsBits = new Uint32Array(this.nextUvsArray.buffer);
-    const index = new Uint32Array(capacity * 6);
-    for (let i = 0; i < capacity; i++) {
-      const vertex = i * 4;
-      index.set([vertex, vertex + 1, vertex + 2, vertex + 2, vertex + 3, vertex], i * 6);
-    }
-    const attributes: [string, Float32Array, number][] = [
-      ['position', this.positionsArray, 3],
-      ['viewPos', this.viewPosArray, 3],
-      ['quadColor', this.colorsArray, 4],
-      ['uv3', this.uvsArray, 3],
-    ];
-    this.quadAttributes = attributes.map(([name, array, itemSize]) => {
-      const attribute = new BufferAttribute(array, itemSize);
-      attribute.setUsage(DynamicDrawUsage);
-      this.quadGeometry.setAttribute(name, attribute);
-      return attribute;
-    });
-    this.quadGeometry.setIndex(new BufferAttribute(index, 1));
-    this.quadGeometry.setDrawRange(0, 0);
+    this.quadCapacity = capacity;
+    this.uploadedQuads = quadBuffers(capacity);
+    this.pendingQuads = quadBuffers(capacity);
+    this.quadAttributes = bindQuadGeometry(this.quadGeometry, this.uploadedQuads, capacity);
     this.invalidate();
   }
 
   private writeQuads(lights: readonly LightSegment[], view: Mat16, projection: Mat16) {
     this.ensureCapacity(lights.length);
+    const pending = this.pendingQuads;
     let quadCount = 0;
     let additiveQuadCount = 0;
     for (const blendMode of ['add', 'max']) {
@@ -336,10 +336,10 @@ export class BloomfogPipeline {
           view,
           projection,
           BLOOMFOG_LINE_WIDTH,
-          this.nextPositionsArray,
-          this.nextViewPosArray,
-          this.nextColorsArray,
-          this.nextUvsArray,
+          pending.positions,
+          pending.viewPositions,
+          pending.colors,
+          pending.uvs,
           quadCount,
           this.lightQuadScratch,
         );
@@ -350,8 +350,8 @@ export class BloomfogPipeline {
     return { quadCount, additiveQuadCount };
   }
 
-  private outputMatches(quadCount: number, additiveQuadCount: number) {
-    if (!this.cacheValid) return false;
+  private outputMatches(renderer: WebGLRenderer, quadCount: number, additiveQuadCount: number) {
+    if (renderer !== this.cachedRenderer) return false;
     if (quadCount !== this.cachedQuadCount || additiveQuadCount !== this.cachedAdditiveQuadCount) return false;
     if (!Object.is(Math.fround(this.finalUpsampleUniforms._AutoExposureLimit.value), this.cachedAutoExposureLimit)) {
       return false;
@@ -361,32 +361,24 @@ export class BloomfogPipeline {
         if (this.nextGradientCamera[index] !== this.cachedGradientCamera[index]) return false;
       }
     }
+    const uploaded = this.uploadedQuads;
+    const pending = this.pendingQuads;
     return (
-      uint32PrefixEqual(this.positionsBits, this.nextPositionsBits, quadCount * 12) &&
-      uint32PrefixEqual(this.viewPosBits, this.nextViewPosBits, quadCount * 12) &&
-      uint32PrefixEqual(this.colorsBits, this.nextColorsBits, quadCount * 16) &&
-      uint32PrefixEqual(this.uvsBits, this.nextUvsBits, quadCount * 12)
+      uint32PrefixEqual(uploaded.positionBits, pending.positionBits, quadCount * 12) &&
+      uint32PrefixEqual(uploaded.viewPositionBits, pending.viewPositionBits, quadCount * 12) &&
+      uint32PrefixEqual(uploaded.colorBits, pending.colorBits, quadCount * 16) &&
+      uint32PrefixEqual(uploaded.uvBits, pending.uvBits, quadCount * 12)
     );
   }
 
   private uploadQuadOutput(quadCount: number, additiveQuadCount: number) {
-    [this.positionsArray, this.nextPositionsArray] = [this.nextPositionsArray, this.positionsArray];
-    [this.viewPosArray, this.nextViewPosArray] = [this.nextViewPosArray, this.viewPosArray];
-    [this.colorsArray, this.nextColorsArray] = [this.nextColorsArray, this.colorsArray];
-    [this.uvsArray, this.nextUvsArray] = [this.nextUvsArray, this.uvsArray];
-    [this.positionsBits, this.nextPositionsBits] = [this.nextPositionsBits, this.positionsBits];
-    [this.viewPosBits, this.nextViewPosBits] = [this.nextViewPosBits, this.viewPosBits];
-    [this.colorsBits, this.nextColorsBits] = [this.nextColorsBits, this.colorsBits];
-    [this.uvsBits, this.nextUvsBits] = [this.nextUvsBits, this.uvsBits];
-    const arrays = [this.positionsArray, this.viewPosArray, this.colorsArray, this.uvsArray];
-    for (const attribute of this.quadAttributes) {
-      const array = arrays.shift();
-      if (array === undefined) continue;
-      attribute.array = array;
-      attribute.clearUpdateRanges();
-      attribute.addUpdateRange(0, quadCount * 4 * attribute.itemSize);
-      attribute.needsUpdate = true;
-    }
+    const uploaded = this.pendingQuads;
+    this.pendingQuads = this.uploadedQuads;
+    this.uploadedQuads = uploaded;
+    uploadQuadAttribute(this.quadAttributes.positions, uploaded.positions, quadCount);
+    uploadQuadAttribute(this.quadAttributes.viewPositions, uploaded.viewPositions, quadCount);
+    uploadQuadAttribute(this.quadAttributes.colors, uploaded.colors, quadCount);
+    uploadQuadAttribute(this.quadAttributes.uvs, uploaded.uvs, quadCount);
     this.quadGeometry.setDrawRange(0, quadCount * 6);
     this.quadGeometry.clearGroups();
     if (additiveQuadCount > 0) this.quadGeometry.addGroup(0, additiveQuadCount * 6, 0);
@@ -400,7 +392,6 @@ export class BloomfogPipeline {
     this.cachedAdditiveQuadCount = additiveQuadCount;
     this.cachedAutoExposureLimit = Math.fround(this.finalUpsampleUniforms._AutoExposureLimit.value);
     this.cachedGradientCamera.set(this.nextGradientCamera);
-    this.cacheValid = true;
   }
 
   private renderGradientPass(renderer: WebGLRenderer) {
@@ -458,11 +449,9 @@ export class BloomfogPipeline {
 
   invalidate() {
     this.cachedRenderer = null;
-    this.cacheValid = false;
   }
 
   render(renderer: WebGLRenderer, camera: PerspectiveCamera, lights: readonly LightSegment[]) {
-    if (renderer !== this.cachedRenderer) this.invalidate();
     camera.updateMatrixWorld();
     const projection = this.captureProjection.copy(camera.projectionMatrix);
     const elements = projection.elements;
@@ -482,7 +471,7 @@ export class BloomfogPipeline {
     }
     const { quadCount, additiveQuadCount } = this.writeQuads(lights, camera.matrixWorldInverse.elements, elements);
 
-    if (this.outputMatches(quadCount, additiveQuadCount)) return;
+    if (this.outputMatches(renderer, quadCount, additiveQuadCount)) return;
     if (quadCount === 0) {
       this.clearPrepass(renderer);
       if (this.gradientTexture !== null) this.renderGradientPass(renderer);

@@ -2,7 +2,7 @@ import { evaluateAnimationCurve, type AnimationCurveData } from '../../environme
 
 export const COMBO_BREAK_ANIMATION_DURATION = 1.05;
 
-export interface ComboBreakAnimationState {
+interface ComboBreakAnimationState {
   linesVisible: boolean;
   lineAlpha: number;
   lineScaleX: number;

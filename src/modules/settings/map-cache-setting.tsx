@@ -7,16 +7,6 @@ import { SettingsRow } from './components/settings-layout';
 
 import { Button } from '@/components/ui/button';
 
-const kilobyte = 1024;
-const megabyte = kilobyte * 1024;
-const gigabyte = megabyte * 1024;
-
-export function scaledMapCacheSize(bytes: number) {
-  if (bytes < megabyte) return { value: bytes / kilobyte, unit: 'KB' };
-  if (bytes < gigabyte) return { value: bytes / megabyte, unit: 'MB' };
-  return { value: bytes / gigabyte, unit: 'GB' };
-}
-
 interface MapCacheSettingProps {
   active: boolean;
 }
@@ -105,4 +95,14 @@ export function MapCacheSetting({ active }: MapCacheSettingProps) {
       }
     />
   );
+}
+
+const kilobyte = 1024;
+const megabyte = kilobyte * 1024;
+const gigabyte = megabyte * 1024;
+
+export function scaledMapCacheSize(bytes: number) {
+  if (bytes < megabyte) return { value: bytes / kilobyte, unit: 'KB' };
+  if (bytes < gigabyte) return { value: bytes / megabyte, unit: 'MB' };
+  return { value: bytes / gigabyte, unit: 'GB' };
 }

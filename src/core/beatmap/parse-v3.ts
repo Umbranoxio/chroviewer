@@ -152,6 +152,56 @@ type V3ColorNote = z.infer<typeof colorNoteSchema>;
 type V3Obstacle = z.infer<typeof obstacleSchema>;
 type V3RotationEvent = z.infer<typeof rotationEventSchema>;
 
+export function parseV3Difficulty(input: BeatSaberJsonValue): Difficulty {
+  const root = v3DifficultySchema.parse(input);
+  const version = root.version;
+  const difficulty = createDifficulty(version === '' ? '3.3.0' : version);
+
+  for (const note of root.colorNotes) difficulty.notes.push(parseColorNote(note, false));
+  for (const note of root.bombNotes) difficulty.notes.push(parseBombNote(note, false));
+  for (const event of root.basicBeatmapEvents) difficulty.events.push(parseBasicEvent(event));
+  for (const event of root.colorBoostBeatmapEvents) difficulty.events.push(parseColorBoostEvent(event));
+  for (const event of root.rotationEvents) difficulty.rotationEvents.push(parseRotationEvent(event));
+  for (const event of root.bpmEvents) difficulty.bpmEvents.push(parseBpmEvent(event));
+  for (const obstacle of root.obstacles) difficulty.obstacles.push(parseObstacle(obstacle, false));
+  for (const arc of root.sliders) difficulty.arcs.push(parseArc(arc));
+  for (const chain of root.burstSliders) difficulty.chains.push(parseChain(chain, false));
+  parseV3Gls(input, difficulty);
+
+  const customData = root.customData;
+  if (customData !== undefined) {
+    const parsedCustomData = parseV3ChromaEnvironment(customData);
+    difficulty.chromaEnvironment = parsedCustomData.chromaEnvironment;
+    difficulty.noodle = parseNoodleBeatmap(parsedCustomData, 3);
+    for (const bookmark of customData.bookmarks) {
+      difficulty.bookmarks.push({
+        jsonTime: bookmark.b,
+        songBpmTime: 0,
+        name: bookmark.n,
+        color: [bookmark.c?.[0] ?? 1, bookmark.c?.[1] ?? 1, bookmark.c?.[2] ?? 1, bookmark.c?.[3] ?? 1],
+      });
+    }
+    for (const note of customData.fakeColorNotes) difficulty.notes.push(parseColorNote(note, true));
+    for (const note of customData.fakeBombNotes) difficulty.notes.push(parseBombNote(note, true));
+    for (const obstacle of customData.fakeObstacles) difficulty.obstacles.push(parseObstacle(obstacle, true));
+    for (const chain of customData.fakeBurstSliders) difficulty.chains.push(parseChain(chain, true));
+  }
+
+  sortByJsonTime(difficulty.notes);
+  sortByJsonTime(difficulty.events);
+  sortByJsonTime(difficulty.rotationEvents);
+  sortByJsonTime(difficulty.bpmEvents);
+  sortByJsonTime(difficulty.obstacles);
+  sortByJsonTime(difficulty.chains);
+  sortByJsonTime(difficulty.arcs);
+  sortByJsonTime(difficulty.lightColorEventBoxGroups);
+  sortByJsonTime(difficulty.lightRotationEventBoxGroups);
+  sortByJsonTime(difficulty.lightTranslationEventBoxGroups);
+  sortByJsonTime(difficulty.fxEventBoxGroups);
+
+  return difficulty;
+}
+
 function parseColorNote(node: V3ColorNote, customFake: boolean): Note {
   return {
     jsonTime: node.b,
@@ -179,6 +229,46 @@ function parseBombNote(node: V3BombNote, customFake: boolean): Note {
     rotation: 0,
     customFake,
     customData: node.customData,
+  };
+}
+
+function parseBasicEvent(node: V3BasicEvent): BasicEvent {
+  return {
+    jsonTime: node.b,
+    songBpmTime: 0,
+    type: node.et,
+    value: node.i,
+    floatValue: node.f,
+    customData: node.customData,
+  };
+}
+
+function parseColorBoostEvent(node: V3ColorBoostEvent): BasicEvent {
+  return {
+    jsonTime: node.b,
+    songBpmTime: 0,
+    type: 5,
+    value: node.o ? 1 : 0,
+    floatValue: 0,
+    customData: node.customData,
+  };
+}
+
+function parseRotationEvent(node: V3RotationEvent): RotationEvent {
+  return {
+    jsonTime: node.b,
+    songBpmTime: 0,
+    executionTime: node.e === 0 ? ExecutionTime.Early : ExecutionTime.Late,
+    rotation: node.r,
+    customData: node.customData,
+  };
+}
+
+function parseBpmEvent(node: z.infer<typeof bpmEventSchema>): BpmEvent {
+  return {
+    jsonTime: node.b,
+    songBpmTime: 0,
+    bpm: node.m,
   };
 }
 
@@ -243,94 +333,4 @@ function parseChain(node: V3Chain, customFake: boolean): Chain {
     customFake,
     customData: node.customData,
   };
-}
-
-function parseBasicEvent(node: V3BasicEvent): BasicEvent {
-  return {
-    jsonTime: node.b,
-    songBpmTime: 0,
-    type: node.et,
-    value: node.i,
-    floatValue: node.f,
-    customData: node.customData,
-  };
-}
-
-function parseColorBoostEvent(node: V3ColorBoostEvent): BasicEvent {
-  return {
-    jsonTime: node.b,
-    songBpmTime: 0,
-    type: 5,
-    value: node.o ? 1 : 0,
-    floatValue: 0,
-    customData: node.customData,
-  };
-}
-
-function parseRotationEvent(node: V3RotationEvent): RotationEvent {
-  return {
-    jsonTime: node.b,
-    songBpmTime: 0,
-    executionTime: node.e === 0 ? ExecutionTime.Early : ExecutionTime.Late,
-    rotation: node.r,
-    customData: node.customData,
-  };
-}
-
-function parseBpmEvent(node: z.infer<typeof bpmEventSchema>): BpmEvent {
-  return {
-    jsonTime: node.b,
-    songBpmTime: 0,
-    bpm: node.m,
-  };
-}
-
-export function parseV3Difficulty(input: BeatSaberJsonValue): Difficulty {
-  const root = v3DifficultySchema.parse(input);
-  const version = root.version;
-  const difficulty = createDifficulty(version === '' ? '3.3.0' : version);
-
-  for (const note of root.colorNotes) difficulty.notes.push(parseColorNote(note, false));
-  for (const note of root.bombNotes) difficulty.notes.push(parseBombNote(note, false));
-  for (const event of root.basicBeatmapEvents) difficulty.events.push(parseBasicEvent(event));
-  for (const event of root.colorBoostBeatmapEvents) difficulty.events.push(parseColorBoostEvent(event));
-  for (const event of root.rotationEvents) difficulty.rotationEvents.push(parseRotationEvent(event));
-  for (const event of root.bpmEvents) difficulty.bpmEvents.push(parseBpmEvent(event));
-  for (const obstacle of root.obstacles) difficulty.obstacles.push(parseObstacle(obstacle, false));
-  for (const arc of root.sliders) difficulty.arcs.push(parseArc(arc));
-  for (const chain of root.burstSliders) difficulty.chains.push(parseChain(chain, false));
-  parseV3Gls(input, difficulty);
-
-  const customData = root.customData;
-  if (customData !== undefined) {
-    const parsedCustomData = parseV3ChromaEnvironment(customData);
-    difficulty.chromaEnvironment = parsedCustomData.chromaEnvironment;
-    difficulty.noodle = parseNoodleBeatmap(parsedCustomData, 3);
-    for (const bookmark of customData.bookmarks) {
-      difficulty.bookmarks.push({
-        jsonTime: bookmark.b,
-        songBpmTime: 0,
-        name: bookmark.n,
-        color: [bookmark.c?.[0] ?? 1, bookmark.c?.[1] ?? 1, bookmark.c?.[2] ?? 1, bookmark.c?.[3] ?? 1],
-      });
-    }
-    for (const note of customData.fakeColorNotes) difficulty.notes.push(parseColorNote(note, true));
-    for (const note of customData.fakeBombNotes) difficulty.notes.push(parseBombNote(note, true));
-    for (const obstacle of customData.fakeObstacles) difficulty.obstacles.push(parseObstacle(obstacle, true));
-    for (const chain of customData.fakeBurstSliders) difficulty.chains.push(parseChain(chain, true));
-  }
-
-  sortByJsonTime(difficulty.notes);
-  sortByJsonTime(difficulty.events);
-  sortByJsonTime(difficulty.rotationEvents);
-  sortByJsonTime(difficulty.bpmEvents);
-  sortByJsonTime(difficulty.obstacles);
-  sortByJsonTime(difficulty.chains);
-  sortByJsonTime(difficulty.arcs);
-  sortByJsonTime(difficulty.lightColorEventBoxGroups);
-  sortByJsonTime(difficulty.lightRotationEventBoxGroups);
-  sortByJsonTime(difficulty.lightTranslationEventBoxGroups);
-  sortByJsonTime(difficulty.fxEventBoxGroups);
-
-  return difficulty;
 }

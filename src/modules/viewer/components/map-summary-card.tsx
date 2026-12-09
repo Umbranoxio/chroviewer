@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MouseEventHandler } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type MouseEventHandler } from 'react';
 
 import { Result } from 'better-result';
 import { ArrowLeft, Check, ChevronDown, ChevronUp, Disc3, Hash, Settings } from 'lucide-react';
@@ -17,16 +17,14 @@ export interface DifficultyOption {
   difficulty: string;
 }
 
-const difficultyAccent = new Map(
-  Object.entries({
-    Easy: 'before:bg-difficulty-easy',
-    Normal: 'before:bg-difficulty-normal',
-    Hard: 'before:bg-difficulty-hard',
-    Expert: 'before:bg-difficulty-expert',
-    ExpertPlus: 'before:bg-difficulty-expert-plus',
-    'Expert+': 'before:bg-difficulty-expert-plus',
-  }),
-);
+const difficultyAccent = new Map<string, ComponentProps<typeof SelectItem>['accent']>([
+  ['Easy', 'easy'],
+  ['Normal', 'normal'],
+  ['Hard', 'hard'],
+  ['Expert', 'expert'],
+  ['ExpertPlus', 'expert-plus'],
+  ['Expert+', 'expert-plus'],
+]);
 
 interface MapSummaryCardProps {
   difficultyReadOnly?: boolean;
@@ -77,6 +75,7 @@ export function MapSummaryCard({
   const tc = useTranslations('common');
   const fullTitle = subtitle === '' ? title : `${title} ${subtitle}`;
   const selectedDifficulty = options.find((option) => option.key === selectedKey)?.difficulty ?? '';
+  const difficultyItems = options.map((option) => ({ value: option.key, label: option.label }));
   const [hashCopied, setHashCopied] = useState(false);
   const [mobileCollapsed, setMobileCollapsed] = useState(false);
   const copyTimeoutRef = useRef(0);
@@ -109,11 +108,11 @@ export function MapSummaryCard({
 
   return (
     <Card
+      variant="glass"
+      docked={dockedOnMobile ? 'mobile-top' : 'none'}
       className={cn(
-        'bg-card/88 relative flex w-[min(25rem,calc(100vw-1.5rem))] overflow-hidden backdrop-blur-xl',
-        dockedOnMobile
-          ? 'max-sm:w-screen max-sm:rounded-none max-sm:pt-[env(safe-area-inset-top)] max-sm:pr-[env(safe-area-inset-right)] max-sm:pl-[env(safe-area-inset-left)]'
-          : 'max-sm:w-[calc(100vw-1rem)]',
+        'relative flex w-[min(25rem,calc(100vw-1.5rem))] overflow-hidden',
+        dockedOnMobile ? 'max-sm:w-screen' : 'max-sm:w-[calc(100vw-1rem)]',
       )}
     >
       <div className="absolute top-[max(0.375rem,env(safe-area-inset-top))] right-[max(0.375rem,env(safe-area-inset-right))] z-10 hidden items-center gap-0.5 max-sm:flex">
@@ -205,37 +204,49 @@ export function MapSummaryCard({
             </Button>
           )}
           {mapUrl !== null && (
-            <Button className="size-5" variant="ghost" size="icon-sm" asChild>
-              <a
-                href={mapUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={t('openBeatSaver')}
-                title={t('openBeatSaver')}
-              >
-                <img
-                  className="block size-4 shrink-0 object-contain"
-                  src={`${import.meta.env.BASE_URL}beatsaver.svg`}
-                  alt=""
+            <Button
+              className="size-5"
+              variant="ghost"
+              size="icon-sm"
+              nativeButton={false}
+              render={
+                <a
+                  href={mapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={t('openBeatSaver')}
+                  title={t('openBeatSaver')}
                 />
-              </a>
+              }
+            >
+              <img
+                className="block size-4 shrink-0 object-contain"
+                src={`${import.meta.env.BASE_URL}beatsaver.svg`}
+                alt=""
+              />
             </Button>
           )}
           {leaderboardUrl !== null && leaderboardPlatform !== null && (
-            <Button className="size-5" variant="ghost" size="icon-sm" asChild>
-              <a
-                href={leaderboardUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={leaderboardPlatform === 'beatleader' ? t('openBeatLeader') : t('openScoreSaber')}
-                title={leaderboardPlatform === 'beatleader' ? t('openBeatLeader') : t('openScoreSaber')}
-              >
-                <img
-                  className="block size-4 shrink-0 object-contain"
-                  src={`${import.meta.env.BASE_URL}${leaderboardPlatform}.svg`}
-                  alt=""
+            <Button
+              className="size-5"
+              variant="ghost"
+              size="icon-sm"
+              nativeButton={false}
+              render={
+                <a
+                  href={leaderboardUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={leaderboardPlatform === 'beatleader' ? t('openBeatLeader') : t('openScoreSaber')}
+                  title={leaderboardPlatform === 'beatleader' ? t('openBeatLeader') : t('openScoreSaber')}
                 />
-              </a>
+              }
+            >
+              <img
+                className="block size-4 shrink-0 object-contain"
+                src={`${import.meta.env.BASE_URL}${leaderboardPlatform}.svg`}
+                alt=""
+              />
             </Button>
           )}
           {mapHash !== null && (
@@ -268,12 +279,18 @@ export function MapSummaryCard({
             </p>
           )}
           <div className="mt-auto pt-2 max-sm:pt-1">
-            <Select value={selectedKey} disabled={difficultyReadOnly} onValueChange={onSelectDifficulty}>
+            <Select
+              items={difficultyItems}
+              value={selectedKey === '' ? null : selectedKey}
+              disabled={difficultyReadOnly}
+              onValueChange={(value) => {
+                if (value !== null) onSelectDifficulty(value);
+              }}
+            >
               <SelectTrigger
-                className={cn(
-                  'relative h-8 bg-background/70 pl-5 text-xs before:absolute before:left-2 before:h-4 before:w-0.5 before:bg-border max-sm:h-7',
-                  difficultyAccent.get(selectedDifficulty),
-                )}
+                className="max-sm:h-7"
+                size="sm"
+                accent={difficultyAccent.get(selectedDifficulty) ?? 'neutral'}
                 aria-label={t('difficulty')}
               >
                 <SelectValue placeholder={t('selectDifficulty')} />
@@ -281,15 +298,13 @@ export function MapSummaryCard({
               <SelectContent
                 align="start"
                 sideOffset={6}
-                className="w-max max-w-[calc(100vw-1rem)] min-w-(--radix-select-trigger-width)"
+                className="w-max max-w-[calc(100vw-1rem)] min-w-(--anchor-width)"
               >
                 <SelectGroup>
                   {options.map((option) => (
                     <SelectItem
-                      className={cn(
-                        'my-0.5 pl-5 before:absolute before:left-2 before:h-4 before:w-0.5 before:bg-border',
-                        difficultyAccent.get(option.difficulty),
-                      )}
+                      className="my-0.5"
+                      accent={difficultyAccent.get(option.difficulty) ?? 'neutral'}
                       key={option.key}
                       value={option.key}
                       disabled={option.disabled}

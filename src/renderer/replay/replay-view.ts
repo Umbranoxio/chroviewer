@@ -22,7 +22,7 @@ import {
 } from '../materials/map-object-materials';
 import { shaderUniformValue } from '../materials/shared';
 import { ReplayGameplayHud } from './hud/gameplay-hud';
-import { ReplayCameraController, type ReplayCameraMode } from './replay-camera';
+import { ReplayCameraController } from './replay-camera';
 import {
   createReplaySurfaceMaterial,
   ReplayHeadset,
@@ -44,6 +44,12 @@ import {
 
 function saberCoreColor([red, green, blue]: Rgb): Rgb {
   return [0.55 + red * 0.45, 0.55 + green * 0.45, 0.55 + blue * 0.45];
+}
+
+function resetTransform(object: Object3D) {
+  object.position.set(0, 0, 0);
+  object.quaternion.identity();
+  object.scale.set(1, 1, 1);
 }
 
 export class ReplayView {
@@ -128,6 +134,7 @@ export class ReplayView {
     this.poseHeadTrack.add(this.poseHead);
     this.posePlayerRoot.add(this.poseHeadTrack);
     this.root.visible = false;
+    void this.replayHeadset.load();
   }
 
   get hudRoot() {
@@ -145,12 +152,8 @@ export class ReplayView {
     noodle?: { root: NoodleTransform; head: NoodleTransform },
     leftHanded = false,
   ) {
-    this.posePlayerRoot.position.set(0, 0, 0);
-    this.posePlayerRoot.quaternion.identity();
-    this.posePlayerRoot.scale.set(1, 1, 1);
-    this.poseHeadTrack.position.set(0, 0, 0);
-    this.poseHeadTrack.quaternion.identity();
-    this.poseHeadTrack.scale.set(1, 1, 1);
+    resetTransform(this.posePlayerRoot);
+    resetTransform(this.poseHeadTrack);
     this.poseHead.position.set(transform.position.x, transform.position.y, -transform.position.z);
     this.poseHead.quaternion.set(
       -transform.rotation.x,
@@ -187,18 +190,12 @@ export class ReplayView {
     return this.replay?.poses ?? [];
   }
 
-  loadHeadset() {
-    return this.replayHeadset.load();
-  }
-
   setLightshowMode(mode: LightshowMode) {
     this.lightshowMode = mode;
     const forced = isForcedLightshowMode(mode);
-    this.root.visible = !forced && this.hasPoses;
+    this.updateRootVisibility();
     this.gameplayHud.setEnabled(!forced);
-    if (forced) {
-      this.clearTrails();
-    }
+    if (forced) this.clearTrails();
     this.cameraController.setForced(forced, this.hasReplay);
     this.updateHeadsetVisibility();
   }
@@ -210,7 +207,7 @@ export class ReplayView {
     this.gameplayHud.setEnabled(!isForcedLightshowMode(this.lightshowMode));
     this.clearTrails();
     this.cameraController.reset();
-    this.root.visible = !isForcedLightshowMode(this.lightshowMode) && this.hasPoses;
+    this.updateRootVisibility();
     this.applySaberOffsets();
     this.cameraController.setReplayPresence(this.hasReplay);
     this.updateHeadsetVisibility();
@@ -232,14 +229,9 @@ export class ReplayView {
     this.cameraController.setStaticFocus(zoom, focus);
   }
 
-  setCameraMode(mode: ReplayCameraMode) {
-    this.cameraController.setMode(mode);
-    this.updateHeadsetVisibility();
-  }
-
   refreshTimeline() {
     this.gameplayHud.refreshTimeline();
-    this.root.visible = !isForcedLightshowMode(this.lightshowMode) && this.hasPoses;
+    this.updateRootVisibility();
   }
 
   setSongDuration(duration: number | null) {
@@ -250,6 +242,10 @@ export class ReplayView {
     this.showHeadset = settings.showHeadset;
     this.cameraController.setSettings(settings, isForcedLightshowMode(this.lightshowMode), this.hasReplay);
     this.updateHeadsetVisibility();
+  }
+
+  private updateRootVisibility() {
+    this.root.visible = !isForcedLightshowMode(this.lightshowMode) && this.hasPoses;
   }
 
   private updateHeadsetVisibility() {
@@ -381,14 +377,10 @@ export class ReplayView {
     this.gameplayHud.update(time);
     const sample = sampleReplayFrames(this.replay.poses, time);
     if (sample === null) return;
-    this.replayPlayerRoot.position.set(0, 0, 0);
-    this.replayPlayerRoot.quaternion.identity();
-    this.replayPlayerRoot.scale.set(1, 1, 1);
-    for (const target of [this.replayHeadTrack, this.replayLeftHandTrack, this.replayRightHandTrack]) {
-      target.position.set(0, 0, 0);
-      target.quaternion.identity();
-      target.scale.set(1, 1, 1);
-    }
+    resetTransform(this.replayPlayerRoot);
+    resetTransform(this.replayHeadTrack);
+    resetTransform(this.replayLeftHandTrack);
+    resetTransform(this.replayRightHandTrack);
     this.sampleTransform(this.replayHeadset.root, sample.from.head, sample.to.head, sample.amount);
     this.sampleTransform(this.replayLeftHand, sample.from.leftHand, sample.to.leftHand, sample.amount);
     this.sampleTransform(this.replayRightHand, sample.from.rightHand, sample.to.rightHand, sample.amount);

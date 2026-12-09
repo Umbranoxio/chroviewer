@@ -139,10 +139,11 @@ export class PostBloomPipeline {
     this.passMesh = new Mesh(fullscreenTriangle(), this.prefilterMaterial);
     this.passMesh.frustumCulled = false;
     this.passScene.add(this.passMesh);
-    this.setSize(1, 1);
+    this.resize(1, 1);
   }
 
-  setSize(width: number, height: number) {
+  private resize(width: number, height: number) {
+    this.sceneTarget.setSize(width, height);
     this.screenDisplacementTarget.setSize(width, height);
     this.layout = postBloomLayout(width, height);
     this.upsampleUniforms._SampleScale.value = this.layout.sampleScale;
@@ -160,10 +161,7 @@ export class PostBloomPipeline {
     renderer.getDrawingBufferSize(this.drawingBufferSize);
     const width = Math.max(1, Math.floor(this.drawingBufferSize.x));
     const height = Math.max(1, Math.floor(this.drawingBufferSize.y));
-    if (this.sceneTarget.width !== width || this.sceneTarget.height !== height) {
-      this.sceneTarget.setSize(width, height);
-      this.setSize(width, height);
-    }
+    if (this.sceneTarget.width !== width || this.sceneTarget.height !== height) this.resize(width, height);
 
     const previousTarget = renderer.getRenderTarget();
     const previousAutoClear = renderer.autoClear;
@@ -185,7 +183,7 @@ export class PostBloomPipeline {
     renderer.render(scene, camera);
 
     let source = this.sceneTarget;
-    for (const [index] of this.layout.levels.entries()) {
+    for (let index = 0; index < this.layout.levels.length; index++) {
       const target = this.downs[index];
       if (target === undefined) continue;
       const uniforms = index === 0 ? this.prefilterUniforms : this.downsampleUniforms;

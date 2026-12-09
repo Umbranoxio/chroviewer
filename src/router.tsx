@@ -19,6 +19,26 @@ export interface RouterContext {
   queryClient: QueryClient;
 }
 
+export function getRouter() {
+  const queryClient = createQueryClient();
+
+  return createRouter({
+    routeTree,
+    context: { queryClient },
+    defaultErrorComponent: ErrorFallback,
+    defaultOnCatch: (error) => {
+      console.error(error);
+    },
+    defaultPendingComponent: PendingFallback,
+    defaultPreload: 'intent',
+    defaultPreloadDelay: 30,
+    defaultViewTransition: false,
+    scrollRestoration: true,
+    parseSearch: parseUrlSearch,
+    stringifySearch: stringifyUrlSearch,
+  });
+}
+
 const searchKeyAliases = new Map(
   Object.entries({
     map: 'map',
@@ -48,19 +68,21 @@ const searchKeyAliases = new Map(
   }),
 );
 
-const stringSearchAliases = {
-  party: ['party'],
-  map: ['map'],
-  replayUrl: ['replayurl'],
-  scoreId: ['scoreid', 'ssscoreid'],
-  characteristic: ['characteristic'],
-  playerId: ['playerid'],
-  tournamentId: ['tournamentid'],
-  roomId: ['roomid'],
-  matchId: ['matchid'],
-  watcherPlayerId: ['watcherplayerid'],
-  authToken: ['authtoken'],
-};
+// Preserve string identifiers (e.g. 64-bit Steam IDs) as exact strings rather
+// than letting TanStack Router's JSON parser coerce them into lossy numbers.
+const stringSearchKeys = new Set([
+  'party',
+  'map',
+  'replayUrl',
+  'scoreId',
+  'characteristic',
+  'playerId',
+  'tournamentId',
+  'roomId',
+  'matchId',
+  'watcherPlayerId',
+  'authToken',
+]);
 
 export function parseUrlSearch(search: string) {
   const raw = z.record(z.string(), z.json()).parse(defaultParseSearch(search));
@@ -74,10 +96,15 @@ export function parseUrlSearch(search: string) {
     const direct = key.toLowerCase() === canonical.toLowerCase();
     if (parsed[canonical] === undefined || direct) parsed[canonical] = value;
   }
-  const searchParams = new URLSearchParams(search);
-  for (const [canonical, aliases] of Object.entries(stringSearchAliases)) {
-    const entry = [...searchParams].find(([key]) => aliases.includes(key.toLowerCase()));
-    if (entry !== undefined) parsed[canonical] = entry[1];
+  const seenStringKeys = new Set<string>();
+  for (const [key, value] of new URLSearchParams(search)) {
+    const canonical = searchKeyAliases.get(key.toLowerCase());
+    if (canonical === undefined || !stringSearchKeys.has(canonical)) continue;
+    const direct = key.toLowerCase() === canonical.toLowerCase();
+    if (!seenStringKeys.has(canonical) || direct) {
+      parsed[canonical] = value;
+      seenStringKeys.add(canonical);
+    }
   }
   return parsed;
 }
@@ -125,26 +152,6 @@ function ErrorFallback({ error }: { error: unknown }) {
       </button>
     </main>
   );
-}
-
-export function getRouter() {
-  const queryClient = createQueryClient();
-
-  return createRouter({
-    routeTree,
-    context: { queryClient },
-    defaultErrorComponent: ErrorFallback,
-    defaultOnCatch: (error) => {
-      console.error(error);
-    },
-    defaultPendingComponent: PendingFallback,
-    defaultPreload: 'intent',
-    defaultPreloadDelay: 30,
-    defaultViewTransition: false,
-    scrollRestoration: true,
-    parseSearch: parseUrlSearch,
-    stringifySearch: stringifyUrlSearch,
-  });
 }
 
 declare module '@tanstack/react-router' {

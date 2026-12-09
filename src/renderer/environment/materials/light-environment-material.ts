@@ -12,6 +12,33 @@ import { materialFog, type EnvironmentMaterialContext } from './material-context
 export const PARAMETRIC_FAKE_GLOW_TEXTURE = 'textures/rectangle-fake-glow.png';
 export const PARAMETRIC_SLICE_TEXTURE = 'textures/game-e28988ba8e66079a.png';
 
+export function createLightEnvironmentMaterial(
+  data: EnvironmentMaterialData,
+  context: EnvironmentMaterialContext,
+  color: Rgb,
+) {
+  if (data.family === 'fakeGlow') return createFakeGlowEnvironmentMaterial(data, context, color);
+  const material =
+    data.family === 'lightTubeOpaque'
+      ? createOpaqueLightMaterial(context.fog, color, data.colors._AlphaWidth ?? [1, 1, 1, 1], materialFog(data, true))
+      : createTransparentLightMaterial(
+          context.fog,
+          color,
+          data.colors._AlphaWidth ?? [1, 1, 1, 1],
+          materialFog(data, true),
+        );
+  if (data.family === 'lightTubeOpaque') return material;
+  material.transparent = true;
+  material.blending = CustomBlending;
+  material.blendEquation = AddEquation;
+  material.blendSrc = OneFactor;
+  material.blendDst = OneFactor;
+  material.blendEquationAlpha = AddEquation;
+  material.blendSrcAlpha = OneFactor;
+  material.blendDstAlpha = OneFactor;
+  return material;
+}
+
 function createFakeGlowEnvironmentMaterial(
   data: EnvironmentMaterialData,
   context: EnvironmentMaterialContext,
@@ -75,33 +102,6 @@ function createFakeGlowEnvironmentMaterial(
   material.blendEquationAlpha = data.floats._BlendOp === 4 ? MaxEquation : AddEquation;
   material.blendSrcAlpha =
     data.floats._BlendModeSrcA === 5 ? SrcAlphaFactor : data.floats._BlendModeSrcA === 1 ? OneFactor : ZeroFactor;
-  material.blendDstAlpha = OneFactor;
-  return material;
-}
-
-export function createLightEnvironmentMaterial(
-  data: EnvironmentMaterialData,
-  context: EnvironmentMaterialContext,
-  color: Rgb,
-) {
-  if (data.family === 'fakeGlow') return createFakeGlowEnvironmentMaterial(data, context, color);
-  const material =
-    data.family === 'lightTubeOpaque'
-      ? createOpaqueLightMaterial(context.fog, color, data.colors._AlphaWidth ?? [1, 1, 1, 1], materialFog(data, true))
-      : createTransparentLightMaterial(
-          context.fog,
-          color,
-          data.colors._AlphaWidth ?? [1, 1, 1, 1],
-          materialFog(data, true),
-        );
-  if (data.family === 'lightTubeOpaque') return material;
-  material.transparent = true;
-  material.blending = CustomBlending;
-  material.blendEquation = AddEquation;
-  material.blendSrc = OneFactor;
-  material.blendDst = OneFactor;
-  material.blendEquationAlpha = AddEquation;
-  material.blendSrcAlpha = OneFactor;
   material.blendDstAlpha = OneFactor;
   return material;
 }

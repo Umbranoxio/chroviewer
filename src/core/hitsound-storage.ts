@@ -7,66 +7,6 @@ class HitsoundStorageError extends TaggedError('HitsoundStorageError')<{
   cause: unknown;
 }> {}
 
-async function getOpfsDirectory(create = false) {
-  const root = await navigator.storage.getDirectory();
-  return root.getDirectoryHandle('chroviewer_hitsounds', { create });
-}
-
-function fileToDataUrl(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result;
-      if (result === null || result instanceof ArrayBuffer) {
-        reject(new Error('FileReader returned an invalid data URL'));
-        return;
-      }
-      resolve(result);
-    };
-    reader.onerror = () => {
-      reject(new Error('FileReader failed', { cause: reader.error }));
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-function dataUrlToArrayBuffer(dataUrl: string) {
-  const base64 = dataUrl.split(',')[1];
-  if (base64 === undefined) throw new Error('stored hitsound is not a data URL');
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index++) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes.buffer;
-}
-
-async function validateAudio(file: File) {
-  const contextResult = Result.try({
-    try: () => new AudioContext(),
-    catch: (cause) => new HitsoundStorageError({ message: 'Audio validation could not start', cause }),
-  });
-  if (contextResult.isErr()) return contextResult;
-
-  const context = contextResult.value;
-  const decoded = await Result.tryPromise({
-    try: async () => {
-      const buffer = await file.arrayBuffer();
-      await context.decodeAudioData(buffer.slice(0));
-    },
-    catch: (cause) =>
-      new HitsoundStorageError({
-        message: 'The selected audio file could not be decoded by the browser',
-        cause,
-      }),
-  });
-  const closed = await Result.tryPromise({
-    try: () => context.close(),
-    catch: (cause) => new HitsoundStorageError({ message: 'Audio validation could not finish', cause }),
-  });
-  return decoded.isErr() ? Result.err(decoded.error) : closed;
-}
-
 export async function saveCustomHitsound(slot: HitsoundSlot, file: File) {
   const valid = await validateAudio(file);
   if (valid.isErr()) return valid;
@@ -137,4 +77,64 @@ export async function clearCustomHitsound(slot: HitsoundSlot) {
 
   if (opfs.isOk() || fallback.isOk()) return Result.ok(undefined);
   return fallback;
+}
+
+async function validateAudio(file: File) {
+  const contextResult = Result.try({
+    try: () => new AudioContext(),
+    catch: (cause) => new HitsoundStorageError({ message: 'Audio validation could not start', cause }),
+  });
+  if (contextResult.isErr()) return contextResult;
+
+  const context = contextResult.value;
+  const decoded = await Result.tryPromise({
+    try: async () => {
+      const buffer = await file.arrayBuffer();
+      await context.decodeAudioData(buffer.slice(0));
+    },
+    catch: (cause) =>
+      new HitsoundStorageError({
+        message: 'The selected audio file could not be decoded by the browser',
+        cause,
+      }),
+  });
+  const closed = await Result.tryPromise({
+    try: () => context.close(),
+    catch: (cause) => new HitsoundStorageError({ message: 'Audio validation could not finish', cause }),
+  });
+  return decoded.isErr() ? Result.err(decoded.error) : closed;
+}
+
+async function getOpfsDirectory(create = false) {
+  const root = await navigator.storage.getDirectory();
+  return root.getDirectoryHandle('chroviewer_hitsounds', { create });
+}
+
+function fileToDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result;
+      if (result === null || result instanceof ArrayBuffer) {
+        reject(new Error('FileReader returned an invalid data URL'));
+        return;
+      }
+      resolve(result);
+    };
+    reader.onerror = () => {
+      reject(new Error('FileReader failed', { cause: reader.error }));
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function dataUrlToArrayBuffer(dataUrl: string) {
+  const base64 = dataUrl.split(',')[1];
+  if (base64 === undefined) throw new Error('stored hitsound is not a data URL');
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes.buffer;
 }

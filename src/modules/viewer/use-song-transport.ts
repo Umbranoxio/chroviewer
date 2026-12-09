@@ -113,56 +113,44 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     clockRef.current = null;
   }
 
-  function clear() {
-    loadGenerationRef.current++;
-    hitsounds.clear();
-    disposeClock();
+  function resetPlayback(nextDuration: number) {
     autoplayRef.current = false;
     setLooping(false);
-    setDuration(0);
+    setDuration(nextDuration);
     setTime(0);
     setStarted(false);
     setAudioBlocked(false);
     setPlaying(false);
   }
 
+  function clear() {
+    loadGenerationRef.current++;
+    hitsounds.clear();
+    disposeClock();
+    resetPlayback(0);
+  }
+
   async function load(options: LoadSongOptions) {
     const generation = ++loadGenerationRef.current;
-    let clock: SongClock;
-    let audioDecodeFailed = false;
-    const audioData = options.audioData;
-    if (audioData === null) {
-      clock = createSilentClock(options.fallbackDuration, options.songBpm);
-    } else {
-      const result = await createAudioClock({
-        audioData,
-        songBpm: options.songBpm,
-        volume: options.volume,
-      });
-      if (result.isErr()) {
-        clock = createSilentClock(options.fallbackDuration, options.songBpm);
-        audioDecodeFailed = true;
-      } else {
-        clock = result.value;
-      }
-    }
+    const decoded =
+      options.audioData === null
+        ? null
+        : await createAudioClock({ audioData: options.audioData, songBpm: options.songBpm, volume: options.volume });
+    const clock =
+      decoded === null || decoded.isErr()
+        ? createSilentClock(options.fallbackDuration, options.songBpm)
+        : decoded.value;
     if (generation !== loadGenerationRef.current || options.shouldCommit?.() === false) {
       clock.dispose();
       return null;
     }
     disposeClock();
-    if (audioDecodeFailed) options.onAudioDecodeError();
+    if (decoded?.isErr() === true) options.onAudioDecodeError();
     clock.setAudioOffset(settingsRef.current.audioOffsetMs / 1000);
     clock.setRate(playbackRate);
     clockRef.current = clock;
-    autoplayRef.current = false;
-    setLooping(false);
     hitsounds.load(options.hitsoundEvents);
-    setDuration(clock.duration);
-    setTime(0);
-    setStarted(false);
-    setAudioBlocked(false);
-    setPlaying(false);
+    resetPlayback(clock.duration);
     return clock;
   }
 

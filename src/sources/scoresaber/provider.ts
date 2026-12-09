@@ -118,14 +118,6 @@ const playerSchema: z.ZodType<PlayerContract> = z.object({
   }),
 });
 
-function mapLookup(leaderboard: LeaderboardContract): MapLookup {
-  const label = leaderboard.difficulty.rawDifficulty.replace(/^_/, '').replaceAll('_', ' ');
-  return {
-    label: label === '' ? leaderboard.map.songName : `${leaderboard.map.songName} - ${label}`,
-    hash: leaderboard.map.hash,
-  };
-}
-
 export function scoreSaberReference(input: string): ScoreSaberReference | null {
   const value = input.trim();
   const prefixedScore = /^(?:ss|scoresaber):\s*(\d+)$/i.exec(value)?.[1];
@@ -133,7 +125,7 @@ export function scoreSaberReference(input: string): ScoreSaberReference | null {
   const normalized = /^[a-z]+:\/\//i.test(value) ? value : `https://${value}`;
   if (!URL.canParse(normalized)) return null;
   const url = new URL(normalized);
-  if (!/(^|\.)scoresaber\.com$/i.test(url.hostname)) return null;
+  if (url.hostname !== 'scoresaber.com' && !url.hostname.endsWith('.scoresaber.com')) return null;
   const score = url.searchParams.get('scoreId') ?? /\/(?:score|scores)\/(\d+)/i.exec(url.pathname)?.[1];
   if (score !== undefined && /^\d+$/.test(score)) return { kind: 'score', id: score };
   const leaderboard = /\/leaderboard\/(\d+)/i.exec(url.pathname)?.[1];
@@ -209,63 +201,12 @@ export async function fetchScoreSaberLeaderboards(
       }),
     );
   }
-  const leaderboards = await requestJson(
-    `${env.VITE_SCORESABER_API_URL}/api/v2/leaderboards/hash/${hash}`,
-    leaderboardDifficultiesSchema,
-    {
-      ...options,
-      source: 'scoresaber',
-      label: `ScoreSaber map ${hash}`,
-      operation: 'load-map-leaderboards',
-    },
-  );
-  return leaderboards.map((values) =>
-    values.map(({ id, difficulty, gameMode }) => ({
-      id,
-      difficulty,
-      gameMode,
-    })),
-  );
-}
-
-function replayMetadata(score: ScoreContract, requestedScoreId: string) {
-  const scoreId = String(score.score.id || requestedScoreId);
-  const gameMode = score.leaderboard.difficulty.gameMode;
-  const characteristic = gameMode.startsWith('Solo') ? gameMode.slice(4) || 'Standard' : gameMode;
-  if (!score.score.hasReplay) {
-    return Result.err(
-      new SourceError({
-        message: `ScoreSaber score ${requestedScoreId} has no replay`,
-        source: 'scoresaber',
-        operation: 'validate-score',
-      }),
-    );
-  }
-  const player = score.score.player;
-  return Result.ok({
-    scoreId,
-    hash: score.leaderboard.map.hash,
-    difficulty: score.leaderboard.difficulty.difficulty,
-    characteristic,
-    playerId: player.id,
-    player: {
-      id: player.id,
-      name: player.name,
-      avatar: player.avatar,
-      country: player.country,
-    },
+  return requestJson(`${env.VITE_SCORESABER_API_URL}/api/v2/leaderboards/hash/${hash}`, leaderboardDifficultiesSchema, {
+    ...options,
+    source: 'scoresaber',
+    label: `ScoreSaber map ${hash}`,
+    operation: 'load-map-leaderboards',
   });
-}
-
-function replayPlayer(player: PlayerContract, fallback: ScoreSaberReplayPlayer) {
-  return {
-    id: player.id || fallback.id,
-    name: player.name || fallback.name,
-    avatar: player.avatar || fallback.avatar,
-    country: player.country || fallback.country,
-    rank: player.stats.rank > 0 ? player.stats.rank : undefined,
-    countryRank: player.stats.countryRank > 0 ? player.stats.countryRank : undefined,
-  };
 }
 
 export async function fetchScoreSaberPlayer(
@@ -329,34 +270,82 @@ export async function fetchScoreSaberReplayMetadata(scoreId: string, options: Re
       }),
     );
   }
-  return Result.gen(async function* () {
-    const score = yield* Result.await(
-      requestJson(`${env.VITE_SCORESABER_API_URL}/api/v2/scores/${scoreId}?includeScoreStats=false`, scoreSchema, {
-        ...options,
+  const score = await requestJson(
+    `${env.VITE_SCORESABER_API_URL}/api/v2/scores/${scoreId}?includeScoreStats=false`,
+    scoreSchema,
+    {
+      ...options,
+      source: 'scoresaber',
+      label: `ScoreSaber score ${scoreId}`,
+      operation: 'load-score',
+    },
+  );
+  return score.andThen((value) => replayMetadata(value, scoreId));
+}
+
+export async function fetchScoreSaberReplayFile(scoreId: string, options: ResolveOptions = {}) {
+  if (!/^\d+$/.test(scoreId)) {
+    return Result.err(
+      new SourceError({
+        message: 'invalid ScoreSaber score ID',
         source: 'scoresaber',
-        label: `ScoreSaber score ${scoreId}`,
-        operation: 'load-score',
+        operation: 'parse-score-id',
       }),
     );
-    return replayMetadata(score, scoreId);
+  }
+  return requestArrayBuffer(`${env.VITE_SCORESABER_API_URL}/api/v2/scores/${scoreId}/replay`, {
+    ...options,
+    source: 'scoresaber',
+    label: `ScoreSaber replay ${scoreId}`,
+    operation: 'download-replay',
   });
 }
 
-export function fetchScoreSaberReplayFile(scoreId: string, options: ResolveOptions = {}) {
-  return /^\d+$/.test(scoreId)
-    ? requestArrayBuffer(`${env.VITE_SCORESABER_API_URL}/api/v2/scores/${scoreId}/replay`, {
-        ...options,
+function mapLookup(leaderboard: LeaderboardContract): MapLookup {
+  const raw = leaderboard.difficulty.rawDifficulty;
+  const label = (raw.startsWith('_') ? raw.slice(1) : raw).replaceAll('_', ' ');
+  return {
+    label: label === '' ? leaderboard.map.songName : `${leaderboard.map.songName} - ${label}`,
+    hash: leaderboard.map.hash,
+  };
+}
+
+function replayMetadata(score: ScoreContract, requestedScoreId: string) {
+  const scoreId = String(score.score.id || requestedScoreId);
+  const gameMode = score.leaderboard.difficulty.gameMode;
+  const characteristic = gameMode.startsWith('Solo') ? gameMode.slice(4) || 'Standard' : gameMode;
+  if (!score.score.hasReplay) {
+    return Result.err(
+      new SourceError({
+        message: `ScoreSaber score ${requestedScoreId} has no replay`,
         source: 'scoresaber',
-        label: `ScoreSaber replay ${scoreId}`,
-        operation: 'download-replay',
-      })
-    : Promise.resolve(
-        Result.err(
-          new SourceError({
-            message: 'invalid ScoreSaber score ID',
-            source: 'scoresaber',
-            operation: 'parse-score-id',
-          }),
-        ),
-      );
+        operation: 'validate-score',
+      }),
+    );
+  }
+  const player = score.score.player;
+  return Result.ok({
+    scoreId,
+    hash: score.leaderboard.map.hash,
+    difficulty: score.leaderboard.difficulty.difficulty,
+    characteristic,
+    playerId: player.id,
+    player: {
+      id: player.id,
+      name: player.name,
+      avatar: player.avatar,
+      country: player.country,
+    },
+  });
+}
+
+function replayPlayer(player: PlayerContract, fallback: ScoreSaberReplayPlayer) {
+  return {
+    id: player.id || fallback.id,
+    name: player.name || fallback.name,
+    avatar: player.avatar || fallback.avatar,
+    country: player.country || fallback.country,
+    rank: player.stats.rank > 0 ? player.stats.rank : undefined,
+    countryRank: player.stats.countryRank > 0 ? player.stats.countryRank : undefined,
+  };
 }

@@ -7,7 +7,7 @@ import { LudusPlayState } from './generated/proto/scoresaber/live/v1/common_pb';
 import type { ReplayStreamPacket } from './generated/proto/scoresaber/live/v1/replay_stream_pb';
 import type { LiveMatchRoomState, LiveRoomStreamSnapshot } from './generated/proto/scoresaber/live/v1/room_state_pb';
 import { fetchLiveBrowserSession } from './live-browser-session';
-import { retainedChatMessages, uniqueChatMessages, upsertChatMessage } from './live-chat-state';
+import { dropPendingChatMessages, mergeChatSnapshot, retainedChatMessages, upsertChatMessage } from './live-chat-state';
 import { tickLivePlayback } from './live-playback';
 import { createLiveReplay, liveMapHash } from './live-replay';
 import { applyLiveReplayChunk, applyLiveReplayEnd, applyLiveReplayStates } from './live-replay-stream';
@@ -15,13 +15,16 @@ import {
   acceptLiveReplayPacket,
   applyLivePlaybackBuffer,
   createLiveRuntime,
+  detachAndCloseSocket,
+  initialLiveState,
   maxBufferedPackets,
-  reconnectDelays,
+  reconnectDelayFor,
   replayPacketTargetsPlayer,
   resetLiveStream,
+  sendSocketBytes,
+  type LiveConnectionState,
   type LiveRuntime,
 } from './live-runtime';
-import { initialLiveState } from './live-state';
 import type { LiveExperienceOptions, LiveExperienceState, LiveStatus, LiveTarget } from './live-types';
 import {
   decodeLudusEnvelope,
@@ -50,38 +53,109 @@ export function useLiveConnection(
     runtimeRef.current = runtime;
     setState(initialLiveState);
 
-    function updateConnectionState(status: LiveStatus) {
-      const canChat =
-        runtime.socket?.readyState === WebSocket.OPEN &&
-        runtime.connectionId !== '' &&
-        runtime.sessionPlayerId !== '' &&
-        runtime.targetMatchId !== '';
-      setState((current) =>
-        current.status === status && current.canChat === canChat ? current : { ...current, canChat, status },
+    const playbackActions = {
+      pause: pausePlayback,
+      resume: resumePlayback,
+      seek: (time: number) => {
+        optionsRef.current.transport.seek(Math.max(0, time));
+      },
+      updateStatus: updateConnectionState,
+    };
+
+    void connect();
+    const playbackId = window.setInterval(tickPlayback, 100);
+    return () => {
+      disposed = true;
+      window.clearInterval(playbackId);
+      closeConnection();
+      pausePlayback();
+      if (runtimeRef.current === runtime) runtimeRef.current = null;
+    };
+
+    async function connect() {
+      if (runtimeRef.current !== runtime) return;
+      runtime.connection = { phase: 'connecting', socket: null };
+      updateConnectionState(runtime.reconnectAttempt === 0 ? 'connecting' : 'reconnecting');
+      const browserSession = await fetchLiveBrowserSession(activeTarget);
+      if (disposed) return;
+      const socketResult = Result.try(() => new WebSocket(runtime.websocketUrl));
+      if (socketResult.isErr()) {
+        scheduleReconnect();
+        return;
+      }
+      const socket = socketResult.value;
+      socket.binaryType = 'arraybuffer';
+      runtime.connection = { phase: 'connecting', socket };
+      const playerId = activeTarget.watcherPlayerId ?? browserSession?.playerId;
+      const authToken = activeTarget.authToken ?? browserSession?.authToken;
+      runtime.sessionPlayerId = playerId ?? '';
+      socket.onopen = () => {
+        if (disposed || activeSocket(runtime.connection) !== socket) return;
+        runtime.reconnectAttempt = 0;
+        sendSocketBytes(
+          socket,
+          encodeConnectEnvelope(
+            { authToken, playerId, tournamentId: activeTarget.tournamentId },
+            runtime.outgoingSequence++,
+          ),
+        );
+        updateConnectionState('connecting');
+      };
+      socket.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+        if (!disposed && activeSocket(runtime.connection) === socket) handleEnvelope(event.data);
+      };
+      socket.onerror = () => {
+        if (!disposed && activeSocket(runtime.connection) === socket) updateConnectionState('reconnecting');
+      };
+      socket.onclose = () => {
+        if (disposed || activeSocket(runtime.connection) !== socket) return;
+        scheduleReconnect();
+      };
+    }
+
+    function closeConnection() {
+      const connection = runtime.connection;
+      runtime.connection = { phase: 'idle' };
+      if (connection.phase === 'reconnecting') {
+        window.clearTimeout(connection.timerId);
+      } else if (connection.phase === 'connected') {
+        window.clearTimeout(connection.heartbeatId);
+        detachAndCloseSocket(connection.socket);
+      } else if (connection.phase === 'connecting') {
+        detachAndCloseSocket(connection.socket);
+      }
+    }
+
+    function scheduleReconnect(delayOverride?: number) {
+      if (disposed || runtime.connection.phase === 'reconnecting') return;
+      failPendingChatMessages();
+      closeConnection();
+      const delay = delayOverride ?? reconnectDelayFor(runtime.reconnectAttempt++);
+      updateConnectionState('reconnecting');
+      const timerId = window.setTimeout(
+        () => {
+          void connect();
+        },
+        Math.max(50, delay),
       );
-    }
-
-    function clearHeartbeat() {
-      window.clearTimeout(runtime.heartbeatId);
-      runtime.heartbeatId = 0;
-    }
-
-    function send(bytes: Uint8Array) {
-      const socket = runtime.socket;
-      if (socket?.readyState !== WebSocket.OPEN) return false;
-      const result = Result.try(() => {
-        socket.send(new Uint8Array(bytes));
-      });
-      return result.isOk();
+      runtime.connection = { phase: 'reconnecting', timerId };
     }
 
     function scheduleHeartbeat() {
-      clearHeartbeat();
-      runtime.heartbeatId = window.setTimeout(
+      const connection = runtime.connection;
+      if (connection.phase !== 'connected') return;
+      window.clearTimeout(connection.heartbeatId);
+      connection.heartbeatId = window.setTimeout(
         () => {
-          if (runtime.connectionId !== '') {
-            const sent = send(
-              encodeHeartbeatEnvelope(runtime.lastReceivedSequence, runtime.outgoingSequence++, runtime.connectionId),
+          if (runtime.connection !== connection) return;
+          if (connection.connectionId !== '') {
+            const sent = sendSocketBytes(
+              connection.socket,
+              encodeHeartbeatEnvelope(
+                runtime.lastReceivedSequence,
+                runtime.outgoingSequence++,
+                connection.connectionId,
+              ),
             );
             if (!sent) {
               scheduleReconnect();
@@ -94,27 +168,116 @@ export function useLiveConnection(
       );
     }
 
+    function updateConnectionState(status: LiveStatus) {
+      const connection = runtime.connection;
+      const canChat =
+        connection.phase === 'connected' &&
+        connection.socket.readyState === WebSocket.OPEN &&
+        connection.connectionId !== '' &&
+        runtime.sessionPlayerId !== '' &&
+        runtime.targetMatchId !== '';
+      setState((current) =>
+        current.status === status && current.canChat === canChat ? current : { ...current, canChat, status },
+      );
+    }
+
+    function handleEnvelope(bytes: ArrayBuffer) {
+      const decoded = decodeLudusEnvelope(bytes);
+      if (decoded.isErr()) return;
+      const envelope = decoded.value;
+      if (envelope.sequence > runtime.lastReceivedSequence) runtime.lastReceivedSequence = envelope.sequence;
+      const body = envelope.body;
+      switch (body.case) {
+        case 'connectAccepted': {
+          const socket = activeSocket(runtime.connection);
+          if (socket === null) break;
+          if (runtime.connection.phase === 'connected') window.clearTimeout(runtime.connection.heartbeatId);
+          runtime.connection = {
+            phase: 'connected',
+            socket,
+            connectionId: body.value.connectionId || envelope.connectionId,
+            followed: false,
+            heartbeatId: 0,
+          };
+          runtime.heartbeatIntervalMs = body.value.heartbeatIntervalMs || 5000;
+          runtime.reconnectAttempt = 0;
+          scheduleHeartbeat();
+          sendFollowRequest();
+          break;
+        }
+        case 'roomSnapshot': {
+          const room = body.value.rooms.find(isTargetRoom);
+          if (room === undefined) targetUnavailable();
+          else applyRoomState(room);
+          break;
+        }
+        case 'streamSnapshot': {
+          const room = body.value.rooms.find((candidate) => isTargetRoom(candidate.room));
+          if (room === undefined) targetUnavailable();
+          else applyStreamRoom(room);
+          break;
+        }
+        case 'replayPacket':
+          applyReplayPacket(body.value);
+          break;
+        case 'chatMessage':
+          addChatMessage(body.value);
+          break;
+        case 'chatSnapshot':
+          if (body.value.matchId !== runtime.targetMatchId) break;
+          setState((current) => ({
+            ...current,
+            messages: mergeChatSnapshot(current.messages, body.value.messages, runtime.pendingChatMessageIds),
+          }));
+          break;
+        case 'roomContextUpdated':
+          updateConnectionState('waiting');
+          break;
+        case 'reconnectRequested':
+          runtime.websocketUrl = ludusWebSocketUrl(body.value.websocketUrl);
+          scheduleReconnect(body.value.retryAfterMs);
+          break;
+        case 'error': {
+          const failedChatMessageId = runtime.pendingChatMessageIds.shift();
+          setState((current) => ({
+            ...current,
+            chatError: current.chatError || failedChatMessageId !== undefined,
+            messages:
+              failedChatMessageId === undefined
+                ? current.messages
+                : current.messages.filter((message) => message.messageId !== failedChatMessageId),
+            pendingChatMessageIds: [...runtime.pendingChatMessageIds],
+            status: body.value.retryable ? current.status : 'error',
+          }));
+          break;
+        }
+      }
+    }
+
     function sendFollowRequest() {
+      const connection = runtime.connection;
       if (
-        runtime.followRequested ||
-        runtime.targetMatchId === '' ||
-        runtime.connectionId === '' ||
-        runtime.socket?.readyState !== WebSocket.OPEN
-      )
+        connection.phase !== 'connected' ||
+        connection.followed ||
+        connection.connectionId === '' ||
+        runtime.targetMatchId === ''
+      ) {
         return;
-      const sent = send(
+      }
+      const sent = sendSocketBytes(
+        connection.socket,
         encodeFollowRoomEnvelope(
           runtime.targetMatchId,
           activeTarget.playerId,
           runtime.outgoingSequence++,
-          runtime.connectionId,
+          connection.connectionId,
         ),
       );
       if (!sent) {
         scheduleReconnect();
         return;
       }
-      runtime.followRequested = true;
+      connection.followed = true;
       updateConnectionState('waiting');
     }
 
@@ -122,7 +285,7 @@ export function useLiveConnection(
       if (activeTarget.roomId === undefined || room.roomId !== activeTarget.roomId || room.matchId === '') return;
       if (runtime.targetMatchId === room.matchId) return;
       runtime.targetMatchId = room.matchId;
-      runtime.followRequested = false;
+      if (runtime.connection.phase === 'connected') runtime.connection.followed = false;
       runtime.pendingChatMessageIds = [];
       setState((current) => ({ ...current, chatError: false, messages: [], pendingChatMessageIds: [] }));
       sendFollowRequest();
@@ -149,53 +312,21 @@ export function useLiveConnection(
         runtime.streamEnding = true;
         pausePlayback();
         updateConnectionState('waiting');
-      } else if (runtime.replay === null && player?.playState === LudusPlayState.PAUSED)
+      } else if (runtime.replay === null && player?.playState === LudusPlayState.PAUSED) {
         updateConnectionState('paused');
-      else if (runtime.replay === null) updateConnectionState('waiting');
-    }
-
-    function beginReplayStream(packet: ReplayStreamPacket) {
-      const start = packet.body.case === 'start' ? packet.body.value : undefined;
-      if (start === undefined || !replayPacketTargetsPlayer(packet, activeTarget.playerId)) return;
-      if (runtime.replay !== null && runtime.currentStreamId === packet.streamId) return;
-      const buffered = runtime.bufferedPackets;
-      resetLiveStream(runtime);
-      runtime.currentStreamId = packet.streamId;
-      const replay = createLiveReplay(start);
-      runtime.replay = replay;
-      runtime.playbackRate = replay.metadata.songSpeed && replay.metadata.songSpeed > 0 ? replay.metadata.songSpeed : 1;
-      const hash = liveMapHash(start);
-      if (!/^[0-9A-F]{40}$/.test(hash)) {
-        updateConnectionState('error');
-        return;
-      }
-      updateConnectionState(optionsRef.current.hasLiveMap(hash) ? 'buffering' : 'loading');
-      void loadReplayMap();
-
-      async function loadReplayMap() {
-        const result = await optionsRef.current.loadLiveReplay(hash, replay);
-        if (disposed || runtime.replay !== replay) return;
-        if (result.isErr()) {
-          updateConnectionState('error');
-          return;
-        }
-        runtime.mapLoaded = true;
-        runtime.playbackAttemptPending = true;
-        updateConnectionState('buffering');
-        tickPlayback();
-      }
-      for (const queued of buffered) {
-        if (queued.streamId === packet.streamId && queued.body.case === 'chunk') applyReplayPacket(queued, true);
-      }
-      runtime.bufferedPackets = [];
-    }
-
-    function handleReplayEnd(packet: ReplayStreamPacket, deferPlaybackAttempt: boolean) {
-      if (applyLiveReplayEnd(runtime, packet) === 'waiting') {
-        pausePlayback();
+      } else if (runtime.replay === null) {
         updateConnectionState('waiting');
       }
-      if (!deferPlaybackAttempt) tickPlayback();
+    }
+
+    function applyStreamRoom(room: LiveRoomStreamSnapshot) {
+      if (room.room !== undefined) applyRoomState(room.room);
+      applyLivePlaybackBuffer(runtime, room.playbackBuffer);
+      for (const packet of room.replayPackets) applyReplayPacket(packet, true);
+      applyLiveReplayStates(runtime, room.replayStates, activeTarget.playerId, () => {
+        optionsRef.current.appendReplayNoteEvents([]);
+      });
+      tickPlayback();
     }
 
     function applyReplayPacket(packet: ReplayStreamPacket, deferPlaybackAttempt = false) {
@@ -223,17 +354,49 @@ export function useLiveConnection(
         }
         return;
       }
-      if (packet.body.case === 'end') handleReplayEnd(packet, deferPlaybackAttempt);
+      if (packet.body.case === 'end') {
+        if (applyLiveReplayEnd(runtime, packet) === 'waiting') {
+          pausePlayback();
+          updateConnectionState('waiting');
+        }
+        if (!deferPlaybackAttempt) tickPlayback();
+      }
     }
 
-    function applyStreamRoom(room: LiveRoomStreamSnapshot) {
-      if (room.room !== undefined) applyRoomState(room.room);
-      applyLivePlaybackBuffer(runtime, room.playbackBuffer);
-      for (const packet of room.replayPackets) applyReplayPacket(packet, true);
-      applyLiveReplayStates(runtime, room.replayStates, activeTarget.playerId, () => {
-        optionsRef.current.appendReplayNoteEvents([]);
-      });
-      tickPlayback();
+    function beginReplayStream(packet: ReplayStreamPacket) {
+      const start = packet.body.case === 'start' ? packet.body.value : undefined;
+      if (start === undefined || !replayPacketTargetsPlayer(packet, activeTarget.playerId)) return;
+      if (runtime.replay !== null && runtime.currentStreamId === packet.streamId) return;
+      const buffered = runtime.bufferedPackets;
+      resetLiveStream(runtime);
+      runtime.currentStreamId = packet.streamId;
+      const replay = createLiveReplay(start);
+      runtime.replay = replay;
+      runtime.playbackRate = replay.metadata.songSpeed && replay.metadata.songSpeed > 0 ? replay.metadata.songSpeed : 1;
+      const hash = liveMapHash(start);
+      if (!/^[0-9A-F]{40}$/.test(hash)) {
+        updateConnectionState('error');
+        return;
+      }
+      updateConnectionState(optionsRef.current.hasLiveMap(hash) ? 'buffering' : 'loading');
+      void loadReplayMap();
+      for (const queued of buffered) {
+        if (queued.streamId === packet.streamId && queued.body.case === 'chunk') applyReplayPacket(queued, true);
+      }
+      runtime.bufferedPackets = [];
+
+      async function loadReplayMap() {
+        const result = await optionsRef.current.loadLiveReplay(hash, replay);
+        if (disposed || runtime.replay !== replay) return;
+        if (result.isErr()) {
+          updateConnectionState('error');
+          return;
+        }
+        runtime.mapLoaded = true;
+        runtime.playbackAttemptPending = true;
+        updateConnectionState('buffering');
+        tickPlayback();
+      }
     }
 
     function addChatMessage(message: LiveChatMessage) {
@@ -254,162 +417,21 @@ export function useLiveConnection(
       }));
     }
 
-    function targetUnavailable() {
-      setState((current) => ({ ...current, playState: LudusPlayState.UNSPECIFIED, viewerCount: null }));
-      updateConnectionState('waiting');
-    }
-
-    function handleEnvelope(bytes: ArrayBuffer) {
-      const decoded = decodeLudusEnvelope(bytes);
-      if (decoded.isErr()) return;
-      const envelope = decoded.value;
-      if (envelope.sequence > runtime.lastReceivedSequence) runtime.lastReceivedSequence = envelope.sequence;
-      const body = envelope.body;
-      switch (body.case) {
-        case 'connectAccepted':
-          runtime.connectionId = body.value.connectionId || envelope.connectionId;
-          runtime.heartbeatIntervalMs = body.value.heartbeatIntervalMs || 5000;
-          runtime.followRequested = false;
-          runtime.reconnectAttempt = 0;
-          scheduleHeartbeat();
-          sendFollowRequest();
-          break;
-        case 'roomSnapshot': {
-          const room = body.value.rooms.find(isTargetRoom);
-          if (room === undefined) targetUnavailable();
-          else applyRoomState(room);
-          break;
-        }
-        case 'streamSnapshot': {
-          const room = body.value.rooms.find((candidate) => isTargetRoom(candidate.room));
-          if (room === undefined) targetUnavailable();
-          else applyStreamRoom(room);
-          break;
-        }
-        case 'replayPacket':
-          applyReplayPacket(body.value);
-          break;
-        case 'chatMessage':
-          addChatMessage(body.value);
-          break;
-        case 'chatSnapshot':
-          if (body.value.matchId !== runtime.targetMatchId) break;
-          setState((current) => ({
-            ...current,
-            messages: uniqueChatMessages(
-              [
-                ...body.value.messages,
-                ...current.messages.filter((message) => runtime.pendingChatMessageIds.includes(message.messageId)),
-              ],
-              retainedChatMessages + runtime.pendingChatMessageIds.length,
-            ),
-          }));
-          break;
-        case 'roomContextUpdated':
-          updateConnectionState('waiting');
-          break;
-        case 'reconnectRequested':
-          runtime.websocketUrl = ludusWebSocketUrl(body.value.websocketUrl);
-          scheduleReconnect(body.value.retryAfterMs);
-          break;
-        case 'error': {
-          const failedChatMessageId = runtime.pendingChatMessageIds.shift();
-          setState((current) => ({
-            ...current,
-            chatError: current.chatError || failedChatMessageId !== undefined,
-            messages:
-              failedChatMessageId === undefined
-                ? current.messages
-                : current.messages.filter((message) => message.messageId !== failedChatMessageId),
-            pendingChatMessageIds: [...runtime.pendingChatMessageIds],
-            status: body.value.retryable ? current.status : 'error',
-          }));
-          break;
-        }
-      }
-    }
-
-    function closeSocket() {
-      clearHeartbeat();
-      const socket = runtime.socket;
-      runtime.socket = null;
-      runtime.connectionId = '';
-      runtime.followRequested = false;
-      if (socket !== null) {
-        socket.onopen = null;
-        socket.onmessage = null;
-        socket.onerror = null;
-        socket.onclose = null;
-        socket.close();
-      }
-    }
-
     function failPendingChatMessages() {
       if (runtime.pendingChatMessageIds.length === 0) return;
-      const pending = new Set(runtime.pendingChatMessageIds);
+      const pending = runtime.pendingChatMessageIds;
       runtime.pendingChatMessageIds = [];
       setState((current) => ({
         ...current,
         chatError: true,
-        messages: current.messages.filter((message) => !pending.has(message.messageId)),
+        messages: dropPendingChatMessages(current.messages, pending),
         pendingChatMessageIds: [],
       }));
     }
 
-    function scheduleReconnect(delayOverride?: number) {
-      if (disposed || runtime.reconnectId !== 0) return;
-      failPendingChatMessages();
-      closeSocket();
-      const delay =
-        delayOverride ?? reconnectDelays[Math.min(runtime.reconnectAttempt++, reconnectDelays.length - 1)] ?? 10_000;
-      updateConnectionState('reconnecting');
-      runtime.reconnectId = window.setTimeout(
-        () => {
-          runtime.reconnectId = 0;
-          void connect();
-        },
-        Math.max(50, delay),
-      );
-    }
-
-    async function connect() {
-      if (runtimeRef.current !== runtime) return;
-      updateConnectionState(runtime.reconnectAttempt === 0 ? 'connecting' : 'reconnecting');
-      const browserSession = await fetchLiveBrowserSession(activeTarget);
-      if (disposed) return;
-      const socketResult = Result.try(() => new WebSocket(runtime.websocketUrl));
-      if (socketResult.isErr()) {
-        scheduleReconnect();
-        return;
-      }
-      const socket = socketResult.value;
-      socket.binaryType = 'arraybuffer';
-      runtime.socket = socket;
-      const playerId = activeTarget.watcherPlayerId ?? browserSession?.playerId;
-      const authToken = activeTarget.authToken ?? browserSession?.authToken;
-      runtime.sessionPlayerId = playerId ?? '';
-      socket.onopen = () => {
-        if (disposed || runtime.socket !== socket) return;
-        runtime.reconnectAttempt = 0;
-        send(
-          encodeConnectEnvelope(
-            { authToken, playerId, tournamentId: activeTarget.tournamentId },
-            runtime.outgoingSequence++,
-          ),
-        );
-        updateConnectionState('connecting');
-      };
-      socket.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-        if (!disposed && runtime.socket === socket) handleEnvelope(event.data);
-      };
-      socket.onerror = () => {
-        if (!disposed && runtime.socket === socket) updateConnectionState('reconnecting');
-      };
-      socket.onclose = () => {
-        if (disposed || runtime.socket !== socket) return;
-        runtime.socket = null;
-        scheduleReconnect();
-      };
+    function targetUnavailable() {
+      setState((current) => ({ ...current, playState: LudusPlayState.UNSPECIFIED, viewerCount: null }));
+      updateConnectionState('waiting');
     }
 
     function pausePlayback() {
@@ -428,32 +450,10 @@ export function useLiveConnection(
       return clock.isPlaying();
     }
 
-    function seekPlayback(time: number) {
-      optionsRef.current.transport.seek(Math.max(0, time));
-    }
-
-    const playbackActions = {
-      pause: pausePlayback,
-      resume: resumePlayback,
-      seek: seekPlayback,
-      updateStatus: updateConnectionState,
-    };
-
     function tickPlayback() {
       const transport = optionsRef.current.transport;
       tickLivePlayback(runtime, transport.clockRef.current, optionsRef.current.selectedKey, playbackActions);
     }
-
-    void connect();
-    const playbackId = window.setInterval(tickPlayback, 100);
-    return () => {
-      disposed = true;
-      window.clearInterval(playbackId);
-      window.clearTimeout(runtime.reconnectId);
-      closeSocket();
-      pausePlayback();
-      if (runtimeRef.current === runtime) runtimeRef.current = null;
-    };
   }, [
     target?.authToken,
     target?.matchId,
@@ -462,4 +462,8 @@ export function useLiveConnection(
     target?.tournamentId,
     target?.watcherPlayerId,
   ]);
+}
+
+function activeSocket(connection: LiveConnectionState) {
+  return connection.phase === 'connecting' || connection.phase === 'connected' ? connection.socket : null;
 }

@@ -35,14 +35,17 @@ export function cutAngleTolerance(modifiers: readonly string[]) {
   return modifiers.includes('SA') ? 40 : 60;
 }
 
-function rotate({ x, y, z, w }: ReplayQuaternion, vector: ReplayVector3): ReplayVector3 {
-  const tx = 2 * (y * vector.z - z * vector.y);
-  const ty = 2 * (z * vector.x - x * vector.z);
-  const tz = 2 * (x * vector.y - y * vector.x);
+export function cutSlice(note: ReplayNoteEvent, tolerance: number): CutSlice | null {
+  const rotation = note.noteRotation;
+  if (rotation === undefined) return null;
+  const limitAngle = arrowAngle + (note.cutDirectionDeviation < 0 ? -tolerance : tolerance);
   return {
-    x: vector.x + w * tx + (y * tz - z * ty),
-    y: vector.y + w * ty + (z * tx - x * tz),
-    z: vector.z + w * tz + (x * ty - y * tx),
+    time: note.time,
+    slice: segment(note.cutPoint, rotation, arrowAngle + note.cutDirectionDeviation, sliceHalfLength),
+    limit:
+      note.noteId.cutDirection === anyCutDirection
+        ? null
+        : segment(note.cutPoint, rotation, limitAngle, limitHalfLength),
   };
 }
 
@@ -58,16 +61,13 @@ function segment(center: ReplayVector3, rotation: ReplayQuaternion, angleDeg: nu
   ];
 }
 
-export function cutSlice(note: ReplayNoteEvent, tolerance: number): CutSlice | null {
-  const rotation = note.noteRotation;
-  if (rotation === undefined) return null;
-  const limitAngle = arrowAngle + (note.cutDirectionDeviation < 0 ? -tolerance : tolerance);
+function rotate({ x, y, z, w }: ReplayQuaternion, vector: ReplayVector3): ReplayVector3 {
+  const tx = 2 * (y * vector.z - z * vector.y);
+  const ty = 2 * (z * vector.x - x * vector.z);
+  const tz = 2 * (x * vector.y - y * vector.x);
   return {
-    time: note.time,
-    slice: segment(note.cutPoint, rotation, arrowAngle + note.cutDirectionDeviation, sliceHalfLength),
-    limit:
-      note.noteId.cutDirection === anyCutDirection
-        ? null
-        : segment(note.cutPoint, rotation, limitAngle, limitHalfLength),
+    x: vector.x + w * tx + (y * tz - z * ty),
+    y: vector.y + w * ty + (z * tx - x * tz),
+    z: vector.z + w * tz + (x * ty - y * tx),
   };
 }

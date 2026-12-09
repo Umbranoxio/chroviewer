@@ -38,22 +38,17 @@ interface UseViewerFileSourceOptions {
   onSourceLoaded: () => void;
 }
 
-const legacyDifficultyRanks = new Map(
-  Object.entries({
-    easy: 1,
-    normal: 3,
-    hard: 5,
-    expert: 7,
-    expertplus: 9,
-  }),
-);
+const legacyDifficultyRanks = new Map([
+  ['easy', 1],
+  ['normal', 3],
+  ['hard', 5],
+  ['expert', 7],
+  ['expertplus', 9],
+]);
 
 function legacyMetadataFromFilename(name: string) {
-  const match = /-([^-]+)-([^-]+)-([0-9a-f]{40})\.dat$/i.exec(name);
-  if (match === null) return null;
-  const difficulty = legacyDifficultyRanks.get(match[1]?.toLowerCase() ?? '');
-  const characteristic = match[2];
-  const hash = match[3];
+  const [, difficultyName, characteristic, hash] = /-([^-]+)-([^-]+)-([0-9a-f]{40})\.dat$/i.exec(name) ?? [];
+  const difficulty = legacyDifficultyRanks.get(difficultyName?.toLowerCase() ?? '');
   return difficulty === undefined || characteristic === undefined || hash === undefined
     ? null
     : { difficulty, characteristic, hash };
@@ -82,10 +77,16 @@ export function useViewerFileSource({
   const [sourceLink, setSourceLink] = useState<ViewerSourceLink | null>(null);
   const [replayPlayer, setReplayPlayer] = useState<ScoreSaberReplayPlayer | null>(null);
 
-  function revokeCover() {
-    if (coverUrlRef.current === null) return;
-    URL.revokeObjectURL(coverUrlRef.current);
+  function clearCover() {
+    if (coverUrlRef.current !== null) URL.revokeObjectURL(coverUrlRef.current);
     coverUrlRef.current = null;
+    setCoverUrl(null);
+  }
+
+  function clearMap() {
+    setMapMeta(null);
+    setRows([]);
+    clearCover();
   }
 
   useEffect(() => {
@@ -95,7 +96,7 @@ export function useViewerFileSource({
       sourceGenerationRef.current++;
       parser.dispose();
       parserRef.current = null;
-      revokeCover();
+      clearCover();
     };
   }, []);
 
@@ -161,8 +162,7 @@ export function useViewerFileSource({
     setReplayPlayer(context.player ?? fallbackPlayer);
     setMapIdentity(null);
     onClearViewer();
-    revokeCover();
-    setCoverUrl(null);
+    clearCover();
     if (!files.some((file) => file.name.toLowerCase() === 'info.dat')) {
       return Result.err(
         new SourceError({
@@ -185,10 +185,7 @@ export function useViewerFileSource({
     });
     if (!isSourceRequestCurrent(requestId)) return Result.ok([]);
     if (mapPackage.isErr()) {
-      setMapMeta(null);
-      setRows([]);
-      revokeCover();
-      setCoverUrl(null);
+      clearMap();
       return Result.err(mapPackage.error);
     }
     setMapMeta(mapPackage.value.mapMeta);
@@ -211,17 +208,14 @@ export function useViewerFileSource({
     pendingSharedViewRef.current = null;
     replayRef.current = null;
     audioDataRef.current = null;
-    setMapMeta(null);
+    clearMap();
     setSongBpm(0);
-    setRows([]);
     setMapIdentity(null);
     setShareScoreId(null);
     setShareScoreIdBL(null);
     setSourceLink(null);
     setReplayPlayer(null);
     onClearViewer();
-    revokeCover();
-    setCoverUrl(null);
   }
 
   async function loadFiles(
@@ -240,52 +234,46 @@ export function useViewerFileSource({
       let identity: MapIdentity | undefined;
       for (const file of files) {
         if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
+        if (!/\.(zip|dat|bsor)$/i.test(file.name)) {
+          sourceFiles.push(file);
+          continue;
+        }
+        const data = yield* Result.await(
+          Result.tryPromise({
+            try: () => file.arrayBuffer(),
+            catch: (cause) =>
+              sourceError(cause, {
+                message: `${file.name} could not be read`,
+                source: 'local',
+                operation: 'read-local-file',
+              }),
+          }),
+        );
+        if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
+        const bytes = new Uint8Array(data);
         if (/\.zip$/i.test(file.name)) {
-          const data = yield* Result.await(
-            Result.tryPromise({
-              try: () => file.arrayBuffer(),
-              catch: (cause) =>
-                sourceError(cause, {
-                  message: `${file.name} could not be read`,
-                  source: 'local',
-                  operation: 'read-local-file',
-                }),
-            }),
-          );
-          if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-          const archive = yield* Result.await(extractMapArchive(new Uint8Array(data)));
+          const archive = yield* Result.await(extractMapArchive(bytes));
           if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
           sourceFiles.push(...archive);
-        } else if (/\.(dat|bsor)$/i.test(file.name)) {
-          const data = yield* Result.await(
-            Result.tryPromise({
-              try: () => file.arrayBuffer(),
-              catch: (cause) =>
-                sourceError(cause, {
-                  message: `${file.name} could not be read`,
-                  source: 'local',
-                  operation: 'read-local-file',
-                }),
+          continue;
+        }
+        if (!isScoreSaberReplay(bytes) && !isBeatLeaderReplay(bytes)) {
+          sourceFiles.push(file);
+          continue;
+        }
+        if (replay !== null) {
+          return Result.err(
+            new SourceError({
+              message: t('errors.oneReplay'),
+              source: 'local',
+              operation: 'validate-replay-files',
             }),
           );
-          if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-          const bytes = new Uint8Array(data);
-          if (isScoreSaberReplay(bytes) || isBeatLeaderReplay(bytes)) {
-            if (replay !== null) {
-              return Result.err(
-                new SourceError({
-                  message: t('errors.oneReplay'),
-                  source: 'local',
-                  operation: 'validate-replay-files',
-                }),
-              );
-            }
-            replay = yield* Result.await(parseReplay(data));
-            if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-            const legacyMetadata = legacyMetadataFromFilename(file.name);
-            if (legacyMetadata !== null) applyLegacyScoreSaberMetadata(replay, legacyMetadata);
-          } else sourceFiles.push(file);
-        } else sourceFiles.push(file);
+        }
+        replay = yield* Result.await(parseReplay(data));
+        if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
+        const legacyMetadata = legacyMetadataFromFilename(file.name);
+        if (legacyMetadata !== null) applyLegacyScoreSaberMetadata(replay, legacyMetadata);
       }
       if (replay !== null && sourceFiles.length === 0) {
         const hash = replayMapHash(replay);
@@ -310,10 +298,7 @@ export function useViewerFileSource({
     });
     if (result.isErr() && isSourceRequestCurrent(requestId)) {
       pendingSharedViewRef.current = null;
-      setMapMeta(null);
-      setRows([]);
-      revokeCover();
-      setCoverUrl(null);
+      clearMap();
       const fallback =
         result.error.source === 'beatsaver' || result.error.source === 'scoresaber'
           ? t('errors.failedSource')

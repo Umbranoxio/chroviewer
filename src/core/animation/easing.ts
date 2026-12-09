@@ -1,16 +1,5 @@
 const halfPi = Math.PI / 2;
 
-function easeOutBounce(value: number) {
-  const first = (121 / 16) * value * value;
-  const secondValue = value - 6 / 11;
-  const second = (363 / 40) * secondValue * secondValue + 7 / 10;
-  const thirdValue = value - 179 / 220;
-  const third = (4356 / 361) * thirdValue * thirdValue + 91 / 100;
-  const fourthValue = value - 19 / 20;
-  const fourth = (54 / 5) * fourthValue * fourthValue + 973 / 1000;
-  return Math.min(first, second, third, fourth);
-}
-
 export function easing(value: number, name: string | undefined) {
   switch (name) {
     case 'easeStep':
@@ -104,4 +93,15 @@ export function easing(value: number, name: string | undefined) {
     default:
       return value;
   }
+}
+
+function easeOutBounce(value: number) {
+  const first = (121 / 16) * value * value;
+  const secondValue = value - 6 / 11;
+  const second = (363 / 40) * secondValue * secondValue + 7 / 10;
+  const thirdValue = value - 179 / 220;
+  const third = (4356 / 361) * thirdValue * thirdValue + 91 / 100;
+  const fourthValue = value - 19 / 20;
+  const fourth = (54 / 5) * fourthValue * fourthValue + 973 / 1000;
+  return Math.min(first, second, third, fourth);
 }

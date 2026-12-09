@@ -1,10 +1,13 @@
+import { Result } from 'better-result';
+
 import type { SongClock } from '../../core/clock/song-clock';
 import type { Replay } from '../../core/replay/types';
 import { env } from '../../env';
+import { LudusPlayState } from './generated/proto/scoresaber/live/v1/common_pb';
 import type { ReplayStreamPacket } from './generated/proto/scoresaber/live/v1/replay_stream_pb';
 import type { LivePlaybackBuffer } from './generated/proto/scoresaber/live/v1/room_state_pb';
 import type { ScheduledReplayPause } from './live-playback';
-import type { LiveTarget } from './live-types';
+import type { LiveExperienceState, LiveTarget } from './live-types';
 import { ludusWebSocketUrl } from './ludus-protocol';
 
 export const reconnectDelays = [500, 1000, 2000, 4000, 8000, 10_000];
@@ -12,12 +15,27 @@ export const maxBufferedPackets = 240;
 
 const retainedHistorySeconds = 30;
 
+export const initialLiveState: LiveExperienceState = {
+  audioBlocked: false,
+  canChat: false,
+  chatError: false,
+  messages: [],
+  pendingChatMessageIds: [],
+  playState: LudusPlayState.UNSPECIFIED,
+  status: 'connecting',
+  viewerCount: null,
+};
+
+export type LiveConnectionState =
+  | { phase: 'idle' }
+  | { phase: 'connecting'; socket: WebSocket | null }
+  | { phase: 'connected'; socket: WebSocket; connectionId: string; followed: boolean; heartbeatId: number }
+  | { phase: 'reconnecting'; timerId: number };
+
 export interface LiveRuntime {
   bufferedPackets: ReplayStreamPacket[];
-  connectionId: string;
+  connection: LiveConnectionState;
   currentStreamId: string;
-  followRequested: boolean;
-  heartbeatId: number;
   heartbeatIntervalMs: number;
   lastPlaybackDelayIncreaseAt: number;
   lastPruneAt: number;
@@ -29,20 +47,18 @@ export interface LiveRuntime {
   outgoingSequence: bigint;
   pendingChatMessageIds: string[];
   pendingPauseEvents: ScheduledReplayPause[];
-  playbackDelay: number;
+  playbackAttemptPending: boolean;
   playbackClock: SongClock | null;
+  playbackDelay: number;
   playbackMaxDelay: number;
   playbackMinDelay: number;
   playbackRate: number;
-  playbackAttemptPending: boolean;
   playbackRecommendedDelay: number;
   playbackStarted: boolean;
-  reconnectAttempt: number;
-  reconnectId: number;
   receivedPoseFrameCount: number;
+  reconnectAttempt: number;
   replay: Replay | null;
   sessionPlayerId: string;
-  socket: WebSocket | null;
   streamEnding: boolean;
   streamPaused: boolean;
   targetMatchId: string;
@@ -52,10 +68,8 @@ export interface LiveRuntime {
 export function createLiveRuntime(target: LiveTarget): LiveRuntime {
   return {
     bufferedPackets: [],
-    connectionId: '',
+    connection: { phase: 'idle' },
     currentStreamId: '',
-    followRequested: false,
-    heartbeatId: 0,
     heartbeatIntervalMs: 5000,
     lastPlaybackDelayIncreaseAt: Number.NEGATIVE_INFINITY,
     lastPruneAt: 0,
@@ -67,25 +81,43 @@ export function createLiveRuntime(target: LiveTarget): LiveRuntime {
     outgoingSequence: 1n,
     pendingChatMessageIds: [],
     pendingPauseEvents: [],
-    playbackDelay: 1,
+    playbackAttemptPending: false,
     playbackClock: null,
+    playbackDelay: 1,
     playbackMaxDelay: 6,
     playbackMinDelay: 1,
     playbackRate: 1,
-    playbackAttemptPending: false,
     playbackRecommendedDelay: 1.5,
     playbackStarted: false,
-    reconnectAttempt: 0,
-    reconnectId: 0,
     receivedPoseFrameCount: 0,
+    reconnectAttempt: 0,
     replay: null,
     sessionPlayerId: target.watcherPlayerId ?? '',
-    socket: null,
     streamEnding: false,
     streamPaused: false,
     targetMatchId: target.matchId ?? (target.roomId === undefined ? `player:${target.playerId}` : ''),
     websocketUrl: ludusWebSocketUrl(env.VITE_LUDUS_URL),
   };
+}
+
+export function reconnectDelayFor(attempt: number) {
+  return reconnectDelays[Math.min(attempt, reconnectDelays.length - 1)] ?? 10_000;
+}
+
+export function sendSocketBytes(socket: WebSocket | null, bytes: Uint8Array<ArrayBuffer>) {
+  if (socket?.readyState !== WebSocket.OPEN) return false;
+  return Result.try(() => {
+    socket.send(bytes);
+  }).isOk();
+}
+
+export function detachAndCloseSocket(socket: WebSocket | null) {
+  if (socket === null) return;
+  socket.onopen = null;
+  socket.onmessage = null;
+  socket.onerror = null;
+  socket.onclose = null;
+  socket.close();
 }
 
 export function applyLivePlaybackBuffer(runtime: LiveRuntime, buffer: LivePlaybackBuffer | undefined) {

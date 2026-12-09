@@ -266,6 +266,12 @@ export interface InfoColorScheme {
 
 export type DifficultyRank = 1 | 3 | 5 | 7 | 9;
 
+export function parseInfo(text: string): MapInfo {
+  const input = beatSaberJsonTextSchema.parse(text);
+  const version = infoVersionSchema.parse(input);
+  return (version.version ?? version._version ?? '').startsWith('4') ? parseV4Info(input) : parseV2Info(input);
+}
+
 export function difficultyRank(difficulty: string): DifficultyRank | -1 {
   switch (difficulty) {
     case 'ExpertPlus':
@@ -336,49 +342,6 @@ export function colorSchemeForDifficulty(info: MapInfo, difficulty: InfoDifficul
     environmentWhiteBoost: selected?.environmentWhiteBoost ?? DEFAULT_COLORS.environmentWhiteBoost,
     customColors: difficulty.customColors,
   };
-}
-
-function htmlColor(value: string): Rgb {
-  const hex = value.replace(/^#/, '');
-  if (!/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(hex)) return [0, 0, 0];
-  return [
-    Number.parseInt(hex.slice(0, 2), 16) / 255,
-    Number.parseInt(hex.slice(2, 4), 16) / 255,
-    Number.parseInt(hex.slice(4, 6), 16) / 255,
-  ];
-}
-
-function customColors(data: V2CustomData | V4CustomData | undefined): LegacyColorOverrides | undefined {
-  if (data === undefined) return undefined;
-  const v2 = '_difficultyLabel' in data;
-  const colors: LegacyColorOverrides = v2
-    ? {
-        leftNote: data._colorLeft,
-        rightNote: data._colorRight,
-        obstacle: data._obstacleColor,
-        environmentLeft: data._envColorLeft,
-        environmentRight: data._envColorRight,
-        environmentWhite: data._envColorWhite,
-        environmentLeftBoost: data._envColorLeftBoost,
-        environmentRightBoost: data._envColorRightBoost,
-        environmentWhiteBoost: data._envColorWhiteBoost,
-      }
-    : {
-        leftNote: data.colorLeft,
-        rightNote: data.colorRight,
-        obstacle: data.obstacleColor,
-        environmentLeft: data.envColorLeft,
-        environmentRight: data.envColorRight,
-        environmentWhite: data.envColorWhite,
-        environmentLeftBoost: data.envColorLeftBoost,
-        environmentRightBoost: data.envColorRightBoost,
-        environmentWhiteBoost: data.envColorWhiteBoost,
-      };
-  return Object.values(colors).some((color) => color !== undefined) ? colors : undefined;
-}
-
-function environmentRemoval(data: V2CustomData | V4CustomData | undefined) {
-  return (data?._environmentRemoval ?? data?.environmentRemoval ?? []).filter(Boolean);
 }
 
 function parseV2Info(input: BeatSaberJsonValue): MapInfo {
@@ -515,8 +478,45 @@ function parseV4Info(input: BeatSaberJsonValue): MapInfo {
   };
 }
 
-export function parseInfo(text: string): MapInfo {
-  const input = beatSaberJsonTextSchema.parse(text);
-  const version = infoVersionSchema.parse(input);
-  return (version.version ?? version._version ?? '').startsWith('4') ? parseV4Info(input) : parseV2Info(input);
+function customColors(data: V2CustomData | V4CustomData | undefined): LegacyColorOverrides | undefined {
+  if (data === undefined) return undefined;
+  const v2 = '_difficultyLabel' in data;
+  const colors: LegacyColorOverrides = v2
+    ? {
+        leftNote: data._colorLeft,
+        rightNote: data._colorRight,
+        obstacle: data._obstacleColor,
+        environmentLeft: data._envColorLeft,
+        environmentRight: data._envColorRight,
+        environmentWhite: data._envColorWhite,
+        environmentLeftBoost: data._envColorLeftBoost,
+        environmentRightBoost: data._envColorRightBoost,
+        environmentWhiteBoost: data._envColorWhiteBoost,
+      }
+    : {
+        leftNote: data.colorLeft,
+        rightNote: data.colorRight,
+        obstacle: data.obstacleColor,
+        environmentLeft: data.envColorLeft,
+        environmentRight: data.envColorRight,
+        environmentWhite: data.envColorWhite,
+        environmentLeftBoost: data.envColorLeftBoost,
+        environmentRightBoost: data.envColorRightBoost,
+        environmentWhiteBoost: data.envColorWhiteBoost,
+      };
+  return Object.values(colors).some((color) => color !== undefined) ? colors : undefined;
+}
+
+function environmentRemoval(data: V2CustomData | V4CustomData | undefined) {
+  return (data?._environmentRemoval ?? data?.environmentRemoval ?? []).filter(Boolean);
+}
+
+function htmlColor(value: string): Rgb {
+  const hex = value.replace(/^#/, '');
+  if (!/^[0-9a-f]{6}([0-9a-f]{2})?$/i.test(hex)) return [0, 0, 0];
+  return [
+    Number.parseInt(hex.slice(0, 2), 16) / 255,
+    Number.parseInt(hex.slice(2, 4), 16) / 255,
+    Number.parseInt(hex.slice(4, 6), 16) / 255,
+  ];
 }

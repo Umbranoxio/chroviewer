@@ -22,7 +22,7 @@ const tekoFontUrl = `${import.meta.env.BASE_URL}fonts/teko-medium.ttf`;
 const hudTextMaterials = new WeakMap<Text, MeshBasicMaterial>();
 export const flyingScoreBloomAlpha = 0.55;
 
-export function fixedHudMaterial(opacity = 1, color: ColorRepresentation = 0xffffff) {
+function fixedHudMaterial(opacity = 1, color: ColorRepresentation = 0xffffff) {
   const material = new MeshBasicMaterial({
     color,
     transparent: true,

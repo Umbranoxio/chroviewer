@@ -31,17 +31,6 @@ export function createBpmConverter(events: BpmEvent[], songBpm: number): (jsonTi
   };
 }
 
-function customEventDuration(events: readonly BpmEvent[], jsonTime: number, duration: number, songBpm: number) {
-  let low = 0;
-  let high = events.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if ((events[middle]?.jsonTime ?? Infinity) <= jsonTime) low = middle + 1;
-    else high = middle;
-  }
-  return duration * (songBpm / (events[low - 1]?.bpm ?? songBpm));
-}
-
 export function secondsToSongBpmTime(seconds: number, songBpm: number): number {
   return (songBpm / 60) * seconds;
 }
@@ -120,4 +109,15 @@ export function recomputeSongBpmTimes(difficulty: Difficulty, songBpm: number): 
   ]) {
     for (const group of groups) group.songBpmTime = convert(group.jsonTime);
   }
+}
+
+function customEventDuration(events: readonly BpmEvent[], jsonTime: number, duration: number, songBpm: number) {
+  let low = 0;
+  let high = events.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if ((events[middle]?.jsonTime ?? Infinity) <= jsonTime) low = middle + 1;
+    else high = middle;
+  }
+  return duration * (songBpm / (events[low - 1]?.bpm ?? songBpm));
 }

@@ -25,22 +25,6 @@ interface Segment {
   easing: EasingFunction;
 }
 
-const collapseEasingId = (id: number) => (id >= 4 && id <= 18 ? 0 : id);
-
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-
-function calculateHalfJumpDuration(
-  noteJumpSpeed: number,
-  startBeatOffset: number,
-  bpm: number,
-  minimumHalfJumpDurationInBeats: number,
-) {
-  let halfJumpDuration = 4;
-  const secondsPerBeat = 60 / bpm;
-  while (noteJumpSpeed * secondsPerBeat * halfJumpDuration > 17.999) halfJumpDuration /= 2;
-  return Math.max(halfJumpDuration + startBeatOffset, minimumHalfJumpDurationInBeats);
-}
-
 export function createSpawnProvider(
   njsEvents: NjsEvent[],
   baseNoteJumpSpeed: number,
@@ -86,7 +70,7 @@ export function createSpawnProvider(
       end: next?.songBpmTime ?? Infinity,
       relativeNjs,
       nextRelativeNjs: next === undefined ? relativeNjs : (resolved[i + 1] ?? 0),
-      easing: easingFromId(next === undefined ? 0 : collapseEasingId(next.easing)),
+      easing: easingFromId(next === undefined ? 0 : next.easing >= 4 && next.easing <= 18 ? 0 : next.easing),
     };
   });
 
@@ -114,12 +98,22 @@ export function createSpawnProvider(
     if (active === undefined) return stateFor(baseNoteJumpSpeed);
     const span = active.end - active.start;
     const normalized = Number.isFinite(span) && span > 0 ? (songBpmTime - active.start) / span : 0;
-    const noteJumpSpeed = Math.max(
-      baseNoteJumpSpeed + lerp(active.relativeNjs, active.nextRelativeNjs, active.easing(normalized)),
-      0.01,
-    );
-    return stateFor(noteJumpSpeed);
+    const eased = active.easing(normalized);
+    const relativeNjs = active.relativeNjs + (active.nextRelativeNjs - active.relativeNjs) * eased;
+    return stateFor(Math.max(baseNoteJumpSpeed + relativeNjs, 0.01));
   }
 
   return { baseHalfJumpDurationInBeats, maxHalfJumpDurationInBeats, spawnAheadHalfJumpDurationInBeats, stateAt };
+}
+
+function calculateHalfJumpDuration(
+  noteJumpSpeed: number,
+  startBeatOffset: number,
+  bpm: number,
+  minimumHalfJumpDurationInBeats: number,
+) {
+  let halfJumpDuration = 4;
+  const secondsPerBeat = 60 / bpm;
+  while (noteJumpSpeed * secondsPerBeat * halfJumpDuration > 17.999) halfJumpDuration /= 2;
+  return Math.max(halfJumpDuration + startBeatOffset, minimumHalfJumpDurationInBeats);
 }

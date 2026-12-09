@@ -31,7 +31,8 @@ export function PlaybackSpeedMenu({
       label={t('playbackSpeed')}
       icon={Gauge}
       triggerClassName="max-sm:hidden"
-      className="w-56 p-3"
+      size="md"
+      className="w-56"
       onOpenChange={onOpenChange}
       onHoverChange={onHoverChange}
     >
@@ -49,9 +50,9 @@ export function PlaybackSpeedMenu({
           min={0}
           max={MAX_PLAYBACK_RATE}
           step={0.05}
-          value={[sliderValue]}
-          onValueChange={([rate]) => {
-            onPlaybackRateChange(rate === 0 ? MIN_PLAYBACK_RATE : (rate ?? 1));
+          value={sliderValue}
+          onValueChange={(rate) => {
+            onPlaybackRateChange(rate === 0 ? MIN_PLAYBACK_RATE : rate);
           }}
         />
       </div>

@@ -210,12 +210,11 @@ export class ReplayHeadset {
       return material;
     }
     gltf.scene.traverse((object) => {
-      const mesh = meshSchema.safeParse(object);
-      if (!mesh.success) return;
-      geometries.add(mesh.data.geometry);
-      mesh.data.material = Array.isArray(mesh.data.material)
-        ? mesh.data.material.map(materialFor)
-        : materialFor(mesh.data.material);
+      const parsed = meshSchema.safeParse(object);
+      if (!parsed.success) return;
+      const mesh = parsed.data;
+      geometries.add(mesh.geometry);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(materialFor) : materialFor(mesh.material);
     });
     for (const material of sourceMaterials) material.dispose();
     gltf.scene.name = 'ReplayHeadset';

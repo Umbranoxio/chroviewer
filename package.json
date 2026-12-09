@@ -14,6 +14,7 @@
     "verify": "vp check && vp run api:check && vp run proto:check && vp test && vp build"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
     "@bufbuild/protobuf": "^2.17.0",
     "@resvg/resvg-js": "2.6.2",
     "@t3-oss/env-core": "0.13.11",
@@ -26,7 +27,6 @@
     "fflate": "^0.8.4",
     "lucide-react": "^1.89.0",
     "lzma-web": "^4.0.0",
-    "radix-ui": "^1.8.4",
     "react": "^19.3.1",
     "react-colorful": "^5.9.0",
     "react-dom": "^19.3.1",

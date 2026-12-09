@@ -57,8 +57,9 @@ export function TimelineReadout({
     <div className="flex w-24 shrink-0 flex-col items-center gap-0.5 text-xs leading-none tabular-nums max-sm:order-3 max-sm:w-auto">
       <Button
         type="button"
-        className="text-foreground h-4 w-full min-w-0 rounded-sm px-0.5 py-0 text-xs leading-none font-normal"
-        variant="ghost"
+        className="w-full min-w-0"
+        variant="ghost-foreground"
+        size="inline"
         disabled={shareUrl === null}
         aria-label={t('copyAtTime', { time: timeLabel })}
         title={
@@ -94,8 +95,8 @@ export function TimelineReadout({
         </Button>
         <Button
           type="button"
-          className="text-muted-foreground h-4 min-w-0 truncate rounded-sm px-0.5 py-0 text-[11px] leading-none font-normal"
           variant="ghost"
+          size="inline-xs"
           disabled={shareUrl === null}
           aria-label={t('copyAtBeat', { beat: beatLabel })}
           title={

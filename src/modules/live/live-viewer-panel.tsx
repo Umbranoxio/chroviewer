@@ -52,7 +52,7 @@ export function LiveViewerPanel({ chatInputRef, chatOpen, live, onChatOpenChange
     <>
       <div
         className={cn(
-          'flex min-h-0 w-(--live-sidebar-width) flex-1 flex-col max-sm:fixed max-sm:inset-x-0 max-sm:bottom-[var(--live-keyboard-inset)] max-sm:z-40 max-sm:w-full max-sm:flex-none max-sm:pr-[env(safe-area-inset-right)] max-sm:pb-[var(--live-safe-area-bottom)] max-sm:pl-[env(safe-area-inset-left)]',
+          'flex min-h-0 w-(--live-sidebar-width) flex-1 flex-col max-sm:fixed max-sm:inset-x-0 max-sm:bottom-[var(--live-keyboard-inset)] max-sm:z-40 max-sm:w-full max-sm:flex-none max-sm:pr-safe-right max-sm:pb-live-safe-bottom max-sm:pl-safe-left',
           chatOpen &&
             'max-sm:animate-in max-sm:slide-in-from-bottom-4 max-sm:fade-in max-sm:h-[calc(var(--live-mobile-chat-height)+env(safe-area-inset-bottom))] max-sm:duration-300',
         )}
@@ -73,7 +73,9 @@ export function LiveViewerPanel({ chatInputRef, chatOpen, live, onChatOpenChange
         type="button"
         variant="secondary"
         size="icon"
-        className="fixed top-[var(--live-viewport-center-y)] right-[max(0.5rem,env(safe-area-inset-right))] z-50 hidden -translate-y-1/2 rounded-full shadow-lg max-sm:inline-flex"
+        radius="full"
+        elevation="lg"
+        className="fixed top-[var(--live-viewport-center-y)] right-[max(0.5rem,env(safe-area-inset-right))] z-50 hidden -translate-y-1/2 max-sm:inline-flex"
         aria-expanded={chatOpen}
         aria-label={t(chatOpen ? 'chat.close' : 'chat.open')}
         title={t(chatOpen ? 'chat.close' : 'chat.open')}
@@ -88,9 +90,11 @@ export function LiveViewerPanel({ chatInputRef, chatOpen, live, onChatOpenChange
 function LivePlayerCard({ live }: { live: LiveExperience }) {
   const t = useTranslations('live');
   return live.player === null ? (
-    <Card className="bg-card/88 text-muted-foreground flex h-14 w-(--live-sidebar-width) items-center gap-2 rounded-b-none px-3 text-xs backdrop-blur-xl max-sm:h-10 max-sm:w-full max-sm:rounded-none max-sm:px-2">
-      <Radio className="size-4 animate-pulse" />
-      {t('playerLoading')}
+    <Card variant="glass" docked="stack-head" className="h-14 w-(--live-sidebar-width) max-sm:h-10 max-sm:w-full">
+      <div className="text-muted-foreground flex h-full items-center gap-2 px-3 text-xs max-sm:px-2">
+        <Radio className="size-4 animate-pulse" />
+        {t('playerLoading')}
+      </div>
     </Card>
   ) : (
     <ReplayPlayerCard player={live.player} liveViewerCount={live.viewerCount} />

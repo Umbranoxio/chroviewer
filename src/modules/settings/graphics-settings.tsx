@@ -21,20 +21,17 @@ export function GraphicsSettings({ settings, onChange }: GraphicsSettingsProps) 
     onChange({ ...settings, [key]: value });
   }
 
-  function selectGraphicsQuality(value: string) {
-    switch (value) {
-      case 'high':
-      case 'medium':
-      case 'low':
-      case 'none':
-        update('graphicsQuality', value);
-    }
-  }
+  const graphicsQualityItems: { value: ViewerSettings['graphicsQuality']; label: string }[] = [
+    { value: 'high', label: t('high') },
+    { value: 'medium', label: t('medium') },
+    { value: 'low', label: t('low') },
+    { value: 'none', label: tc('off') },
+  ];
 
   return (
     <TabsContent
       value="graphics"
-      className="min-h-0 [scrollbar-gutter:stable_both-edges] overflow-y-auto data-[state=inactive]:hidden"
+      className="min-h-0 [scrollbar-gutter:stable_both-edges] overflow-y-auto data-hidden:hidden"
     >
       <div className="flex flex-col gap-6 px-5 py-5">
         <SettingsSection title={t('quality')}>
@@ -55,16 +52,23 @@ export function GraphicsSettings({ settings, onChange }: GraphicsSettingsProps) 
             title={t('mirrors')}
             htmlFor="settings-mirrors"
             control={
-              <Select value={settings.graphicsQuality} onValueChange={selectGraphicsQuality}>
+              <Select
+                items={graphicsQualityItems}
+                value={settings.graphicsQuality}
+                onValueChange={(value) => {
+                  if (value !== null) update('graphicsQuality', value);
+                }}
+              >
                 <SelectTrigger id="settings-mirrors" className="w-28">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup>
-                    <SelectItem value="high">{t('high')}</SelectItem>
-                    <SelectItem value="medium">{t('medium')}</SelectItem>
-                    <SelectItem value="low">{t('low')}</SelectItem>
-                    <SelectItem value="none">{tc('off')}</SelectItem>
+                    {graphicsQualityItems.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
                   </SelectGroup>
                 </SelectContent>
               </Select>

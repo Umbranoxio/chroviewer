@@ -45,11 +45,11 @@ export function ReplayOrthoOverlay({ overlayRef, view, onViewChange }: ReplayOrt
       />
       <div className={cn('mt-2 flex justify-center', controlsVisible ? 'visible' : 'pointer-events-none invisible')}>
         <ToggleGroup
-          className="bg-card/88 border-border w-fit rounded-lg border p-1 shadow-lg backdrop-blur-xl"
-          type="single"
-          value={view}
+          className="w-fit"
+          variant="floating"
+          value={[view]}
           aria-label={t('orthographicViewLabel')}
-          onValueChange={(value) => {
+          onValueChange={([value]) => {
             switch (value) {
               case 'back':
               case 'left':

@@ -56,35 +56,26 @@ export function useViewerShare({
     [],
   );
 
-  let source: ViewerShareSource | null =
-    liveTarget === undefined
-      ? null
-      : {
+  const source: ViewerShareSource | null =
+    liveTarget !== undefined
+      ? {
           type: 'live',
           playerId: liveTarget.playerId,
           tournamentId: liveTarget.tournamentId,
           roomId: liveTarget.roomId,
           matchId: liveTarget.matchId,
-        };
-  if (source === null && scoreId !== null) source = { type: 'score', scoreId };
-  if (source === null && scoreIdBL !== null) source = { type: 'score-bl', scoreId: scoreIdBL };
-  if (source === null && sourceLink !== null) {
-    source =
-      sourceLink.type === 'map'
-        ? {
-            type: 'map',
-            mapKey: sourceLink.url,
-            ...mapSelection,
-          }
-        : { type: 'replay', replayUrl: sourceLink.url };
-  }
-  if (source === null && mapIdentity !== null) {
-    source = {
-      type: 'map',
-      mapKey: mapIdentity.key,
-      ...mapSelection,
-    };
-  }
+        }
+      : scoreId !== null
+        ? { type: 'score', scoreId }
+        : scoreIdBL !== null
+          ? { type: 'score-bl', scoreId: scoreIdBL }
+          : sourceLink?.type === 'map'
+            ? { type: 'map', mapKey: sourceLink.url, ...mapSelection }
+            : sourceLink?.type === 'replay'
+              ? { type: 'replay', replayUrl: sourceLink.url }
+              : mapIdentity !== null
+                ? { type: 'map', mapKey: mapIdentity.key, ...mapSelection }
+                : null;
 
   function shareUrlFor(selectedCategories: readonly ShareSettingsCategory[], includeBeat: boolean) {
     if (source === null) return null;

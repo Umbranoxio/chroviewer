@@ -40,7 +40,7 @@ export interface LightSegment {
 type Vec4M = [number, number, number, number];
 type Vec3M = [number, number, number];
 
-export interface LightQuadScratch {
+interface LightQuadScratch {
   startClip: Vec4M;
   endClip: Vec4M;
   startView: Vec3M;
@@ -80,14 +80,7 @@ export function linearToGammaSpace(value: number) {
   return value ** (1 / 2.2);
 }
 
-interface ClipState {
-  startClip: Vec4M;
-  endClip: Vec4M;
-  startView: Vec3M;
-  endView: Vec3M;
-}
-
-function clipPoints(state: ClipState, startInside: boolean, t: number) {
+function clipPoints(state: LightQuadScratch, startInside: boolean, t: number) {
   const { startClip, endClip, startView, endView } = state;
   if (startInside) {
     for (let i = 0; i < 4; i++) endClip[i] = lerp(startClip[i] ?? 0, endClip[i] ?? 0, t);
@@ -99,7 +92,7 @@ function clipPoints(state: ClipState, startInside: boolean, t: number) {
 }
 
 // sign +1 keeps c[axis] >= -w, sign -1 keeps c[axis] <= w; near plane passes epsilon
-function clipAgainst(state: ClipState, axis: 0 | 1 | 2, sign: 1 | -1, epsilon = 0): boolean {
+function clipAgainst(state: LightQuadScratch, axis: 0 | 1 | 2, sign: 1 | -1, epsilon = 0): boolean {
   const s = state.startClip;
   const e = state.endClip;
   const startInside = sign > 0 ? s[axis] >= -s[3] - epsilon : s[axis] <= s[3];
@@ -133,16 +126,15 @@ export function writeLightQuad(
   mulPoint(view, segment.end, scratch.endView);
   mulPoint4(projection, scratch.startView, scratch.startClip);
   mulPoint4(projection, scratch.endView, scratch.endClip);
-  const state: ClipState = scratch;
 
-  if (!clipAgainst(state, 0, 1)) return false;
-  if (!clipAgainst(state, 0, -1)) return false;
-  if (!clipAgainst(state, 1, 1)) return false;
-  if (!clipAgainst(state, 1, -1)) return false;
-  if (!clipAgainst(state, 2, -1)) return false;
-  if (!clipAgainst(state, 2, 1, 0.0001)) return false;
+  if (!clipAgainst(scratch, 0, 1)) return false;
+  if (!clipAgainst(scratch, 0, -1)) return false;
+  if (!clipAgainst(scratch, 1, 1)) return false;
+  if (!clipAgainst(scratch, 1, -1)) return false;
+  if (!clipAgainst(scratch, 2, -1)) return false;
+  if (!clipAgainst(scratch, 2, 1, 0.0001)) return false;
 
-  const { startClip, endClip } = state;
+  const { startClip, endClip, startView, endView } = scratch;
   let startX = (startClip[0] / startClip[3]) * 0.5 + 0.5;
   let startY = (startClip[1] / startClip[3]) * 0.5 + 0.5;
   let endX = (endClip[0] / endClip[3]) * 0.5 + 0.5;
@@ -198,8 +190,6 @@ export function writeLightQuad(
   positions[positionOffset + 9] = endX - ewx;
   positions[positionOffset + 10] = endY - ewy;
   positions[positionOffset + 11] = 0;
-  const startView = state.startView;
-  const endView = state.endView;
   viewPositions[positionOffset] = startView[0];
   viewPositions[positionOffset + 1] = startView[1];
   viewPositions[positionOffset + 2] = startView[2];

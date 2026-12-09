@@ -115,33 +115,13 @@ const TERMS = Array.from(WEIGHTS, (weight, index) => {
   };
 });
 
-function reflectionValue(x: number, y: number, z: number) {
-  let value = AMBIENT;
-  for (const term of TERMS) {
-    const dot = x * term.x + y * term.y + z * term.z;
-    value += term.weight * Math.exp(SHARPNESS * (dot - 1));
-  }
-  value = Math.min(Math.max(value, SOURCE_FLOOR), 1);
-  if (value >= SHADOW_TOE) return value;
-  const progress = (value - SOURCE_FLOOR) / (SHADOW_TOE - SOURCE_FLOOR);
-  return SHADOW_FLOOR + progress * (SHADOW_TOE - SHADOW_FLOOR);
-}
-
-function faceDirection(face: number, u: number, v: number): readonly [number, number, number] {
-  switch (face) {
-    case 0:
-      return [1, -v, -u];
-    case 1:
-      return [-1, -v, u];
-    case 2:
-      return [u, 1, v];
-    case 3:
-      return [u, -1, -v];
-    case 4:
-      return [u, -v, 1];
-    default:
-      return [-u, -v, -1];
-  }
+export function createNoteReflection() {
+  const reflection = new CubeTexture<DataTexture>(Array.from({ length: 6 }, (_, face) => createFace(face)));
+  reflection.name = 'NoteReflection';
+  reflection.colorSpace = SRGBColorSpace;
+  reflection.generateMipmaps = true;
+  reflection.needsUpdate = true;
+  return reflection;
 }
 
 function createFace(face: number) {
@@ -165,11 +145,31 @@ function createFace(face: number) {
   return new DataTexture(data, SIZE, SIZE, RGBAFormat);
 }
 
-export function createNoteReflection() {
-  const reflection = new CubeTexture<DataTexture>(Array.from({ length: 6 }, (_, face) => createFace(face)));
-  reflection.name = 'NoteReflection';
-  reflection.colorSpace = SRGBColorSpace;
-  reflection.generateMipmaps = true;
-  reflection.needsUpdate = true;
-  return reflection;
+function faceDirection(face: number, u: number, v: number): readonly [number, number, number] {
+  switch (face) {
+    case 0:
+      return [1, -v, -u];
+    case 1:
+      return [-1, -v, u];
+    case 2:
+      return [u, 1, v];
+    case 3:
+      return [u, -1, -v];
+    case 4:
+      return [u, -v, 1];
+    default:
+      return [-u, -v, -1];
+  }
+}
+
+function reflectionValue(x: number, y: number, z: number) {
+  let value = AMBIENT;
+  for (const term of TERMS) {
+    const dot = x * term.x + y * term.y + z * term.z;
+    value += term.weight * Math.exp(SHARPNESS * (dot - 1));
+  }
+  value = Math.min(Math.max(value, SOURCE_FLOOR), 1);
+  if (value >= SHADOW_TOE) return value;
+  const progress = (value - SOURCE_FLOOR) / (SHADOW_TOE - SOURCE_FLOOR);
+  return SHADOW_FLOOR + progress * (SHADOW_TOE - SHADOW_FLOOR);
 }

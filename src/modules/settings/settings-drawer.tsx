@@ -39,28 +39,23 @@ export function SettingsDrawer({
   return (
     <Sheet
       modal={false}
+      disablePointerDismissal
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) onClose();
       }}
     >
-      <SheetContent
-        showOverlay={false}
-        className="w-[92vw] max-w-none gap-0 overflow-hidden p-0 sm:max-w-lg"
-        onInteractOutside={(event) => {
-          event.preventDefault();
-        }}
-      >
-        <SheetHeader className="shrink-0 border-b-0 px-5 pt-5 pr-12 pb-0">
+      <SheetContent showOverlay={false} className="w-[92vw] max-w-none overflow-hidden sm:max-w-lg">
+        <SheetHeader variant="brand" className="shrink-0">
           <div className="flex items-center gap-4">
-            <SheetTitle className="font-pixel flex shrink-0 items-center gap-2.5 text-lg font-medium tracking-wider">
+            <SheetTitle variant="brand" className="flex shrink-0 items-center">
               <img className="size-7" src={logoUrl} alt="" aria-hidden="true" />
               {t('title')}
             </SheetTitle>
             <div className="from-border h-px flex-1 bg-gradient-to-r to-transparent" aria-hidden="true" />
           </div>
         </SheetHeader>
-        <Tabs value={tab} className="min-h-0 flex-1 gap-0" onValueChange={setTab}>
+        <Tabs value={tab} gap="none" className="min-h-0 flex-1" onValueChange={setTab}>
           <div className="shrink-0 px-5 pt-4">
             <TabsList>
               <TabsTrigger value="general">{tc('general')}</TabsTrigger>

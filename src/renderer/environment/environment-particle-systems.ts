@@ -26,6 +26,66 @@ import {
   type EnvironmentParticleSystemData,
 } from './types';
 
+export function buildEnvironmentParticleSystems(
+  systems: readonly EnvironmentParticleSystemData[],
+  context: EnvironmentMaterialContext,
+  root: Group,
+  geometries: Map<string, BufferGeometry>,
+  materials: Set<Material>,
+) {
+  const viewport = new Vector2();
+  for (const [index, system] of systems.entries()) {
+    const texture = context.textures?.get(system.texture);
+    if (texture === undefined || system.maxParticles === 0 || system.rate <= 0) continue;
+    const geometry = particleGeometry(system);
+    const material = new ShaderMaterial({
+      vertexShader: PARTICLE_VERT,
+      fragmentShader: particleFragmentShader(system),
+      uniforms: {
+        ...materialFogUniforms(context.fog, {
+          enabled: system.fogEnabled,
+          heightEnabled: system.heightFogEnabled,
+        }),
+        _MainTex: { value: texture },
+        _Tint: { value: new Vector4(...system.tint) },
+        _Brightness: { value: system.brightness },
+        _AlphaMultiplier: { value: system.alphaMultiplier },
+        _SongTime: context.songTime ?? { value: 0 },
+        _Cycle: { value: system.maxParticles / system.rate },
+        _Prewarm: { value: system.prewarm ? 1 : 0 },
+        _ViewportHeight: { value: 1 },
+      },
+      transparent: true,
+      depthWrite: false,
+      blending: CustomBlending,
+      blendEquation: AddEquation,
+      blendSrc: OneFactor,
+      blendDst: OneFactor,
+      blendEquationAlpha: AddEquation,
+      blendSrcAlpha: OneFactor,
+      blendDstAlpha: OneFactor,
+    });
+    material.onBeforeRender = (renderer) => {
+      const viewportHeight = material.uniforms._ViewportHeight;
+      if (viewportHeight !== undefined) viewportHeight.value = renderer.getDrawingBufferSize(viewport).y;
+    };
+
+    const node = new Group();
+    node.name = system.name;
+    node.position.set(...system.position);
+    node.quaternion.set(...system.rotation);
+    node.scale.set(...system.scale);
+    const points = new Points(geometry, material);
+    points.name = `${system.name}:particles`;
+    points.frustumCulled = false;
+    points.renderOrder = system.sortingOrder;
+    node.add(points);
+    root.add(node);
+    geometries.set(`particle-system:${index}:${system.name}`, geometry);
+    materials.add(material);
+  }
+}
+
 const PARTICLE_VERT = /* glsl */ `
 attribute vec3 particleVelocity;
 attribute float particleStart;
@@ -121,13 +181,6 @@ function random(index: number, salt: number) {
   return value - Math.floor(value);
 }
 
-function randomUnitVector(index: number, salt: number) {
-  const y = random(index, salt) * 2 - 1;
-  const angle = random(index, salt + 1) * Math.PI * 2;
-  const radius = Math.sqrt(1 - y * y);
-  return new Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
-}
-
 function particleGeometry(system: EnvironmentParticleSystemData) {
   const positions: number[] = [];
   const velocities: number[] = [];
@@ -138,8 +191,8 @@ function particleGeometry(system: EnvironmentParticleSystemData) {
   const {
     [particleEmitterRotationProperty]: emitterEuler,
     [particleEmitterRadiusProperty]: emitterRadius,
-    [particleEmitterScaleProperty]: emitterScale,
-    [particleEmitterPositionProperty]: emitterPosition,
+    [particleEmitterScaleProperty]: emitterScaleValues,
+    [particleEmitterPositionProperty]: emitterPositionValues,
   } = system;
   const emitterRotation = new Quaternion().setFromEuler(
     new Euler(
@@ -149,18 +202,22 @@ function particleGeometry(system: EnvironmentParticleSystemData) {
       'XYZ',
     ),
   );
+  const emitterScale = new Vector3(...emitterScaleValues);
+  const emitterPosition = new Vector3(...emitterPositionValues);
+  const defaultDirection = new Vector3(0, 1, 0).applyQuaternion(emitterRotation);
+  const direction = new Vector3();
+  const position = new Vector3();
 
   for (let index = 0; index < system.maxParticles; index += 1) {
-    const direction = randomUnitVector(index, 0);
+    setRandomUnitVector(direction, index, 0);
     const radius = emitterRadius * Math.cbrt(random(index, 2));
-    const position = direction
-      .clone()
+    position
+      .copy(direction)
       .multiplyScalar(radius)
-      .multiply(new Vector3(...emitterScale))
+      .multiply(emitterScale)
       .applyQuaternion(emitterRotation)
-      .add(new Vector3(...emitterPosition));
-    const emissionDirection =
-      system.randomDirection === 0 ? new Vector3(0, 1, 0).applyQuaternion(emitterRotation) : direction;
+      .add(emitterPosition);
+    const emissionDirection = system.randomDirection === 0 ? defaultDirection : direction;
     const speed = system.speed[0] + (system.speed[1] - system.speed[0]) * random(index, 3);
     positions.push(position.x, position.y, position.z);
     velocities.push(emissionDirection.x * speed, emissionDirection.y * speed, emissionDirection.z * speed);
@@ -180,62 +237,9 @@ function particleGeometry(system: EnvironmentParticleSystemData) {
   return geometry;
 }
 
-export function buildEnvironmentParticleSystems(
-  systems: readonly EnvironmentParticleSystemData[],
-  context: EnvironmentMaterialContext,
-  root: Group,
-  geometries: Map<string, BufferGeometry>,
-  materials: Set<Material>,
-) {
-  const viewport = new Vector2();
-  for (const [index, system] of systems.entries()) {
-    const texture = context.textures?.get(system.texture);
-    if (texture === undefined || system.maxParticles === 0 || system.rate <= 0) continue;
-    const geometry = particleGeometry(system);
-    const material = new ShaderMaterial({
-      vertexShader: PARTICLE_VERT,
-      fragmentShader: particleFragmentShader(system),
-      uniforms: {
-        ...materialFogUniforms(context.fog, {
-          enabled: system.fogEnabled,
-          heightEnabled: system.heightFogEnabled,
-        }),
-        _MainTex: { value: texture },
-        _Tint: { value: new Vector4(...system.tint) },
-        _Brightness: { value: system.brightness },
-        _AlphaMultiplier: { value: system.alphaMultiplier },
-        _SongTime: context.songTime ?? { value: 0 },
-        _Cycle: { value: system.maxParticles / system.rate },
-        _Prewarm: { value: system.prewarm ? 1 : 0 },
-        _ViewportHeight: { value: 1 },
-      },
-      transparent: true,
-      depthWrite: false,
-      blending: CustomBlending,
-      blendEquation: AddEquation,
-      blendSrc: OneFactor,
-      blendDst: OneFactor,
-      blendEquationAlpha: AddEquation,
-      blendSrcAlpha: OneFactor,
-      blendDstAlpha: OneFactor,
-    });
-    material.onBeforeRender = (renderer) => {
-      const viewportHeight = material.uniforms._ViewportHeight;
-      if (viewportHeight !== undefined) viewportHeight.value = renderer.getDrawingBufferSize(viewport).y;
-    };
-
-    const node = new Group();
-    node.name = system.name;
-    node.position.set(...system.position);
-    node.quaternion.set(...system.rotation);
-    node.scale.set(...system.scale);
-    const points = new Points(geometry, material);
-    points.name = `${system.name}:particles`;
-    points.frustumCulled = false;
-    points.renderOrder = system.sortingOrder;
-    node.add(points);
-    root.add(node);
-    geometries.set(`particle-system:${index}:${system.name}`, geometry);
-    materials.add(material);
-  }
+function setRandomUnitVector(target: Vector3, index: number, salt: number) {
+  const y = random(index, salt) * 2 - 1;
+  const angle = random(index, salt + 1) * Math.PI * 2;
+  const radius = Math.sqrt(1 - y * y);
+  target.set(Math.cos(angle) * radius, y, Math.sin(angle) * radius);
 }

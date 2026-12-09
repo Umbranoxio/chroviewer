@@ -29,7 +29,6 @@ export interface EnvironmentSceneBuild {
   rendererMeshes: Map<Object3D, Mesh>;
   objectShaderMaterials: ShaderMaterial[][];
   nodes: Group[];
-  lightEffectsByObject: Map<number, BasicLightEffectData[]>;
   lightEffectsByTarget: Map<string, BasicLightEffectData[]>;
   eventSwitches: EnvironmentEventSwitch[];
   boostSwitches: EnvironmentBoostSwitch[];
@@ -98,7 +97,6 @@ function controlledRendererObjects(data: EnvironmentData) {
 }
 
 function collectLightEffects(data: EnvironmentData) {
-  const byObject = new Map<number, BasicLightEffectData[]>();
   const byTarget = new Map<string, BasicLightEffectData[]>();
   for (const object of data.objects) {
     for (const effect of object.components?.BasicLightEffect ?? []) {
@@ -108,14 +106,10 @@ function collectLightEffects(data: EnvironmentData) {
         const targetEffects = byTarget.get(key);
         if (targetEffects === undefined) byTarget.set(key, [effect]);
         else targetEffects.push(effect);
-        if (entry.component !== 'ParametricBloomFogLightController') continue;
-        const effects = byObject.get(entry.obj);
-        if (effects === undefined) byObject.set(entry.obj, [effect]);
-        else effects.push(effect);
       }
     }
   }
-  return { byObject, byTarget };
+  return byTarget;
 }
 
 function buildSwitches(data: EnvironmentData, nodes: Group[]) {
@@ -173,7 +167,7 @@ export function buildEnvironmentScene(
 ): EnvironmentSceneBuild {
   const root = new Group();
   root.name = data.id;
-  const lightEffects = collectLightEffects(data);
+  const lightEffectsByTarget = collectLightEffects(data);
   const controlledObjects = controlledRendererObjects(data);
   const geometries = new Map(Object.entries(data.meshes).map(([name, mesh]) => [name, createGeometry(mesh)]));
   const materials = new Map<string, EnvironmentMaterialInstance>();
@@ -192,9 +186,9 @@ export function buildEnvironmentScene(
   const chromaMarkers = data.objects.flatMap((object, index) => {
     const marker = object.components?.ChromaIDMarker?.[0];
     const node = nodes[index];
-    return marker?.enabled === true && node !== undefined ? [{ id: marker.ChromaID, node }] : [];
+    return marker?.enabled === true && node !== undefined ? [{ id: marker.ChromaID, node, active: object.active }] : [];
   });
-  let removedNodes = new Set<Group>();
+  let removedMarkers: { node: Group; active: boolean }[] = [];
   const batchSources = new Map<
     string,
     {
@@ -288,7 +282,8 @@ export function buildEnvironmentScene(
   const instancedBatches: InstancedBatch[] = [];
   for (const batch of batchSources.values()) {
     if (batch.sources.length === 1) {
-      for (const source of batch.sources) {
+      const [source] = batch.sources;
+      if (source !== undefined) {
         const mesh = new Mesh(batch.geometry, batch.material);
         mesh.name = `${batch.name}:renderer`;
         mesh.userData.environmentLayer = batch.layer;
@@ -377,13 +372,12 @@ export function buildEnvironmentScene(
       if (!animator.enabled) continue;
       const target = nodes[animator.TargetTransform.obj];
       if (target === undefined) continue;
-      const targetNode = target;
       const value = new Vector4();
       const worldPosition = new Vector3();
-      function update() {
-        targetNode.getWorldPosition(worldPosition);
+      const update = () => {
+        target.getWorldPosition(worldPosition);
         value.set(worldPosition.x, worldPosition.y, worldPosition.z, 1);
-      }
+      };
       update();
       for (const rendererObject of rendererObjectsForMpbController(data, animator.Controller)) {
         for (const material of objectShaderMaterials[rendererObject] ?? []) {
@@ -399,15 +393,19 @@ export function buildEnvironmentScene(
   }
 
   function applyChromaRemoval(ids: readonly string[]) {
-    for (const node of removedNodes) node.visible = data.objects[nodes.indexOf(node)]?.active ?? true;
-    removedNodes = new Set(
-      chromaMarkers.filter((marker) => ids.some((id) => marker.id.includes(id))).map((marker) => marker.node),
-    );
-    for (const node of removedNodes) node.visible = false;
+    for (const marker of removedMarkers) marker.node.visible = marker.active;
+    const seen = new Set<Group>();
+    removedMarkers = [];
+    for (const marker of chromaMarkers) {
+      if (seen.has(marker.node) || !ids.some((id) => marker.id.includes(id))) continue;
+      seen.add(marker.node);
+      removedMarkers.push(marker);
+      marker.node.visible = false;
+    }
   }
 
   function enforceChromaRemoval() {
-    for (const node of removedNodes) node.visible = false;
+    for (const marker of removedMarkers) marker.node.visible = false;
   }
 
   return {
@@ -417,8 +415,7 @@ export function buildEnvironmentScene(
     rendererMeshes,
     objectShaderMaterials,
     nodes,
-    lightEffectsByObject: lightEffects.byObject,
-    lightEffectsByTarget: lightEffects.byTarget,
+    lightEffectsByTarget,
     eventSwitches: switches.eventSwitches,
     boostSwitches: switches.boostSwitches,
     applyChromaRemoval,

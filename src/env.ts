@@ -14,7 +14,7 @@ const publicApiUrl = z
     },
     { message: 'must be https, or localhost http' },
   )
-  .transform((value) => value.replace(/\/$/, ''));
+  .transform((value) => (value.endsWith('/') ? value.slice(0, -1) : value));
 const originList = z
   .string()
   .default('')

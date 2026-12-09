@@ -31,6 +31,7 @@ import { isViewerSourceEnabled } from '../../sources/source-config';
 import { SourceError } from '../../sources/source-error';
 import type {
   BeatLeaderLeaderboard,
+  BeatSaverMapSource,
   DownloadProgress,
   MapLookup,
   MapSourceFile,
@@ -39,17 +40,16 @@ import type {
 } from '../../sources/source-types';
 import { sourceErrorMessage } from './source-error-message';
 import type { LoadedSourceContext, PendingSharedView } from './use-viewer-file-source';
-import { isRemoteSourceUrl } from './viewer-search';
+import { isRemoteSourceUrl, type ViewerSearch } from './viewer-search';
 import type { DifficultyRow, MapIdentity, ViewerSource, ViewerSourceLink } from './viewer-types';
 
-type RemoteSourceCommand = { requestId: number } & (
+type RemoteSourceCommand =
   | { type: 'lookup'; lookup: MapLookup }
   | { type: 'input'; input: string; source: ViewerSource }
-  | { type: 'shared-map'; mapSource: string }
+  | { type: 'shared-map'; mapSource: string; pending: PendingSharedView }
   | { type: 'shared-replay'; replayUrl: string; pending: PendingSharedView }
   | { type: 'shared-score'; scoreId: string; pending: PendingSharedView }
-  | { type: 'shared-beatleader'; scoreId: string; pending: PendingSharedView }
-);
+  | { type: 'shared-beatleader'; scoreId: string; pending: PendingSharedView };
 
 export interface SourceDownload {
   kind: ViewerSource | 'replay';
@@ -58,6 +58,35 @@ export interface SourceDownload {
 
 function sourceDownloadUrl(value: string) {
   return new URL(value).protocol === 'https:' ? `/api/source?${new URLSearchParams({ url: value }).toString()}` : value;
+}
+
+function sharedSource(search: ViewerSearch): { input: string; command: RemoteSourceCommand } | null {
+  const pending = {
+    autoplay: search.autoplay,
+    beat: search.beat,
+    time: search.time,
+    speed: search.speed,
+    loop: search.loop,
+  };
+  if (search.replayUrl !== undefined) {
+    return { input: search.replayUrl, command: { type: 'shared-replay', replayUrl: search.replayUrl, pending } };
+  }
+  if (search.scoreId !== undefined) {
+    return {
+      input: `scoresaber:${search.scoreId}`,
+      command: { type: 'shared-score', scoreId: search.scoreId, pending },
+    };
+  }
+  if (search.scoreIdBL !== undefined) {
+    return {
+      input: `beatleader:${search.scoreIdBL}`,
+      command: { type: 'shared-beatleader', scoreId: search.scoreIdBL, pending },
+    };
+  }
+  if (search.map !== undefined) {
+    return { input: search.map, command: { type: 'shared-map', mapSource: search.map, pending } };
+  }
+  return null;
 }
 
 interface UseViewerRemoteSourceOptions {
@@ -114,17 +143,25 @@ export function useViewerRemoteSource({
     };
   }
 
-  async function loadLookupSource(requestId: number, lookup: MapLookup) {
-    if (!isViewerSourceEnabled('beatsaver')) return disabledSource('beatsaver');
+  async function loadBeatSaverSource(
+    requestId: number,
+    fetchSource: Promise<SourceResult<BeatSaverMapSource>>,
+    pending: PendingSharedView,
+  ) {
     return Result.gen(async function* () {
-      const source = yield* Result.await(fetchBeatSaverHash(lookup.hash, downloadOptions('beatsaver', requestId)));
-      if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-      pendingSharedViewRef.current = {};
+      const source = yield* Result.await(fetchSource);
+      if (!isSourceRequestCurrent(requestId)) return Result.ok(null);
+      pendingSharedViewRef.current = pending;
       yield* Result.await(
         loadSourceFiles(requestId, source.files, null, { identity: { key: source.key, hash: source.hash } }),
       );
-      return Result.ok(undefined);
+      return Result.ok(source);
     });
+  }
+
+  async function loadLookupSource(requestId: number, lookup: MapLookup) {
+    if (!isViewerSourceEnabled('beatsaver')) return disabledSource('beatsaver');
+    return loadBeatSaverSource(requestId, fetchBeatSaverHash(lookup.hash, downloadOptions('beatsaver', requestId)), {});
   }
 
   async function loadScoreSaberScore(requestId: number, scoreId: string, pending: PendingSharedView = {}) {
@@ -270,7 +307,7 @@ export function useViewerRemoteSource({
     });
   }
 
-  async function loadMapUrl(requestId: number, mapUrl: string) {
+  async function loadMapUrl(requestId: number, mapUrl: string, pending: PendingSharedView) {
     return Result.gen(async function* () {
       const data = yield* Result.await(
         requestArrayBuffer(sourceDownloadUrl(mapUrl), {
@@ -283,22 +320,20 @@ export function useViewerRemoteSource({
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
       const files = yield* Result.await(extractMapArchive(new Uint8Array(data)));
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
+      pendingSharedViewRef.current = pending;
       yield* Result.await(loadSourceFiles(requestId, files, null, { sourceLink: { type: 'map', url: mapUrl } }));
       return Result.ok(undefined);
     });
   }
 
-  async function loadSharedMap(requestId: number, mapSource: string) {
+  async function loadSharedMap(requestId: number, mapSource: string, pending: PendingSharedView) {
     if (!isViewerSourceEnabled('beatsaver')) return disabledSource('beatsaver');
-    if (isRemoteSourceUrl(mapSource)) return loadMapUrl(requestId, mapSource);
-    return Result.gen(async function* () {
-      const source = yield* Result.await(fetchBeatSaverMap(mapSource, downloadOptions('beatsaver', requestId)));
-      if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-      yield* Result.await(
-        loadSourceFiles(requestId, source.files, null, { identity: { key: source.key, hash: source.hash } }),
-      );
-      return Result.ok(undefined);
-    });
+    if (isRemoteSourceUrl(mapSource)) return loadMapUrl(requestId, mapSource, pending);
+    return loadBeatSaverSource(
+      requestId,
+      fetchBeatSaverMap(mapSource, downloadOptions('beatsaver', requestId)),
+      pending,
+    );
   }
 
   async function loadLink(requestId: number, link: string) {
@@ -396,49 +431,48 @@ export function useViewerRemoteSource({
         yield* Result.await(loadBeatLeaderScore(requestId, beatLeader.id));
         return Result.ok(undefined);
       }
-      const source = yield* Result.await(fetchBeatSaverMap(input, downloadOptions('beatsaver', requestId)));
-      if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-      pendingSharedViewRef.current = {};
-      yield* Result.await(
-        loadSourceFiles(requestId, source.files, null, { identity: { key: source.key, hash: source.hash } }),
+      const source = yield* Result.await(
+        loadBeatSaverSource(requestId, fetchBeatSaverMap(input, downloadOptions('beatsaver', requestId)), {}),
       );
-      if (isSourceRequestCurrent(requestId)) await navigate({ to: '/', search: { map: source.key }, replace: true });
+      if (source !== null && isSourceRequestCurrent(requestId)) {
+        await navigate({ to: '/', search: { map: source.key }, replace: true });
+      }
       return Result.ok(undefined);
     });
   }
 
-  async function runRemoteSourceCommand(command: RemoteSourceCommand) {
+  async function runRemoteSourceCommand(requestId: number, command: RemoteSourceCommand) {
     switch (command.type) {
       case 'lookup':
-        return loadLookupSource(command.requestId, command.lookup);
+        return loadLookupSource(requestId, command.lookup);
       case 'input':
-        return loadSourceInput(command.requestId, command.input, command.source);
+        return loadSourceInput(requestId, command.input, command.source);
       case 'shared-map':
-        return loadSharedMap(command.requestId, command.mapSource);
+        return loadSharedMap(requestId, command.mapSource, command.pending);
       case 'shared-replay':
-        return loadReplayUrl(command.requestId, command.replayUrl, command.pending);
+        return loadReplayUrl(requestId, command.replayUrl, command.pending);
       case 'shared-score':
-        return loadScoreSaberScore(command.requestId, command.scoreId, command.pending);
+        return loadScoreSaberScore(requestId, command.scoreId, command.pending);
       case 'shared-beatleader':
-        return loadBeatLeaderScore(command.requestId, command.scoreId, command.pending);
+        return loadBeatLeaderScore(requestId, command.scoreId, command.pending);
     }
   }
 
   const sourceMutation = useMutation({
-    mutationFn: async (command: RemoteSourceCommand) => {
-      const result = await runRemoteSourceCommand(command);
+    mutationFn: async ({ requestId, command }: { requestId: number; command: RemoteSourceCommand }) => {
+      const result = await runRemoteSourceCommand(requestId, command);
       if (result.isErr()) throw result.error;
     },
-    onMutate: (command) => {
-      if (isSourceRequestCurrent(command.requestId)) setError('');
+    onMutate: ({ requestId }) => {
+      if (isSourceRequestCurrent(requestId)) setError('');
     },
-    onError: (error: SourceError, command) => {
-      if (!isSourceRequestCurrent(command.requestId)) return;
+    onError: (error: SourceError, { requestId }) => {
+      if (!isSourceRequestCurrent(requestId)) return;
       pendingSharedViewRef.current = null;
       setError(sourceErrorMessage(error, t('errors.failedSource'), t('errors.missingInfo')));
     },
-    onSettled: (_data, _error, command) => {
-      if (isSourceRequestCurrent(command.requestId)) setSourceDownload(null);
+    onSettled: (_data, _error, { requestId }) => {
+      if (isSourceRequestCurrent(requestId)) setSourceDownload(null);
     },
   });
 
@@ -470,77 +504,23 @@ export function useViewerRemoteSource({
   function loadLookup(lookup: MapLookup) {
     const requestId = beginSourceRequest();
     pendingSharedViewRef.current = null;
-    sourceMutation.mutate({ type: 'lookup', lookup, requestId });
+    sourceMutation.mutate({ requestId, command: { type: 'lookup', lookup } });
   }
 
   function loadSource(source: ViewerSource) {
     const requestId = beginSourceRequest();
     pendingSharedViewRef.current = null;
-    sourceMutation.mutate({ type: 'input', input: sourceInput, source, requestId });
+    sourceMutation.mutate({ requestId, command: { type: 'input', input: sourceInput, source } });
   }
 
   useEffect(() => {
-    const pending: PendingSharedView = {
-      autoplay: search.autoplay,
-      beat: search.beat,
-      time: search.time,
-      speed: search.speed,
-      loop: search.loop,
-    };
-    if (search.replayUrl !== undefined) {
-      const requestId = beginSourceRequest();
-      const sharedSettings = search.settings;
-      if (sharedSettings !== undefined) {
-        setSettings((current) => applySharedViewerSettings(current, sharedSettings));
-      }
-      setSourceInput(search.replayUrl);
-      sourceMutation.mutate({
-        type: 'shared-replay',
-        replayUrl: search.replayUrl,
-        pending,
-        requestId,
-      });
-      return;
-    }
-    if (search.scoreId !== undefined) {
-      const requestId = beginSourceRequest();
-      const sharedSettings = search.settings;
-      if (sharedSettings !== undefined) {
-        setSettings((current) => applySharedViewerSettings(current, sharedSettings));
-      }
-      setSourceInput(`scoresaber:${search.scoreId}`);
-      sourceMutation.mutate({
-        type: 'shared-score',
-        scoreId: search.scoreId,
-        pending,
-        requestId,
-      });
-      return;
-    }
-    if (search.scoreIdBL !== undefined) {
-      const requestId = beginSourceRequest();
-      const sharedSettings = search.settings;
-      if (sharedSettings !== undefined) {
-        setSettings((current) => applySharedViewerSettings(current, sharedSettings));
-      }
-      setSourceInput(`beatleader:${search.scoreIdBL}`);
-      sourceMutation.mutate({
-        type: 'shared-beatleader',
-        scoreId: search.scoreIdBL,
-        pending,
-        requestId,
-      });
-      return;
-    }
-    if (search.map === undefined) return;
+    const shared = sharedSource(search);
+    if (shared === null) return;
     const requestId = beginSourceRequest();
     const sharedSettings = search.settings;
-    if (sharedSettings !== undefined) {
-      setSettings((current) => applySharedViewerSettings(current, sharedSettings));
-    }
-    pendingSharedViewRef.current = pending;
-    setSourceInput(search.map);
-    sourceMutation.mutate({ type: 'shared-map', mapSource: search.map, requestId });
+    if (sharedSettings !== undefined) setSettings((current) => applySharedViewerSettings(current, sharedSettings));
+    setSourceInput(shared.input);
+    sourceMutation.mutate({ requestId, command: shared.command });
   }, []);
 
   return {

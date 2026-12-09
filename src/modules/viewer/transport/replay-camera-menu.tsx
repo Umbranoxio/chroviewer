@@ -31,7 +31,7 @@ export function ReplayCameraMenu({
   const tc = useTranslations('common');
   const cameraT = useTranslations('settings.camera');
 
-  function selectCamera(value: string) {
+  function selectCamera([value]: readonly string[]) {
     switch (value) {
       case 'static':
       case 'follow':
@@ -46,7 +46,8 @@ export function ReplayCameraMenu({
       label={t('replayCamera')}
       icon={Camera}
       triggerClassName="max-sm:hidden"
-      className="w-44 p-2"
+      size="sm"
+      className="w-44"
       onOpenChange={onOpenChange}
       onHoverChange={onHoverChange}
     >
@@ -64,9 +65,8 @@ export function ReplayCameraMenu({
       <Separator className="my-1" />
       <ToggleGroup
         className="flex w-full flex-col"
-        type="single"
         orientation="vertical"
-        value={camera}
+        value={[camera]}
         aria-label={t('replayCamera')}
         onValueChange={selectCamera}
       >

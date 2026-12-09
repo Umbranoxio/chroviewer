@@ -33,8 +33,7 @@ interface SaberSlider {
   display: (value: number) => string;
 }
 
-type ColorSetting = Extract<
-  keyof ViewerSettings,
+type ColorSetting =
   | 'leftColor'
   | 'rightColor'
   | 'obstacleColor'
@@ -43,8 +42,7 @@ type ColorSetting = Extract<
   | 'environmentWhiteColor'
   | 'environmentLeftBoostColor'
   | 'environmentRightBoostColor'
-  | 'environmentWhiteBoostColor'
->;
+  | 'environmentWhiteBoostColor';
 
 type CosmeticSection = 'environment' | 'colors' | 'hsv' | 'sabers' | 'trails' | 'alignment';
 
@@ -62,21 +60,21 @@ const colorSettings: ColorSetting[] = [
 ];
 const cosmeticSectionsStorageKey = 'chroviewer.settings.cosmetic-sections';
 
-function loadOpenSections() {
-  const saved = localStorage.getItem(cosmeticSectionsStorageKey)?.split(',') ?? [];
-  return cosmeticSections.filter((section) => saved.includes(section));
-}
-
 export function CosmeticsSettings({ settings, environments, onChange }: CosmeticsSettingsProps) {
   const format = useFormatter();
   const ts = useTranslations('settings');
   const t = useTranslations('settings.saber');
   const tc = useTranslations('settings.cosmetics');
   const [openSections, setOpenSections] = useState(loadOpenSections);
+  const environmentItems = useMemo(
+    () => environments.map((environment) => ({ value: environment.id, label: environment.title })),
+    [environments],
+  );
   const hsvProfile = useMemo(
     () => (settings.hsvProfile.trim() === '' ? null : parseHitScoreVisualizerProfile(settings.hsvProfile)),
     [settings.hsvProfile],
   );
+  const hsvError = hsvProfile?.isErr() ? hsvProfile.error.message : undefined;
 
   function update<K extends keyof ViewerSettings>(key: K, value: ViewerSettings[K]) {
     onChange({ ...settings, [key]: value });
@@ -186,7 +184,7 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
   return (
     <TabsContent
       value="cosmetics"
-      className="min-h-0 [scrollbar-gutter:stable_both-edges] overflow-y-auto data-[state=inactive]:hidden"
+      className="min-h-0 [scrollbar-gutter:stable_both-edges] overflow-y-auto data-hidden:hidden"
     >
       <div className="px-5 py-5">
         <FoldedSettingsGroup>
@@ -213,9 +211,10 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
                 htmlFor="settings-environment"
                 control={
                   <Select
+                    items={environmentItems}
                     value={settings.environmentOverrideId}
                     onValueChange={(environmentOverrideId) => {
-                      update('environmentOverrideId', environmentOverrideId);
+                      if (environmentOverrideId !== null) update('environmentOverrideId', environmentOverrideId);
                     }}
                   >
                     <SelectTrigger id="settings-environment" className="w-44">
@@ -223,9 +222,9 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
-                        {environments.map((environment) => (
-                          <SelectItem key={environment.id} value={environment.id}>
-                            {environment.title}
+                        {environmentItems.map((environment) => (
+                          <SelectItem key={environment.value} value={environment.value}>
+                            {environment.label}
                           </SelectItem>
                         ))}
                       </SelectGroup>
@@ -282,21 +281,20 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
                   <InputGroup className="h-auto min-h-20 items-stretch">
                     <InputGroupTextarea
                       id="settings-hsv-profile"
-                      className="[field-sizing:fixed] max-h-40 min-h-20 resize-none overflow-auto font-mono text-xs"
+                      variant="code"
+                      className="[field-sizing:fixed] max-h-40 min-h-20 overflow-auto"
                       value={settings.hsvProfile}
                       maxLength={MAX_HSV_PROFILE_BYTES}
                       placeholder={tc('hsvProfilePlaceholder')}
                       spellCheck={false}
-                      aria-invalid={hsvProfile?.isErr() === true}
+                      aria-invalid={hsvError !== undefined}
                       onChange={(event) => {
                         update('hsvProfile', event.target.value);
                       }}
                     />
                   </InputGroup>
-                  {hsvProfile?.isErr() === true && (
-                    <p className="text-destructive text-xs">
-                      {tc('hsvProfileInvalid', { reason: hsvProfile.error.message })}
-                    </p>
+                  {hsvError !== undefined && (
+                    <p className="text-destructive text-xs">{tc('hsvProfileInvalid', { reason: hsvError })}</p>
                   )}
                 </SettingsRow>
               </>
@@ -358,4 +356,9 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
       </div>
     </TabsContent>
   );
+}
+
+function loadOpenSections() {
+  const saved = localStorage.getItem(cosmeticSectionsStorageKey)?.split(',') ?? [];
+  return cosmeticSections.filter((section) => saved.includes(section));
 }

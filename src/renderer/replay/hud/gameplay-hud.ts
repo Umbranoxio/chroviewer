@@ -119,19 +119,6 @@ export class ReplayGameplayHud {
     const songTimeSeparator = hudMesh(new PlaneGeometry(0.02, 0.18), 0.5);
     songTimeSeparator.position.set(3.2, 0.76, -6.99);
 
-    this.scoreHud.add(
-      this.comboTopLine,
-      this.comboBottomLine,
-      energyBackground,
-      this.energyFill,
-      emptyEnergyIcon,
-      fullEnergyIcon,
-      multiplierBackground,
-      this.multiplierProgress,
-      songProgressBackground,
-      this.songProgressFill,
-      songTimeSeparator,
-    );
     this.panelMeshes = [
       this.comboTopLine,
       this.comboBottomLine,
@@ -145,6 +132,7 @@ export class ReplayGameplayHud {
       this.songProgressFill,
       songTimeSeparator,
     ];
+    this.scoreHud.add(...this.panelMeshes);
   }
 
   setReplay(replay: Replay | null, hitScoreVisualizer?: HitScoreVisualizerConfig | null) {

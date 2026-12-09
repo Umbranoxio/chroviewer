@@ -50,13 +50,16 @@ import { DEFAULT_QUALITY } from './quality';
 import type { RenderView } from './renderer-lifecycle';
 import { hudTextSyncing } from './replay/hud/primitives';
 import { ReplayOrthographicOverlay } from './replay/orthographic-overlay';
-import type { ReplayCameraMode } from './replay/replay-camera';
 import { ReplayView } from './replay/replay-view';
 
 function fullscreenTriangle() {
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   return geometry;
+}
+
+function rgba([red, green, blue]: Rgb) {
+  return [red, green, blue, 1];
 }
 
 export class MapView implements RenderView {
@@ -77,10 +80,10 @@ export class MapView implements RenderView {
     (beat) => songBpmTimeToSeconds(beat, this.data?.songBpm ?? 120),
   );
 
-  private readonly pipeline: BloomfogPipeline;
-  private readonly postBloom: PostBloomPipeline;
+  private readonly pipeline = new BloomfogPipeline();
+  private readonly postBloom = new PostBloomPipeline();
   private readonly mirror: PlanarMirror;
-  private readonly skybox: Mesh;
+  private readonly skybox = new Mesh(fullscreenTriangle(), createSkyboxMaterial(this.pipeline.fogUniforms));
   private readonly replayView: ReplayView;
   private readonly replayOrthographicOverlay = new ReplayOrthographicOverlay();
   private readonly mapObjects: MapObjectRenderer;
@@ -109,8 +112,6 @@ export class MapView implements RenderView {
     private readonly onEnvironmentLoadSettled: () => void = () => undefined,
     private readonly orthoOverlayElement: () => HTMLElement | null = () => null,
   ) {
-    this.pipeline = new BloomfogPipeline();
-    this.postBloom = new PostBloomPipeline();
     this.mirror = new PlanarMirror(quality, 6, 400);
     this.camera.position.set(...fixedCameraPosition(DEFAULT_REPLAY_CAMERA_SETTINGS.previewCameraDistance));
     this.scene.matrixAutoUpdate = false;
@@ -125,7 +126,6 @@ export class MapView implements RenderView {
     const fog = this.pipeline.fogUniforms;
     this.mapObjects = new MapObjectRenderer(this.mapRoot, fog, this.postBloom.screenDisplacementTexture, this.camera);
 
-    this.skybox = new Mesh(fullscreenTriangle(), createSkyboxMaterial(fog));
     this.skybox.frustumCulled = false;
     this.skybox.renderOrder = -1000;
     this.scene.add(this.skybox);
@@ -136,27 +136,15 @@ export class MapView implements RenderView {
     this.scene.add(this.mirror.mesh);
 
     this.scene.add(this.mapRoot);
-    const directionalLights = this.environmentLights.directionalLights;
-    this.replayView = new ReplayView(
-      this.camera,
-      fog,
-      {
-        directions: directionalLights.directions,
-        colors: directionalLights.colors,
-        positions: directionalLights.positions,
-        radii: directionalLights.radii,
-      },
-      () => {
-        this.mirror.updateMaterials(this.scene);
-      },
-    );
+    this.replayView = new ReplayView(this.camera, fog, this.environmentLights.directionalLights, () => {
+      this.mirror.updateMaterials(this.scene);
+    });
     this.replayView.hudRoot.traverse((object) => {
       object.layers.set(MAIN_ONLY_LAYER);
     });
     this.scene.add(this.replayView.hudRoot);
     this.scene.add(this.replayView.root);
     this.mirror.updateMaterials(this.scene);
-    void this.replayView.loadHeadset();
   }
 
   setEnvironment(id: string, chromaEnvironment?: ChromaEnvironmentData): Promise<Result<void, EnvironmentLoadFailure>> {
@@ -298,10 +286,6 @@ export class MapView implements RenderView {
     this.mapObjects.invalidate();
   }
 
-  setReplayCameraMode(mode: ReplayCameraMode) {
-    this.replayView.setCameraMode(mode);
-  }
-
   setReplayCameraSettings(settings: ReplayCameraSettings) {
     this.orthoCameraEnabled = settings.orthoCameraEnabled;
     this.replayOrthographicOverlay.setView(settings.orthoCameraView);
@@ -375,19 +359,18 @@ export class MapView implements RenderView {
 
   private baseProvider(name: string, beat: number): readonly number[] | undefined {
     const data = this.data;
-    const color = (value: Rgb): readonly [number, number, number, number] => [value[0], value[1], value[2], 1];
     const colors = this.colors;
-    if (name === 'baseNote0Color') return color(data?.leftHanded === true ? colors.rightNote : colors.leftNote);
-    if (name === 'baseNote1Color') return color(data?.leftHanded === true ? colors.leftNote : colors.rightNote);
-    if (name === 'baseObstaclesColor') return color(colors.obstacle);
-    if (name === 'baseSaberAColor') return color(colors.leftNote);
-    if (name === 'baseSaberBColor') return color(colors.rightNote);
-    if (name === 'baseEnvironmentColor0') return color(colors.environmentLeft);
-    if (name === 'baseEnvironmentColor1') return color(colors.environmentRight);
-    if (name === 'baseEnvironmentColorW') return color(colors.environmentWhite);
-    if (name === 'baseEnvironmentColor0Boost') return color(colors.environmentLeftBoost);
-    if (name === 'baseEnvironmentColor1Boost') return color(colors.environmentRightBoost);
-    if (name === 'baseEnvironmentColorWBoost') return color(colors.environmentWhiteBoost);
+    if (name === 'baseNote0Color') return rgba(data?.leftHanded === true ? colors.rightNote : colors.leftNote);
+    if (name === 'baseNote1Color') return rgba(data?.leftHanded === true ? colors.leftNote : colors.rightNote);
+    if (name === 'baseObstaclesColor') return rgba(colors.obstacle);
+    if (name === 'baseSaberAColor') return rgba(colors.leftNote);
+    if (name === 'baseSaberBColor') return rgba(colors.rightNote);
+    if (name === 'baseEnvironmentColor0') return rgba(colors.environmentLeft);
+    if (name === 'baseEnvironmentColor1') return rgba(colors.environmentRight);
+    if (name === 'baseEnvironmentColorW') return rgba(colors.environmentWhite);
+    if (name === 'baseEnvironmentColor0Boost') return rgba(colors.environmentLeftBoost);
+    if (name === 'baseEnvironmentColor1Boost') return rgba(colors.environmentRightBoost);
+    if (name === 'baseEnvironmentColorWBoost') return rgba(colors.environmentWhiteBoost);
     const seconds = songBpmTimeToSeconds(beat, data?.songBpm ?? 120);
     if (name === 'baseSongTime') return [seconds];
     if (name === 'baseSongLength') return [this.songDuration];
@@ -526,7 +509,6 @@ export class MapView implements RenderView {
 
   setSize(width: number, height: number) {
     this.replayView.setCameraAspect(width / Math.max(height, 1));
-    this.postBloom.setSize(width, height);
   }
 
   dispose() {
@@ -539,9 +521,8 @@ export class MapView implements RenderView {
     this.mapObjects.dispose();
     this.replayView.dispose();
     this.replayOrthographicOverlay.dispose();
-    for (const object of [this.skybox, this.mirror.mesh]) {
-      if (!Array.isArray(object.material)) object.material.dispose();
-    }
+    this.skybox.material.dispose();
+    this.mirror.mesh.material.dispose();
     this.skybox.geometry.dispose();
     this.mirror.dispose();
     this.pipeline.dispose();

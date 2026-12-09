@@ -119,12 +119,10 @@ export function useHitsoundPlayback({
           const horizon = Math.min(currentTime + 0.04 * rate, clock.duration);
           const events = eventsRef.current;
           let index = indexRef.current;
-          if (currentTime > timeRef.current) {
-            const nextTime = currentTime - 1e-6;
-            if (nextTime > timeRef.current) {
-              timeRef.current = nextTime;
-              index = firstHitsoundAfter(events, timeRef.current - scaledAudioOffset);
-            }
+          const nextTime = currentTime - 1e-6;
+          if (nextTime > timeRef.current) {
+            timeRef.current = nextTime;
+            index = firstHitsoundAfter(events, nextTime - scaledAudioOffset);
           }
           while (index < events.length) {
             const event = events[index];

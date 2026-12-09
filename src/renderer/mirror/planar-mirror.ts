@@ -51,7 +51,7 @@ function blackTexture() {
 }
 
 export class PlanarMirror {
-  readonly mesh: Mesh;
+  readonly mesh: Mesh<PlaneGeometry, Material>;
   readonly reflectionTexture: { value: Texture };
 
   private readonly target: WebGLRenderTarget | null;
@@ -100,15 +100,16 @@ export class PlanarMirror {
     this.mirrorPassUniforms.clear();
     this.excludedObjects.clear();
     scene.traverse((object) => {
-      const mesh = meshSchema.safeParse(object);
-      if (!mesh.success) return;
-      const metadata = mirrorMetadataSchema.safeParse(mesh.data.userData);
-      if (metadata.success && metadata.data.mirrorExcluded === true) this.excludedObjects.add(mesh.data);
+      const parsed = meshSchema.safeParse(object);
+      if (!parsed.success) return;
+      const mesh = parsed.data;
+      const metadata = mirrorMetadataSchema.safeParse(mesh.userData);
+      if (metadata.success && metadata.data.mirrorExcluded === true) this.excludedObjects.add(mesh);
       const environmentLayer = metadata.success ? metadata.data.environmentLayer : undefined;
       if (environmentLayer !== undefined && (this.reflectionLayers & (1 << environmentLayer)) === 0) {
-        mesh.data.layers.set(MAIN_ONLY_LAYER);
+        mesh.layers.set(MAIN_ONLY_LAYER);
       }
-      const materials = Array.isArray(mesh.data.material) ? mesh.data.material : [mesh.data.material];
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const entry of materials) {
         if (entry.side === FrontSide || entry.side === BackSide) this.flippedMaterials.add(entry);
         if (entry instanceof MirrorPassMaterial) this.mirrorPassUniforms.add(entry.uniforms._MirrorPass);

@@ -5,11 +5,7 @@ import { Result } from 'better-result';
 import { useTranslations } from 'use-intl';
 
 import type { SourceResult } from '../../sources/source-types';
-import {
-  LiveChatMessageKind,
-  LiveChatMessageSchema,
-  type LiveChatMessage,
-} from '../live/generated/proto/scoresaber/live/v1/chat_pb';
+import type { LiveChatMessage } from '../live/generated/proto/scoresaber/live/v1/chat_pb';
 import type { LudusEnvelope } from '../live/generated/proto/scoresaber/live/v1/ludus_pb';
 import {
   WatchPartyMapSchema,
@@ -19,7 +15,14 @@ import {
   type WatchPartySelfCapabilities,
   type WatchPartyState,
 } from '../live/generated/proto/scoresaber/live/v1/watch_party_pb';
-import { retainedChatMessages, uniqueChatMessages, upsertChatMessage } from '../live/live-chat-state';
+import {
+  createOptimisticChatMessage,
+  dropPendingChatMessages,
+  mergeChatSnapshot,
+  retainedChatMessages,
+  upsertChatMessage,
+} from '../live/live-chat-state';
+import { detachAndCloseSocket, reconnectDelayFor, sendSocketBytes } from '../live/live-runtime';
 import {
   decodeLudusEnvelope,
   encodeChatEnvelope,
@@ -42,7 +45,14 @@ import {
   selectWatchPartySetRow,
   watchPartyMapKey,
 } from './watch-party-map';
-import { createWatchPartyRuntime, watchPartyReconnectDelays, type WatchPartyRuntime } from './watch-party-runtime';
+import {
+  activeWatchPartySocket,
+  createWatchPartyRuntime,
+  sendWatchPartyEnvelope,
+  type WatchPartyHostMapRequest,
+  type WatchPartyMapSyncState,
+  type WatchPartyRuntime,
+} from './watch-party-runtime';
 import { fetchWatchPartySession, type WatchPartySession } from './watch-party-session';
 import { acceptWatchPartyRevision, sameWatchPartyMap, watchPartyTargetTime } from './watch-party-state';
 
@@ -83,6 +93,7 @@ export type WatchPartyStatus = 'idle' | 'connecting' | 'connected' | 'loading' |
 
 interface WatchPartyViewState {
   chatError: boolean;
+  connected: boolean;
   messages: LiveChatMessage[];
   participants: WatchPartyParticipant[];
   pendingChatMessageIds: string[];
@@ -94,6 +105,7 @@ interface WatchPartyViewState {
 
 const initialViewState: WatchPartyViewState = {
   chatError: false,
+  connected: false,
   messages: [],
   participants: [],
   pendingChatMessageIds: [],
@@ -112,20 +124,31 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const runtimeRef = useRef<WatchPartyRuntime | null>(null);
-  const mapAbortRef = useRef<AbortController | null>(null);
-  const hostSetAbortRef = useRef<AbortController | null>(null);
-  const pendingHostMapKeyRef = useRef('');
   const [view, setView] = useState<WatchPartyViewState>(initialViewState);
   const [hostMapLoading, setHostMapLoading] = useState(false);
-  const [mapLoadFailed, setMapLoadFailed] = useState(false);
-  const [mapReady, setMapReady] = useState(false);
+  const [mapSyncPhase, setMapSyncPhase] = useState<WatchPartyMapSyncState['phase']>('empty');
+
+  const setMapSync = useCallback((runtime: WatchPartyRuntime, next: WatchPartyMapSyncState, cancelPrevious = false) => {
+    if (cancelPrevious && runtime.mapSync.phase === 'loading') runtime.mapSync.abort.abort();
+    runtime.mapSync = next;
+    setMapSyncPhase(next.phase);
+  }, []);
+
+  const setHostMapRequest = useCallback(
+    (runtime: WatchPartyRuntime, next: WatchPartyHostMapRequest, cancelPrevious = false) => {
+      if (cancelPrevious && runtime.hostMapRequest.phase === 'fetching') runtime.hostMapRequest.abort.abort();
+      runtime.hostMapRequest = next;
+      setHostMapLoading(next.phase !== 'idle');
+    },
+    [],
+  );
 
   const applyPlayback = useCallback(() => {
     const runtime = runtimeRef.current;
     const state = runtime?.state;
     const transport = optionsRef.current.transport;
     const clock = transport.clockRef.current;
-    if (runtime === null || state === undefined || clock === null || runtime.mapReadyKey === '') return;
+    if (runtime === null || state === undefined || clock === null || runtime.mapSync.phase !== 'ready') return;
     const rate = state.playbackRate > 0 ? state.playbackRate : 1;
     const target = watchPartyTargetTime(state, estimatedServerUnixMs(runtime.clock, Date.now()), clock.duration);
 
@@ -171,112 +194,86 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
     const runtime = runtimeRef.current;
     const state = runtime?.state;
     if (runtime === null || state === undefined) return;
+    const activeRuntime = runtime;
     const map = state.map;
     if (map === undefined) {
-      mapAbortRef.current?.abort();
-      mapAbortRef.current = null;
-      runtime.mapLoadGeneration++;
-      runtime.mapLoadingKey = '';
-      runtime.mapReadyKey = '';
+      activeRuntime.mapLoadGeneration++;
+      setMapSync(activeRuntime, { phase: 'empty' }, true);
       optionsRef.current.transport.stop();
-      if (
-        optionsRef.current.sources.mapIdentity !== null ||
-        optionsRef.current.sources.rows.length > 0 ||
-        optionsRef.current.sources.songBpm > 0
-      ) {
-        optionsRef.current.sources.clearSource();
-      }
-      setMapLoadFailed(false);
-      setMapReady(false);
+      const sources = optionsRef.current.sources;
+      if (sources.mapIdentity !== null || sources.rows.length > 0 || sources.songBpm > 0) sources.clearSource();
       setView((current) => ({ ...current, status: current.status === 'error' ? 'error' : 'connected' }));
       return;
     }
 
     const mapKey = watchPartyMapKey(map);
-    if (runtime.mapReadyKey === mapKey) {
+    if (activeRuntime.mapSync.phase === 'ready' && activeRuntime.mapSync.key === mapKey) {
       applyPlayback();
       return;
     }
-    if (!optionsRef.current.session.viewerReady || runtime.mapLoadingKey === mapKey) return;
+    if (!optionsRef.current.session.viewerReady) return;
+    if (activeRuntime.mapSync.phase === 'loading' && activeRuntime.mapSync.key === mapKey) return;
 
-    const rows = optionsRef.current.sources.rows;
-    const loadedIdentity = optionsRef.current.sources.mapIdentity;
-    const sourceMatches = loadedIdentity?.hash.toLowerCase() === map.hash.toLowerCase() && rows.length > 0;
-    if (sourceMatches && optionsRef.current.sources.songBpm <= 0) return;
+    const sources = optionsRef.current.sources;
+    const sourceMatches = sources.mapIdentity?.hash.toLowerCase() === map.hash.toLowerCase() && sources.rows.length > 0;
+    if (sourceMatches && sources.songBpm <= 0) return;
 
-    const generation = ++runtime.mapLoadGeneration;
-    runtime.mapLoadingKey = mapKey;
-    runtime.mapReadyKey = '';
-    setMapLoadFailed(false);
-    setMapReady(false);
-    setView((current) => ({ ...current, status: 'loading' }));
-    mapAbortRef.current?.abort();
+    const generation = ++activeRuntime.mapLoadGeneration;
     const abort = new AbortController();
-    mapAbortRef.current = abort;
+    setMapSync(activeRuntime, { phase: 'loading', key: mapKey, generation, abort }, true);
+    setView((current) => ({ ...current, status: 'loading' }));
+
+    function isCurrentLoad() {
+      const currentMap = runtimeRef.current?.state?.map;
+      return (
+        runtimeRef.current === activeRuntime &&
+        generation === activeRuntime.mapLoadGeneration &&
+        currentMap !== undefined &&
+        watchPartyMapKey(currentMap) === mapKey
+      );
+    }
+
+    function failMapLoad(message: string) {
+      setMapSync(activeRuntime, { phase: 'failed', key: mapKey });
+      setView((current) => ({ ...current, status: 'error' }));
+      optionsRef.current.setError(message);
+    }
 
     if (!sourceMatches) {
-      optionsRef.current.sources.clearSource();
-      const loaded = await optionsRef.current.sources.loadWatchPartyMapByHash(map.hash, abort.signal);
+      sources.clearSource();
+      const loaded = await sources.loadWatchPartyMapByHash(map.hash, abort.signal);
       if (loaded.isErr()) {
-        if (!abort.signal.aborted && generation === runtime.mapLoadGeneration) {
-          runtime.mapLoadingKey = '';
-          setMapLoadFailed(true);
-          setView((current) => ({ ...current, status: 'error' }));
-          optionsRef.current.setError(t('errors.mapLoad'));
-        }
+        if (!abort.signal.aborted && generation === activeRuntime.mapLoadGeneration) failMapLoad(t('errors.mapLoad'));
         return;
       }
-      if (loaded.value === null) return;
+      if (loaded.value === null || abort.signal.aborted || !isCurrentLoad()) return;
+      setMapSync(activeRuntime, { phase: 'empty' });
+      const latestSources = optionsRef.current.sources;
       if (
-        abort.signal.aborted ||
-        generation !== runtime.mapLoadGeneration ||
-        runtime.state?.map === undefined ||
-        watchPartyMapKey(runtime.state.map) !== mapKey
-      )
-        return;
-      runtime.mapLoadingKey = '';
-      setView((current) => ({ ...current }));
+        latestSources.mapIdentity?.hash.toLowerCase() === map.hash.toLowerCase() &&
+        latestSources.rows.length > 0 &&
+        latestSources.songBpm > 0
+      ) {
+        void ensureAuthoritativeMap();
+      }
       return;
     }
 
-    if (
-      abort.signal.aborted ||
-      generation !== runtime.mapLoadGeneration ||
-      runtime.state?.map === undefined ||
-      watchPartyMapKey(runtime.state.map) !== mapKey
-    )
-      return;
-    const row = selectAuthoritativeWatchPartyRow(rows, map);
+    const row = selectAuthoritativeWatchPartyRow(sources.rows, map);
     if (row === undefined) {
-      runtime.mapLoadingKey = '';
-      setMapLoadFailed(true);
-      setView((current) => ({ ...current, status: 'error' }));
-      optionsRef.current.setError(t('errors.difficultyMissing'));
+      failMapLoad(t('errors.difficultyMissing'));
       return;
     }
     const selected = await optionsRef.current.session.selectDifficulty(row);
-    const currentMap = runtimeRef.current?.state?.map;
-    if (
-      runtimeRef.current !== runtime ||
-      generation !== runtime.mapLoadGeneration ||
-      currentMap === undefined ||
-      watchPartyMapKey(currentMap) !== mapKey
-    )
-      return;
+    if (!isCurrentLoad()) return;
     if (selected !== true) {
-      runtime.mapLoadingKey = '';
-      setMapLoadFailed(true);
-      setView((current) => ({ ...current, status: 'error' }));
-      optionsRef.current.setError(t('errors.mapLoad'));
+      failMapLoad(t('errors.mapLoad'));
       return;
     }
-    runtime.mapLoadingKey = '';
-    runtime.mapReadyKey = mapKey;
-    setMapLoadFailed(false);
-    setMapReady(true);
+    setMapSync(activeRuntime, { phase: 'ready', key: mapKey });
     setView((current) => ({ ...current, status: 'connected' }));
     applyPlayback();
-  }, [applyPlayback, t]);
+  }, [applyPlayback, setMapSync, t]);
 
   useEffect(() => {
     if (!options.session.viewerReady) return;
@@ -294,8 +291,7 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
     if (partyPlayerId === null) {
       runtimeRef.current = null;
       setView(initialViewState);
-      setMapLoadFailed(false);
-      setMapReady(false);
+      setMapSyncPhase('empty');
       setHostMapLoading(false);
       return;
     }
@@ -306,35 +302,124 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
     const runtime = createWatchPartyRuntime();
     runtimeRef.current = runtime;
     setView({ ...initialViewState, status: 'connecting' });
-    setMapLoadFailed(false);
-    setMapReady(false);
+    setMapSyncPhase('empty');
     setHostMapLoading(false);
 
-    function updateStatus(status: WatchPartyStatus) {
-      setView((current) => (current.status === status ? current : { ...current, status }));
+    void connect();
+    const driftId = window.setInterval(applyPlayback, 1000);
+    return () => {
+      disposed = true;
+      sessionAbort.abort();
+      window.clearInterval(driftId);
+      closeConnection();
+      runtime.mapLoadGeneration++;
+      if (runtime.mapSync.phase === 'loading') runtime.mapSync.abort.abort();
+      if (runtime.hostMapRequest.phase === 'fetching') runtime.hostMapRequest.abort.abort();
+      optionsRef.current.transport.setPlaybackRate(1);
+      optionsRef.current.transport.pause();
+      optionsRef.current.sources.clearSource();
+      if (runtimeRef.current === runtime) runtimeRef.current = null;
+    };
+
+    async function connect() {
+      if (disposed || runtimeRef.current !== runtime) return;
+      runtime.connection = { phase: 'connecting', socket: null };
+      updateStatus(runtime.reconnectAttempt === 0 ? 'connecting' : 'reconnecting');
+      const session = await validSession();
+      if (disposed || runtimeRef.current !== runtime) return;
+      if (session === null) {
+        updateStatus('error');
+        optionsRef.current.setError(t('errors.session'));
+        scheduleReconnect();
+        return;
+      }
+      const socketResult = Result.try(() => new WebSocket(runtime.websocketUrl));
+      if (socketResult.isErr()) {
+        scheduleReconnect();
+        return;
+      }
+      const socket = socketResult.value;
+      socket.binaryType = 'arraybuffer';
+      runtime.connection = { phase: 'connecting', socket };
+      runtime.revision = null;
+      socket.onopen = () => {
+        if (disposed || activeWatchPartySocket(runtime.connection) !== socket) return;
+        const sent = sendSocketBytes(
+          socket,
+          encodeWatchPartyConnectEnvelope(session.authToken, session.viewer?.playerId, runtime.outgoingSequence++),
+        );
+        if (!sent) scheduleReconnect();
+      };
+      socket.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+        if (!disposed && activeWatchPartySocket(runtime.connection) === socket) handleEnvelope(event.data);
+      };
+      socket.onerror = () => {
+        if (!disposed && activeWatchPartySocket(runtime.connection) === socket) updateStatus('reconnecting');
+      };
+      socket.onclose = () => {
+        if (disposed || activeWatchPartySocket(runtime.connection) !== socket) return;
+        scheduleReconnect();
+      };
     }
 
-    function clearHeartbeat() {
-      window.clearTimeout(runtime.heartbeatId);
-      runtime.heartbeatId = 0;
+    async function validSession() {
+      if (runtime.session !== null && runtime.session.expiresAtUnixMs > Date.now() + tokenRefreshLeewayMs) {
+        return runtime.session;
+      }
+      const result = await fetchWatchPartySession(activePartyPlayerId, sessionAbort.signal);
+      if (result.isErr()) return null;
+      runtime.session = result.value;
+      setView((current) => ({ ...current, session: result.value }));
+      return result.value;
     }
 
-    function send(bytes: Uint8Array<ArrayBuffer>) {
-      const socket = runtime.socket;
-      if (socket?.readyState !== WebSocket.OPEN) return false;
-      return Result.try(() => {
-        socket.send(bytes);
-      }).isOk();
+    function closeConnection() {
+      const connection = runtime.connection;
+      runtime.connection = { phase: 'idle' };
+      runtime.selfCapabilities = undefined;
+      if (connection.phase === 'reconnecting') {
+        window.clearTimeout(connection.timerId);
+      } else if (connection.phase === 'connected') {
+        window.clearTimeout(connection.heartbeatId);
+        connection.pendingHeartbeats.clear();
+        detachAndCloseSocket(connection.socket);
+      } else if (connection.phase === 'connecting') {
+        detachAndCloseSocket(connection.socket);
+      }
+      setView((current) => ({ ...current, connected: false, participants: [], selfCapabilities: undefined }));
+    }
+
+    function scheduleReconnect(delayOverride?: number) {
+      if (disposed || runtime.connection.phase === 'reconnecting') return;
+      failPendingChatMessages();
+      setHostMapRequest(runtime, { phase: 'idle' }, true);
+      closeConnection();
+      const delay = delayOverride ?? reconnectDelayFor(runtime.reconnectAttempt++);
+      updateStatus('reconnecting');
+      const timerId = window.setTimeout(
+        () => {
+          void connect();
+        },
+        Math.max(50, delay),
+      );
+      runtime.connection = { phase: 'reconnecting', timerId };
     }
 
     function scheduleHeartbeat() {
-      clearHeartbeat();
-      runtime.heartbeatId = window.setTimeout(
+      const connection = runtime.connection;
+      if (connection.phase !== 'connected') return;
+      window.clearTimeout(connection.heartbeatId);
+      connection.heartbeatId = window.setTimeout(
         () => {
-          if (runtime.connectionId !== '') {
+          if (runtime.connection !== connection) return;
+          if (connection.connectionId !== '') {
             const sequence = runtime.outgoingSequence++;
-            runtime.pendingHeartbeats.set(sequence, Date.now());
-            if (!send(encodeHeartbeatEnvelope(runtime.lastReceivedSequence, sequence, runtime.connectionId))) {
+            connection.pendingHeartbeats.set(sequence, Date.now());
+            const sent = sendSocketBytes(
+              connection.socket,
+              encodeHeartbeatEnvelope(runtime.lastReceivedSequence, sequence, connection.connectionId),
+            );
+            if (!sent) {
               scheduleReconnect();
               return;
             }
@@ -345,63 +430,106 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
       );
     }
 
-    function closeSocket() {
-      clearHeartbeat();
-      const socket = runtime.socket;
-      runtime.socket = null;
-      runtime.connectionId = '';
-      runtime.matchId = '';
-      runtime.pendingHeartbeats.clear();
-      runtime.roster = [];
-      runtime.selfCapabilities = undefined;
-      setView((current) => ({ ...current, participants: [], selfCapabilities: undefined }));
-      if (socket === null) return;
-      socket.onopen = null;
-      socket.onmessage = null;
-      socket.onerror = null;
-      socket.onclose = null;
-      socket.close();
+    function updateStatus(status: WatchPartyStatus) {
+      setView((current) => (current.status === status ? current : { ...current, status }));
     }
 
-    function failPendingChatMessages() {
-      if (runtime.pendingChatMessageIds.length === 0) return;
-      const pending = new Set(runtime.pendingChatMessageIds);
-      runtime.pendingChatMessageIds = [];
-      setView((current) => ({
-        ...current,
-        chatError: true,
-        messages: current.messages.filter((message) => !pending.has(message.messageId)),
-        pendingChatMessageIds: [],
-      }));
-    }
-
-    function scheduleReconnect(delayOverride?: number) {
-      if (disposed || runtime.reconnectId !== 0) return;
-      failPendingChatMessages();
-      pendingHostMapKeyRef.current = '';
-      setHostMapLoading(false);
-      closeSocket();
-      const delay =
-        delayOverride ??
-        watchPartyReconnectDelays[Math.min(runtime.reconnectAttempt++, watchPartyReconnectDelays.length - 1)] ??
-        10_000;
-      updateStatus('reconnecting');
-      runtime.reconnectId = window.setTimeout(
-        () => {
-          runtime.reconnectId = 0;
-          void connect();
-        },
-        Math.max(50, delay),
-      );
+    function handleEnvelope(bytes: ArrayBuffer) {
+      const decoded = decodeLudusEnvelope(bytes);
+      if (decoded.isErr()) return;
+      const envelope = decoded.value;
+      const receivedUnixMs = Date.now();
+      if (envelope.sequence > runtime.lastReceivedSequence) runtime.lastReceivedSequence = envelope.sequence;
+      addServerClockSample(envelope, receivedUnixMs);
+      const body = envelope.body;
+      switch (body.case) {
+        case 'connectAccepted': {
+          const socket = activeWatchPartySocket(runtime.connection);
+          if (socket === null) break;
+          if (runtime.connection.phase === 'connected') window.clearTimeout(runtime.connection.heartbeatId);
+          const connectionId = body.value.connectionId || envelope.connectionId;
+          runtime.connection = {
+            phase: 'connected',
+            socket,
+            connectionId,
+            matchId: body.value.currentMatchId,
+            heartbeatId: 0,
+            pendingHeartbeats: new Map(),
+          };
+          runtime.heartbeatIntervalMs = body.value.heartbeatIntervalMs || 5000;
+          runtime.reconnectAttempt = 0;
+          scheduleHeartbeat();
+          setView((current) => ({ ...current, connected: connectionId !== '', status: 'connected' }));
+          break;
+        }
+        case 'watchPartyStateSnapshot':
+          acceptState(body.value.state);
+          break;
+        case 'watchPartyRosterSnapshot':
+          runtime.selfCapabilities = body.value.selfCapabilities;
+          setView((current) => ({
+            ...current,
+            participants: body.value.participants,
+            selfCapabilities: body.value.selfCapabilities,
+          }));
+          break;
+        case 'chatSnapshot': {
+          const matchId = runtime.connection.phase === 'connected' ? runtime.connection.matchId : '';
+          if (matchId !== '' && body.value.matchId !== matchId) break;
+          setView((current) => ({
+            ...current,
+            messages: mergeChatSnapshot(current.messages, body.value.messages, runtime.pendingChatMessageIds),
+          }));
+          break;
+        }
+        case 'chatMessage': {
+          const matchId = runtime.connection.phase === 'connected' ? runtime.connection.matchId : '';
+          if (matchId !== '' && body.value.matchId !== matchId) break;
+          const acceptedPending = runtime.pendingChatMessageIds.includes(body.value.messageId);
+          runtime.pendingChatMessageIds = runtime.pendingChatMessageIds.filter(
+            (messageId) => messageId !== body.value.messageId,
+          );
+          setView((current) => ({
+            ...current,
+            chatError: acceptedPending ? false : current.chatError,
+            messages: upsertChatMessage(
+              current.messages,
+              body.value,
+              retainedChatMessages + runtime.pendingChatMessageIds.length,
+            ),
+            pendingChatMessageIds: [...runtime.pendingChatMessageIds],
+          }));
+          break;
+        }
+        case 'heartbeatAck':
+          break;
+        case 'reconnectRequested':
+          runtime.websocketUrl = ludusWebSocketUrl(body.value.websocketUrl);
+          scheduleReconnect(body.value.retryAfterMs);
+          break;
+        case 'error': {
+          const authFailed = body.value.code === 'auth_failed';
+          if (authFailed) runtime.session = null;
+          setHostMapRequest(runtime, { phase: 'idle' }, true);
+          setView((current) => ({
+            ...current,
+            session: authFailed ? null : current.session,
+            status: body.value.retryable ? current.status : 'error',
+          }));
+          optionsRef.current.setError(t(authFailed ? 'errors.session' : 'errors.action'));
+          void ensureAuthoritativeMap();
+          break;
+        }
+      }
     }
 
     function addServerClockSample(envelope: LudusEnvelope, receivedUnixMs: number) {
       if (envelope.serverTimeUnixMs <= 0n) return;
       const serverUnixMs = Number(envelope.serverTimeUnixMs);
-      if (envelope.body.case === 'heartbeatAck') {
-        const sentUnixMs = runtime.pendingHeartbeats.get(envelope.body.value.highestSeenSequence);
+      if (envelope.body.case === 'heartbeatAck' && runtime.connection.phase === 'connected') {
+        const sentUnixMs = runtime.connection.pendingHeartbeats.get(envelope.body.value.highestSeenSequence);
         if (sentUnixMs !== undefined) {
-          runtime.pendingHeartbeats.delete(envelope.body.value.highestSeenSequence);
+          runtime.connection.pendingHeartbeats.delete(envelope.body.value.highestSeenSequence);
           runtime.clock = addHeartbeatClockSample(runtime.clock, sentUnixMs, receivedUnixMs, serverUnixMs);
           return;
         }
@@ -423,219 +551,87 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
       runtime.revision = accepted.next;
       runtime.state = state;
       setView((current) => ({ ...current, serverState: state }));
-      const requestedMapKey = pendingHostMapKeyRef.current;
-      if (requestedMapKey !== '' && state.map !== undefined && watchPartyMapKey(state.map) === requestedMapKey) {
-        pendingHostMapKeyRef.current = '';
-        setHostMapLoading(false);
+      if (
+        runtime.hostMapRequest.phase === 'awaiting-state' &&
+        state.map !== undefined &&
+        watchPartyMapKey(state.map) === runtime.hostMapRequest.key
+      ) {
+        setHostMapRequest(runtime, { phase: 'idle' });
       }
       if (!sameWatchPartyMap(previousMap, state.map)) {
-        mapAbortRef.current?.abort();
-        runtime.mapLoadingKey = '';
-        runtime.mapReadyKey = '';
-        setMapReady(false);
+        setMapSync(runtime, { phase: 'empty' }, true);
         void ensureAuthoritativeMap();
-      } else if (runtime.mapReadyKey !== '') applyPlayback();
-      else void ensureAuthoritativeMap();
-    }
-
-    function handleEnvelope(bytes: ArrayBuffer) {
-      const decoded = decodeLudusEnvelope(bytes);
-      if (decoded.isErr()) return;
-      const envelope = decoded.value;
-      const receivedUnixMs = Date.now();
-      if (envelope.sequence > runtime.lastReceivedSequence) runtime.lastReceivedSequence = envelope.sequence;
-      addServerClockSample(envelope, receivedUnixMs);
-      const body = envelope.body;
-      switch (body.case) {
-        case 'connectAccepted':
-          runtime.connectionId = body.value.connectionId || envelope.connectionId;
-          runtime.matchId = body.value.currentMatchId;
-          runtime.heartbeatIntervalMs = body.value.heartbeatIntervalMs || 5000;
-          runtime.reconnectAttempt = 0;
-          scheduleHeartbeat();
-          updateStatus('connected');
-          break;
-        case 'watchPartyStateSnapshot':
-          acceptState(body.value.state);
-          break;
-        case 'watchPartyRosterSnapshot':
-          runtime.roster = body.value.participants;
-          runtime.selfCapabilities = body.value.selfCapabilities;
-          setView((current) => ({
-            ...current,
-            participants: body.value.participants,
-            selfCapabilities: body.value.selfCapabilities,
-          }));
-          break;
-        case 'chatSnapshot':
-          if (runtime.matchId !== '' && body.value.matchId !== runtime.matchId) break;
-          runtime.messages = uniqueChatMessages(
-            [
-              ...body.value.messages,
-              ...runtime.messages.filter((message) => runtime.pendingChatMessageIds.includes(message.messageId)),
-            ],
-            retainedChatMessages + runtime.pendingChatMessageIds.length,
-          );
-          setView((current) => ({ ...current, messages: runtime.messages }));
-          break;
-        case 'chatMessage': {
-          if (runtime.matchId !== '' && body.value.matchId !== runtime.matchId) break;
-          const acceptedPending = runtime.pendingChatMessageIds.includes(body.value.messageId);
-          runtime.pendingChatMessageIds = runtime.pendingChatMessageIds.filter(
-            (messageId) => messageId !== body.value.messageId,
-          );
-          runtime.messages = upsertChatMessage(
-            runtime.messages,
-            body.value,
-            retainedChatMessages + runtime.pendingChatMessageIds.length,
-          );
-          setView((current) => ({
-            ...current,
-            chatError: acceptedPending ? false : current.chatError,
-            messages: runtime.messages,
-            pendingChatMessageIds: [...runtime.pendingChatMessageIds],
-          }));
-          break;
-        }
-        case 'heartbeatAck':
-          break;
-        case 'reconnectRequested':
-          runtime.websocketUrl = ludusWebSocketUrl(body.value.websocketUrl);
-          scheduleReconnect(body.value.retryAfterMs);
-          break;
-        case 'error': {
-          const authFailed = body.value.code === 'auth_failed';
-          if (authFailed) runtime.session = null;
-          else optionsRef.current.setError(t('errors.action'));
-          pendingHostMapKeyRef.current = '';
-          setHostMapLoading(false);
-          setView((current) => ({
-            ...current,
-            session: authFailed ? null : current.session,
-            status: body.value.retryable ? current.status : 'error',
-          }));
-          if (authFailed) optionsRef.current.setError(t('errors.session'));
-          void ensureAuthoritativeMap();
-          break;
-        }
+      } else if (runtime.mapSync.phase === 'ready') {
+        applyPlayback();
+      } else {
+        void ensureAuthoritativeMap();
       }
     }
 
-    async function validSession() {
-      if (runtime.session !== null && runtime.session.expiresAtUnixMs > Date.now() + tokenRefreshLeewayMs) {
-        return runtime.session;
-      }
-      const result = await fetchWatchPartySession(activePartyPlayerId, sessionAbort.signal);
-      if (result.isErr()) return null;
-      runtime.session = result.value;
-      setView((current) => ({ ...current, session: result.value }));
-      return result.value;
+    function failPendingChatMessages() {
+      if (runtime.pendingChatMessageIds.length === 0) return;
+      const pending = runtime.pendingChatMessageIds;
+      runtime.pendingChatMessageIds = [];
+      setView((current) => ({
+        ...current,
+        chatError: true,
+        messages: dropPendingChatMessages(current.messages, pending),
+        pendingChatMessageIds: [],
+      }));
     }
+  }, [applyPlayback, ensureAuthoritativeMap, options.partyPlayerId, setHostMapRequest, setMapSync, t]);
 
-    async function connect() {
-      if (disposed || runtimeRef.current !== runtime) return;
-      updateStatus(runtime.reconnectAttempt === 0 ? 'connecting' : 'reconnecting');
-      const session = await validSession();
-      if (runtimeRef.current !== runtime) return;
-      if (session === null) {
-        updateStatus('error');
-        optionsRef.current.setError(t('errors.session'));
-        scheduleReconnect();
-        return;
-      }
-      const socketResult = Result.try(() => new WebSocket(runtime.websocketUrl));
-      if (socketResult.isErr()) {
-        scheduleReconnect();
-        return;
-      }
-      const socket = socketResult.value;
-      socket.binaryType = 'arraybuffer';
-      runtime.socket = socket;
-      runtime.revision = { baselineAccepted: false, revision: runtime.revision.revision };
-      socket.onopen = () => {
-        if (disposed || runtime.socket !== socket) return;
-        if (
-          !send(
-            encodeWatchPartyConnectEnvelope(session.authToken, session.viewer?.playerId, runtime.outgoingSequence++),
-          )
-        ) {
-          scheduleReconnect();
-        }
-      };
-      socket.onmessage = (event: MessageEvent<ArrayBuffer>) => {
-        if (!disposed && runtime.socket === socket) handleEnvelope(event.data);
-      };
-      socket.onerror = () => {
-        if (!disposed && runtime.socket === socket) updateStatus('reconnecting');
-      };
-      socket.onclose = () => {
-        if (disposed || runtime.socket !== socket) return;
-        runtime.socket = null;
-        scheduleReconnect();
-      };
-    }
-
-    void connect();
-    const driftId = window.setInterval(applyPlayback, 1000);
-    return () => {
-      disposed = true;
-      sessionAbort.abort();
-      mapAbortRef.current?.abort();
-      hostSetAbortRef.current?.abort();
-      window.clearInterval(driftId);
-      window.clearTimeout(runtime.reconnectId);
-      closeSocket();
-      runtime.mapLoadGeneration++;
-      optionsRef.current.transport.setPlaybackRate(1);
-      optionsRef.current.transport.pause();
-      optionsRef.current.sources.clearSource();
-      pendingHostMapKeyRef.current = '';
-      if (runtimeRef.current === runtime) runtimeRef.current = null;
-    };
-  }, [applyPlayback, ensureAuthoritativeMap, options.partyPlayerId, t]);
+  const sendCapabilityAction = useCallback(
+    (
+      capability: 'host' | 'canModerate',
+      encode: (sequence: bigint, connectionId: string) => Uint8Array<ArrayBuffer>,
+    ) => {
+      const runtime = runtimeRef.current;
+      if (runtime?.selfCapabilities?.[capability] !== true) return false;
+      const sent = sendWatchPartyEnvelope(runtime, encode);
+      if (!sent) optionsRef.current.setError(t('errors.action'));
+      return sent;
+    },
+    [t],
+  );
 
   const sendChatMessage = useCallback((text: string) => {
     const runtime = runtimeRef.current;
-    const socket = runtime?.socket;
+    const connection = runtime?.connection;
     const message = text.trim();
     if (
       runtime === null ||
-      socket?.readyState !== WebSocket.OPEN ||
-      runtime.connectionId === '' ||
-      runtime.matchId === '' ||
+      connection?.phase !== 'connected' ||
+      connection.connectionId === '' ||
+      connection.matchId === '' ||
       runtime.selfCapabilities?.canChat !== true ||
       message === ''
-    )
+    ) {
       return false;
+    }
     const messageId = crypto.randomUUID();
-    const sent = Result.try(() => {
-      socket.send(
-        encodeChatEnvelope(runtime.matchId, message, runtime.outgoingSequence++, runtime.connectionId, messageId),
-      );
-    });
-    if (sent.isErr()) return false;
-    runtime.pendingChatMessageIds.push(messageId);
-    const lastSequence = runtime.messages.at(-1)?.roomSequence ?? 0n;
-    const optimistic = create(LiveChatMessageSchema, {
-      messageId,
-      matchId: runtime.matchId,
-      senderConnectionId: runtime.connectionId,
-      senderPlayerId: runtime.session?.viewer?.playerId ?? '',
-      senderDisplayName: runtime.session?.viewer?.displayName ?? '',
-      kind: LiveChatMessageKind.CHAT,
-      text: message,
-      createdAtUnixMs: BigInt(Date.now()),
-      roomSequence: lastSequence + 1n,
-    });
-    runtime.messages = upsertChatMessage(
-      runtime.messages,
-      optimistic,
-      retainedChatMessages + runtime.pendingChatMessageIds.length,
+    const sent = sendSocketBytes(
+      connection.socket,
+      encodeChatEnvelope(connection.matchId, message, runtime.outgoingSequence++, connection.connectionId, messageId),
     );
+    if (!sent) return false;
+    runtime.pendingChatMessageIds.push(messageId);
     setView((current) => ({
       ...current,
       chatError: false,
-      messages: runtime.messages,
+      messages: upsertChatMessage(
+        current.messages,
+        createOptimisticChatMessage({
+          lastSequence: current.messages.at(-1)?.roomSequence ?? 0n,
+          matchId: connection.matchId,
+          messageId,
+          senderConnectionId: connection.connectionId,
+          senderDisplayName: runtime.session?.viewer?.displayName,
+          senderPlayerId: runtime.session?.viewer?.playerId ?? '',
+          text: message,
+        }),
+        retainedChatMessages + runtime.pendingChatMessageIds.length,
+      ),
       pendingChatMessageIds: [...runtime.pendingChatMessageIds],
     }));
     return true;
@@ -651,18 +647,14 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
         return false;
       }
       const abort = new AbortController();
-      hostSetAbortRef.current?.abort();
-      hostSetAbortRef.current = abort;
+      setHostMapRequest(runtime, { phase: 'fetching', abort }, true);
       runtime.mapLoadGeneration++;
-      runtime.mapLoadingKey = '';
-      runtime.mapReadyKey = '';
-      setMapReady(false);
-      setHostMapLoading(true);
+      setMapSync(runtime, { phase: 'empty' }, true);
       setView((current) => ({ ...current, status: 'loading' }));
       const loaded = await optionsRef.current.sources.loadWatchPartyMapById(beatSaverId, abort.signal);
       if (abort.signal.aborted) return false;
       if (loaded.isErr()) {
-        setHostMapLoading(false);
+        setHostMapRequest(runtime, { phase: 'idle' });
         optionsRef.current.setError(t('errors.mapLoad'));
         void ensureAuthoritativeMap();
         return false;
@@ -670,7 +662,7 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
       if (loaded.value === null) return false;
       const row = selectWatchPartySetRow(loaded.value.rows);
       if (row?.infoDifficulty === undefined) {
-        setHostMapLoading(false);
+        setHostMapRequest(runtime, { phase: 'idle' });
         optionsRef.current.setError(t('errors.noPlayableDifficulty'));
         void ensureAuthoritativeMap();
         return false;
@@ -683,88 +675,65 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
       });
       const mapKey = watchPartyMapKey(map);
       if (runtime.state?.map !== undefined && watchPartyMapKey(runtime.state.map) === mapKey) {
-        setHostMapLoading(false);
+        setHostMapRequest(runtime, { phase: 'idle' });
         void ensureAuthoritativeMap();
-      } else pendingHostMapKeyRef.current = mapKey;
-      const sent = sendRuntimeEnvelope(runtime, (sequence, connectionId) =>
+      } else {
+        setHostMapRequest(runtime, { phase: 'awaiting-state', key: mapKey });
+      }
+      const sent = sendWatchPartyEnvelope(runtime, (sequence, connectionId) =>
         encodeSetWatchPartyMapEnvelope(map, sequence, connectionId),
       );
       if (!sent) {
-        pendingHostMapKeyRef.current = '';
-        setHostMapLoading(false);
+        setHostMapRequest(runtime, { phase: 'idle' });
         optionsRef.current.setError(t('errors.action'));
         void ensureAuthoritativeMap();
       }
       return sent;
     },
-    [ensureAuthoritativeMap, hostMapLoading, t],
+    [ensureAuthoritativeMap, hostMapLoading, setHostMapRequest, setMapSync, t],
   );
 
-  const clearMap = useCallback(() => {
-    const runtime = runtimeRef.current;
-    if (runtime?.selfCapabilities?.host !== true) return false;
-    const sent = sendRuntimeEnvelope(runtime, encodeClearWatchPartyMapEnvelope);
-    if (!sent) optionsRef.current.setError(t('errors.action'));
-    return sent;
-  }, [t]);
+  const clearMap = useCallback(
+    () => sendCapabilityAction('host', encodeClearWatchPartyMapEnvelope),
+    [sendCapabilityAction],
+  );
 
   const setPlaybackState = useCallback(
-    (playbackState: WatchPartyPlaybackState) => {
-      const runtime = runtimeRef.current;
-      if (runtime?.selfCapabilities?.host !== true) return false;
-      const sent = sendRuntimeEnvelope(runtime, (sequence, connectionId) =>
+    (playbackState: WatchPartyPlaybackState) =>
+      sendCapabilityAction('host', (sequence, connectionId) =>
         encodeSetWatchPartyPlaybackStateEnvelope(playbackState, sequence, connectionId),
-      );
-      if (!sent) optionsRef.current.setError(t('errors.action'));
-      return sent;
-    },
-    [t],
+      ),
+    [sendCapabilityAction],
   );
 
   const setViewerSettings = useCallback(
     (json: string) => {
-      const runtime = runtimeRef.current;
-      if (runtime?.selfCapabilities?.host !== true) return false;
       const viewerSettings = create(WatchPartyViewerSettingsSchema, { schemaVersion: 1, json });
-      const sent = sendRuntimeEnvelope(runtime, (sequence, connectionId) =>
+      return sendCapabilityAction('host', (sequence, connectionId) =>
         encodeSetWatchPartyViewerSettingsEnvelope(viewerSettings, sequence, connectionId),
       );
-      if (!sent) optionsRef.current.setError(t('errors.action'));
-      return sent;
     },
-    [t],
+    [sendCapabilityAction],
   );
 
   const muteParticipant = useCallback(
-    (connectionId: string) => {
-      const runtime = runtimeRef.current;
-      if (runtime?.selfCapabilities?.canModerate !== true) return false;
-      const sent = sendRuntimeEnvelope(runtime, (sequence, ownConnectionId) =>
+    (connectionId: string) =>
+      sendCapabilityAction('canModerate', (sequence, ownConnectionId) =>
         encodeMuteWatchPartyParticipantEnvelope(connectionId, sequence, ownConnectionId),
-      );
-      if (!sent) optionsRef.current.setError(t('errors.action'));
-      return sent;
-    },
-    [t],
+      ),
+    [sendCapabilityAction],
   );
 
   const unmuteParticipant = useCallback(
-    (connectionId: string) => {
-      const runtime = runtimeRef.current;
-      if (runtime?.selfCapabilities?.canModerate !== true) return false;
-      const sent = sendRuntimeEnvelope(runtime, (sequence, ownConnectionId) =>
+    (connectionId: string) =>
+      sendCapabilityAction('canModerate', (sequence, ownConnectionId) =>
         encodeUnmuteWatchPartyParticipantEnvelope(connectionId, sequence, ownConnectionId),
-      );
-      if (!sent) optionsRef.current.setError(t('errors.action'));
-      return sent;
-    },
-    [t],
+      ),
+    [sendCapabilityAction],
   );
 
   const retryMap = useCallback(() => {
-    const runtime = runtimeRef.current;
-    if (runtime === null) return;
-    runtime.mapLoadingKey = '';
+    if (runtimeRef.current === null) return;
     void ensureAuthoritativeMap();
   }, [ensureAuthoritativeMap]);
 
@@ -774,18 +743,13 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
     return unlocked;
   }, [applyPlayback]);
 
-  const connected = runtimeRef.current?.socket?.readyState === WebSocket.OPEN && runtimeRef.current.connectionId !== '';
-  const canChat = connected && view.selfCapabilities?.canChat === true;
-  const canRetryMap = mapLoadFailed && view.serverState?.map !== undefined && runtimeRef.current?.mapLoadingKey === '';
-
   return {
     ...view,
     audioBlocked: options.transport.audioBlocked,
-    canChat,
-    canRetryMap,
-    connected,
+    canChat: view.connected && view.selfCapabilities?.canChat === true,
+    canRetryMap: mapSyncPhase === 'failed' && view.serverState?.map !== undefined,
     hostMapLoading,
-    mapReady,
+    mapReady: mapSyncPhase === 'ready',
     clearMap,
     muteParticipant,
     pause: () => setPlaybackState(WatchPartyPlaybackState.PAUSED),
@@ -801,14 +765,3 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
 }
 
 export type WatchPartyExperience = ReturnType<typeof useWatchPartyExperience>;
-
-function sendRuntimeEnvelope(
-  runtime: WatchPartyRuntime,
-  encode: (sequence: bigint, connectionId: string) => Uint8Array<ArrayBuffer>,
-) {
-  const socket = runtime.socket;
-  if (socket?.readyState !== WebSocket.OPEN || runtime.connectionId === '') return false;
-  return Result.try(() => {
-    socket.send(encode(runtime.outgoingSequence++, runtime.connectionId));
-  }).isOk();
-}

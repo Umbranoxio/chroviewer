@@ -78,21 +78,49 @@ const definitions = new Map<number, ScoreDefinition>([
   [12, { center: 15, beforeMin: 70, beforeMax: 70, afterMin: 30, afterMax: 30, fixed: 0 }],
 ]);
 
-function clamp(value: number, minimum: number, maximum: number) {
-  return Math.max(minimum, Math.min(maximum, value));
+export function buildReplayScoreTimeline(replay: Replay): ReplayScoreTimeline {
+  const events: OrderedReplayTimelineEvent[] = [
+    ...replay.notes.map<OrderedReplayTimelineEvent>((note, index) => ({
+      id: -1,
+      kind: 'note',
+      time: note.time,
+      note,
+      cutScore: replayCutScore(note),
+      index,
+    })),
+    ...replay.walls.map<OrderedReplayTimelineEvent>((wall, index) => ({
+      id: -1,
+      kind: 'wall',
+      time: wall.time,
+      index,
+    })),
+  ].sort(
+    (left, right) =>
+      left.time - right.time || (left.kind === right.kind ? left.index - right.index : left.kind === 'note' ? -1 : 1),
+  );
+  events.forEach((event, id) => {
+    event.id = id;
+  });
+  const lastTime = Math.max(
+    replay.poses.at(-1)?.time ?? 0,
+    replay.scores.at(-1)?.time ?? 0,
+    replay.notes.at(-1)?.time ?? 0,
+  );
+  const stateIndex = buildReplayStateIndex(replay);
+  return {
+    replay,
+    events,
+    final: replayStateAt(replay, stateIndex, lastTime),
+    stateIndex,
+  };
 }
 
-function roundToEven(value: number) {
-  const lower = Math.floor(value);
-  const fraction = value - lower;
-  if (fraction < 0.5) return lower;
-  if (fraction > 0.5) return lower + 1;
-  return lower % 2 === 0 ? lower : lower + 1;
+export function replayScoreAt(timeline: ReplayScoreTimeline, time: number) {
+  return replayStateAt(timeline.replay, timeline.stateIndex, time);
 }
 
-function scoreDefinition(note: ReplayNoteEvent) {
-  const definition = definitions.get((note.noteId.scoringType ?? 1) + 2);
-  return definition ?? defaultDefinition;
+export function replayEventIndexAfter(timeline: ReplayScoreTimeline, time: number) {
+  return upperBound(timeline.events, time, (event) => event.time);
 }
 
 export function replayNoteMaximumScore(note: ReplayNoteEvent) {
@@ -119,32 +147,16 @@ export function replayCutScore(note: ReplayNoteEvent): CutScore | undefined {
   };
 }
 
-function upperBound<T>(values: T[], time: number, selectTime: (value: T) => number) {
-  let low = 0;
-  let high = values.length;
-  while (low < high) {
-    const middle = low + Math.floor((high - low) / 2);
-    const value = values[middle];
-    if (value !== undefined && selectTime(value) <= time) low = middle + 1;
-    else high = middle;
+export function firstComboBreakTime(replay: Replay) {
+  let time: number | null = null;
+  for (const note of replay.notes) {
+    if (note.eventType !== 2 && note.eventType !== 3 && note.eventType !== 4) continue;
+    if (time === null || note.time < time) time = note.time;
   }
-  return low;
-}
-
-function oldMaximumScore(noteCount: number) {
-  let score = 0;
-  let multiplier = 1;
-  while (multiplier < 8) {
-    if (noteCount < multiplier * 2) {
-      score += multiplier * noteCount;
-      noteCount = 0;
-      break;
-    }
-    score += multiplier * multiplier * 2 + multiplier;
-    noteCount -= multiplier * 2;
-    multiplier *= 2;
+  for (const wall of replay.walls) {
+    if (time === null || wall.time < time) time = wall.time;
   }
-  return (score + noteCount * multiplier) * 115;
+  return time;
 }
 
 function buildReplayStateIndex(replay: Replay): ReplayStateIndex {
@@ -198,59 +210,46 @@ function replayStateAt(replay: Replay, stateIndex: ReplayStateIndex, time: numbe
   };
 }
 
-export function buildReplayScoreTimeline(replay: Replay): ReplayScoreTimeline {
-  const events: OrderedReplayTimelineEvent[] = [
-    ...replay.notes.map<OrderedReplayTimelineEvent>((note, index) => ({
-      id: -1,
-      kind: 'note',
-      time: note.time,
-      note,
-      cutScore: replayCutScore(note),
-      index,
-    })),
-    ...replay.walls.map<OrderedReplayTimelineEvent>((wall, index) => ({
-      id: -1,
-      kind: 'wall',
-      time: wall.time,
-      index,
-    })),
-  ].sort(
-    (left, right) =>
-      left.time - right.time || (left.kind === right.kind ? left.index - right.index : left.kind === 'note' ? -1 : 1),
-  );
-  events.forEach((event, id) => {
-    event.id = id;
-  });
-  const lastTime = Math.max(
-    replay.poses.at(-1)?.time ?? 0,
-    replay.scores.at(-1)?.time ?? 0,
-    replay.notes.at(-1)?.time ?? 0,
-  );
-  const stateIndex = buildReplayStateIndex(replay);
-  return {
-    replay,
-    events,
-    final: replayStateAt(replay, stateIndex, lastTime),
-    stateIndex,
-  };
+function scoreDefinition(note: ReplayNoteEvent) {
+  return definitions.get((note.noteId.scoringType ?? 1) + 2) ?? defaultDefinition;
 }
 
-export function replayScoreAt(timeline: ReplayScoreTimeline, time: number) {
-  return replayStateAt(timeline.replay, timeline.stateIndex, time);
-}
-
-export function replayEventIndexAfter(timeline: ReplayScoreTimeline, time: number) {
-  return upperBound(timeline.events, time, (event) => event.time);
-}
-
-export function firstComboBreakTime(replay: Replay) {
-  let time: number | null = null;
-  for (const note of replay.notes) {
-    if (note.eventType !== 2 && note.eventType !== 3 && note.eventType !== 4) continue;
-    if (time === null || note.time < time) time = note.time;
+function upperBound<T>(values: T[], time: number, selectTime: (value: T) => number) {
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const middle = low + Math.floor((high - low) / 2);
+    const value = values[middle];
+    if (value !== undefined && selectTime(value) <= time) low = middle + 1;
+    else high = middle;
   }
-  for (const wall of replay.walls) {
-    if (time === null || wall.time < time) time = wall.time;
+  return low;
+}
+
+function oldMaximumScore(noteCount: number) {
+  let score = 0;
+  let multiplier = 1;
+  while (multiplier < 8) {
+    if (noteCount < multiplier * 2) {
+      score += multiplier * noteCount;
+      noteCount = 0;
+      break;
+    }
+    score += multiplier * multiplier * 2 + multiplier;
+    noteCount -= multiplier * 2;
+    multiplier *= 2;
   }
-  return time;
+  return (score + noteCount * multiplier) * 115;
+}
+
+function roundToEven(value: number) {
+  const lower = Math.floor(value);
+  const fraction = value - lower;
+  if (fraction < 0.5) return lower;
+  if (fraction > 0.5) return lower + 1;
+  return lower % 2 === 0 ? lower : lower + 1;
+}
+
+function clamp(value: number, minimum: number, maximum: number) {
+  return Math.max(minimum, Math.min(maximum, value));
 }

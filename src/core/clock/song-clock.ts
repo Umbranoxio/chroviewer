@@ -57,14 +57,19 @@ export function createClock(duration: number, songBpm: number, driver: ClockDriv
 
   const clamp = (songTime: number) => Math.min(Math.max(songTime, 0), duration);
 
+  function restartDriver(songTime: number) {
+    driver.stop?.();
+    driver.start?.(songTime, state.rate, audioOffset);
+  }
+
   function syncEnd() {
     if (!state.playing) return;
     const now = driver.now();
     const songTime = songTimeAt(state, now);
     if (loop !== null && songTime >= loop.end) {
-      state = transportSeek(state, now, loop.start + ((songTime - loop.start) % (loop.end - loop.start)));
-      driver.stop?.();
-      driver.start?.(state.anchorSongTime, state.rate, audioOffset);
+      const wrapped = loop.start + ((songTime - loop.start) % (loop.end - loop.start));
+      state = transportSeek(state, now, wrapped);
+      restartDriver(wrapped);
     } else if (songTime >= duration) {
       state = transportSeek(transportPause(state, now), now, duration);
       driver.stop?.();
@@ -89,8 +94,9 @@ export function createClock(duration: number, songBpm: number, driver: ClockDriv
     play: () => {
       syncEnd();
       if (state.playing) return;
-      state = transportPlay(state, driver.now());
-      driver.start?.(state.anchorSongTime, state.rate, audioOffset);
+      const next = transportPlay(state, driver.now());
+      state = next;
+      if (next.playing) driver.start?.(next.anchorSongTime, next.rate, audioOffset);
     },
     pause: () => {
       if (!state.playing) return;
@@ -100,20 +106,14 @@ export function createClock(duration: number, songBpm: number, driver: ClockDriv
     seek: (songTime: number) => {
       const target = clamp(songTime);
       state = transportSeek(state, driver.now(), target);
-      if (state.playing) {
-        driver.stop?.();
-        driver.start?.(target, state.rate, audioOffset);
-      }
+      if (state.playing) restartDriver(target);
     },
     setRate: (rate: number) => {
-      state = transportSetRate(state, driver.now(), rate);
-      if (!state.playing) return;
-      if (audioOffset === 0) {
-        driver.setRate?.(rate);
-      } else {
-        driver.stop?.();
-        driver.start?.(state.anchorSongTime, rate, audioOffset);
-      }
+      const next = transportSetRate(state, driver.now(), rate);
+      state = next;
+      if (!next.playing) return;
+      if (audioOffset === 0) driver.setRate?.(rate);
+      else restartDriver(next.anchorSongTime);
     },
     setVolume: (volume: number) => {
       driver.setVolume?.(Math.min(Math.max(volume, 0), 1));
@@ -121,10 +121,7 @@ export function createClock(duration: number, songBpm: number, driver: ClockDriv
     setAudioOffset: (offset: number) => {
       if (offset === audioOffset) return;
       audioOffset = offset;
-      if (!state.playing) return;
-      const songTime = clamp(songTimeAt(state, driver.now()));
-      driver.stop?.();
-      driver.start?.(songTime, state.rate, audioOffset);
+      if (state.playing) restartDriver(clamp(songTimeAt(state, driver.now())));
     },
     setLoop: (next) => {
       loop = next !== null && next.end > next.start ? next : null;
@@ -133,14 +130,11 @@ export function createClock(duration: number, songBpm: number, driver: ClockDriv
     unlockAudio: async () => {
       const wasBlocked = driver.audioBlocked?.() ?? false;
       const unlocked = (await driver.unlockAudio?.()) ?? true;
-      if (wasBlocked && unlocked && state.playing) {
-        const songTime = clamp(songTimeAt(state, driver.now()));
-        driver.stop?.();
-        driver.start?.(songTime, state.rate, audioOffset);
-      }
+      if (wasBlocked && unlocked && state.playing) restartDriver(clamp(songTimeAt(state, driver.now())));
       return unlocked;
     },
     dispose: () => {
+      if (state.playing) state = transportPause(state, driver.now());
       driver.stop?.();
       driver.dispose?.();
     },
@@ -160,6 +154,80 @@ export interface AudioClockOptions {
   songBpm: number;
   volume?: number;
   context?: AudioContext;
+}
+
+type AudioPlaybackState = { kind: 'idle' } | { kind: 'playing'; source: AudioBufferSourceNode } | { kind: 'disposed' };
+
+export async function createAudioClock({ audioData, songBpm, volume = 1, context }: AudioClockOptions) {
+  const ownsContext = context === undefined;
+  const ctx = context ?? new AudioContext();
+  const decoded = await decodeAudio(ctx, audioData);
+  if (decoded.isErr()) {
+    if (ownsContext) void ctx.close();
+    return decoded;
+  }
+  const buffer = decoded.value;
+  const gain = ctx.createGain();
+  gain.gain.value = Math.min(Math.max(volume, 0), 1);
+  gain.connect(ctx.destination);
+  let playback: AudioPlaybackState = { kind: 'idle' };
+
+  function stopSource() {
+    if (playback.kind !== 'playing') return;
+    const active = playback.source;
+    playback = { kind: 'idle' };
+    active.onended = null;
+    Result.try(() => active.stop());
+    active.disconnect();
+  }
+
+  const driver: ClockDriver = {
+    now: () => performance.now() / 1000,
+    audioBlocked: () => ctx.state !== 'running',
+    start: (songTime, rate, audioOffset) => {
+      if (playback.kind === 'disposed') return;
+      stopSource();
+      void ctx.resume();
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = rate;
+      source.connect(gain);
+      source.onended = () => {
+        source.disconnect();
+        if (playback.kind === 'playing' && playback.source === source) playback = { kind: 'idle' };
+      };
+      playback = { kind: 'playing', source };
+      const audioTime = songTime - audioOffset * rate;
+      source.start(Math.max(-audioTime / rate, 0), Math.min(Math.max(audioTime, 0), buffer.duration));
+    },
+    stop: stopSource,
+    setRate: (rate) => {
+      if (playback.kind === 'playing') playback.source.playbackRate.value = rate;
+    },
+    setVolume: (nextVolume) => {
+      if (playback.kind !== 'disposed') gain.gain.setValueAtTime(nextVolume, ctx.currentTime);
+    },
+    unlockAudio: async () => {
+      if (playback.kind === 'disposed') return false;
+      await ctx.resume();
+      return ctx.state === 'running';
+    },
+    dispose: () => {
+      if (playback.kind === 'disposed') return;
+      stopSource();
+      playback = { kind: 'disposed' };
+      gain.disconnect();
+      if (ownsContext) void ctx.close();
+    },
+  };
+
+  return Result.ok(createClock(buffer.duration, songBpm, driver));
+}
+
+async function decodeAudio(ctx: AudioContext, audioData: ArrayBuffer) {
+  const native = await Result.tryPromise(() => ctx.decodeAudioData(audioData.slice(0)));
+  if (native.isOk() || !isOggAudio(audioData)) return native;
+  return decodeOggVorbis(ctx, audioData);
 }
 
 function isOggAudio(audioData: ArrayBuffer) {
@@ -183,68 +251,4 @@ async function decodeOggVorbis(ctx: AudioContext, audioData: ArrayBuffer) {
       await decoder.free();
     }
   });
-}
-
-async function decodeAudio(ctx: AudioContext, audioData: ArrayBuffer) {
-  const native = await Result.tryPromise(() => ctx.decodeAudioData(audioData.slice(0)));
-  if (native.isOk() || !isOggAudio(audioData)) return native;
-  return decodeOggVorbis(ctx, audioData);
-}
-
-export async function createAudioClock({ audioData, songBpm, volume = 1, context }: AudioClockOptions) {
-  const ownsContext = context === undefined;
-  const ctx = context ?? new AudioContext();
-  const decoded = await decodeAudio(ctx, audioData);
-  if (decoded.isErr()) {
-    if (ownsContext) void ctx.close();
-    return decoded;
-  }
-  const buffer = decoded.value;
-  const gain = ctx.createGain();
-  gain.gain.value = Math.min(Math.max(volume, 0), 1);
-  gain.connect(ctx.destination);
-  let source: AudioBufferSourceNode | undefined;
-
-  function stop() {
-    if (source === undefined) return;
-    source.onended = null;
-    source.stop();
-    source.disconnect();
-    source = undefined;
-  }
-
-  const driver: ClockDriver = {
-    now: () => performance.now() / 1000,
-    audioBlocked: () => ctx.state !== 'running',
-    start: (songTime, rate, audioOffset) => {
-      void ctx.resume();
-      source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.playbackRate.value = rate;
-      source.connect(gain);
-      source.onended = () => {
-        source = undefined;
-      };
-      const audioTime = songTime - audioOffset * rate;
-      source.start(Math.max(-audioTime / rate, 0), Math.min(Math.max(audioTime, 0), buffer.duration));
-    },
-    stop,
-    setRate: (rate) => {
-      if (source !== undefined) source.playbackRate.value = rate;
-    },
-    setVolume: (nextVolume) => {
-      gain.gain.setValueAtTime(nextVolume, ctx.currentTime);
-    },
-    unlockAudio: async () => {
-      await ctx.resume();
-      return ctx.state === 'running';
-    },
-    dispose: () => {
-      stop();
-      gain.disconnect();
-      if (ownsContext) void ctx.close();
-    },
-  };
-
-  return Result.ok(createClock(buffer.duration, songBpm, driver));
 }

@@ -29,10 +29,6 @@ interface ViewerRendererOptions {
   setError: (message: string) => void;
 }
 
-function isCurrentViewer(viewerRef: RefObject<ViewerHandle | null>, view: MapView) {
-  return viewerRef.current?.view === view;
-}
-
 export function useViewerRenderer({
   activeSelectionRef,
   clockRef,
@@ -113,24 +109,18 @@ export function useViewerRenderer({
           ),
         active?.data.chromaEnvironment,
       );
-      if (!isCurrentViewer(viewerRef, view)) return;
+      if (viewerRef.current?.view !== view) return;
       if (environmentResult.isErr() && !EnvironmentLoadAborted.is(environmentResult.error)) {
         finishInitialEnvironmentLoad();
         const fallback = initialLoad ? t('errors.failedEnvironment') : t('errors.failedQualityRebuild');
         setError(`${fallback}: ${environmentResult.error.message}`);
       }
 
-      function restoreActiveView(selection: ActiveSelection, clock: SongClock) {
-        view.setMap(
-          selection.data,
-          colorOverride(settingsRef.current, selection.mapColorScheme, replayRef.current?.metadata),
-        );
-        view.setReplay(replayRef.current, hitScoreVisualizerForSettings(settingsRef.current, replayRef.current));
-        view.setBeatSource(() => clock.currentBeat());
-      }
-
       const clock = clockRef.current;
-      if (active !== null && clock !== null) restoreActiveView(active, clock);
+      if (active === null || clock === null) return;
+      view.setMap(active.data, colorOverride(settingsRef.current, active.mapColorScheme, replayRef.current?.metadata));
+      view.setReplay(replayRef.current, hitScoreVisualizerForSettings(settingsRef.current, replayRef.current));
+      view.setBeatSource(() => clock.currentBeat());
     }
 
     queueMicrotask(() => {

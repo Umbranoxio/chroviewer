@@ -56,6 +56,147 @@ interface ReflectionHit {
   reflective: boolean;
 }
 
+export function buildEnvironmentReflections(
+  data: EnvironmentData,
+  scene: EnvironmentSceneBuild,
+  lighting: EnvironmentLighting,
+) {
+  const sources = buildReflectionSources(data, scene, lighting);
+  if (sources.length === 0) return { apply: () => undefined, dispose: () => undefined };
+
+  const collisionMaterial = new MeshBasicMaterial({ side: DoubleSide });
+  const ownedGeometries: BoxGeometry[] = [];
+  const colliders = buildReflectionColliders(data, scene, collisionMaterial, ownedGeometries);
+
+  const raycaster = new Raycaster();
+  raycaster.near = RAY_EPSILON;
+  const activeMeshes: Mesh[] = [];
+  const colliderByMesh = new Map(colliders.map((collider) => [collider.mesh, collider]));
+  const normalMatrix = new Matrix3();
+  const origin = new Vector3();
+  const direction = new Vector3();
+  const reflectedDirection = new Vector3();
+  const bounceOrigin = new Vector3();
+  const bounceRayOrigin = new Vector3();
+  const hitColor = new Color();
+  const changedNodes = new Set<Object3D>();
+  const scratchHit: ReflectionHit = {
+    distance: 0,
+    point: new Vector3(),
+    normal: new Vector3(),
+    reflective: false,
+  };
+
+  function trace(rayOrigin: Vector3, rayDirection: Vector3, maximumDistance: number): ReflectionHit | undefined {
+    raycaster.far = maximumDistance;
+    raycaster.set(rayOrigin, rayDirection);
+    for (const intersection of raycaster.intersectObjects<Mesh>(activeMeshes, false)) {
+      const collider = colliderByMesh.get(intersection.object);
+      const faceNormal = intersection.face?.normal;
+      if (collider === undefined || faceNormal === undefined) continue;
+      scratchHit.normal
+        .copy(faceNormal)
+        .applyNormalMatrix(normalMatrix.getNormalMatrix(intersection.object.matrixWorld));
+      if (scratchHit.normal.dot(rayDirection) >= 0) continue;
+      scratchHit.distance = intersection.distance;
+      scratchHit.point.copy(intersection.point);
+      scratchHit.reflective = collider.reflective;
+      return scratchHit;
+    }
+    return undefined;
+  }
+
+  function hideReflection(light: ReflectionLight, segments: EnvironmentLightSegment[]) {
+    light.target.node.visible = false;
+    light.hitPointNode.visible = false;
+    const output = segments[light.outputIndex];
+    if (output !== undefined) output.alpha = 0;
+  }
+
+  function apply(segments: EnvironmentLightSegment[]) {
+    changedNodes.clear();
+    activeMeshes.length = 0;
+    for (const collider of colliders) {
+      if (!worldVisible(collider.node)) continue;
+      collider.mesh.matrixWorld.copy(collider.node.matrixWorld);
+      activeMeshes.push(collider.mesh);
+    }
+    for (const source of sources) {
+      const mainOutput = segments[source.main.outputIndex];
+      if (mainOutput === undefined) continue;
+      const maximumLength = mainOutput.baseLength;
+      if (mainOutput.alpha <= 0.01 || !worldVisible(source.main.target.node)) {
+        source.main.hitPointNode.visible = false;
+        for (const bounce of source.bounces) hideReflection(bounce, segments);
+        continue;
+      }
+      source.main.target.node.getWorldPosition(origin);
+      direction.copy(LOCAL_UP).transformDirection(source.main.target.node.matrixWorld);
+      let hit = trace(origin, direction, maximumLength);
+      const mainLength = hit?.distance ?? maximumLength;
+      setReflectedSegment(
+        source.main,
+        mainOutput,
+        maximumLength,
+        mainLength,
+        source.main.target.startAlpha,
+        changedNodes,
+      );
+      setHitPoint(source.main, hit, maximumLength, mainOutput, hitColor, changedNodes);
+
+      let canReflect = hit?.reflective === true;
+      let remainingLength = Math.max(maximumLength - mainLength, 0);
+      let startAlpha = mainOutput.endAlpha ?? 1;
+      let hasBounceOrigin = hit !== undefined;
+      if (hit !== undefined) {
+        bounceOrigin.copy(hit.point);
+        reflectedDirection.copy(direction).reflect(hit.normal).normalize();
+      }
+
+      for (const bounce of source.bounces) {
+        const bounceOutput = segments[bounce.outputIndex];
+        if (!canReflect || bounceOutput === undefined || !hasBounceOrigin) {
+          hideReflection(bounce, segments);
+          continue;
+        }
+
+        bounce.target.node.visible = true;
+        setWorldTransform(bounce.target.node, bounceOrigin, LOCAL_UP, reflectedDirection);
+        changedNodes.add(bounce.target.node);
+        bounceOutput.color = [mainOutput.color[0], mainOutput.color[1], mainOutput.color[2]];
+        bounceOutput.alpha = mainOutput.alpha;
+        const bounceMaximum = remainingLength;
+        bounceRayOrigin.copy(bounceOrigin).addScaledVector(reflectedDirection, RAY_EPSILON);
+        hit = trace(bounceRayOrigin, reflectedDirection, bounceMaximum);
+        const bounceLength = Math.min(
+          (hit?.distance ?? bounceMaximum) + (hit === undefined ? 0 : RAY_EPSILON),
+          bounceMaximum,
+        );
+        setReflectedSegment(bounce, bounceOutput, bounceMaximum, bounceLength, startAlpha, changedNodes);
+        setHitPoint(bounce, hit, bounceMaximum, bounceOutput, hitColor, changedNodes);
+
+        canReflect = hit?.reflective === true;
+        remainingLength = Math.max(bounceMaximum - bounceLength, 0);
+        startAlpha = bounceOutput.endAlpha ?? 1;
+        hasBounceOrigin = hit !== undefined;
+        if (hit !== undefined) {
+          bounceOrigin.copy(hit.point);
+          reflectedDirection.reflect(hit.normal).normalize();
+        }
+      }
+    }
+    updateChangedSubtrees(changedNodes);
+  }
+
+  return {
+    apply,
+    dispose() {
+      for (const geometry of ownedGeometries) geometry.dispose();
+      collisionMaterial.dispose();
+    },
+  };
+}
+
 function buildReflectionColliders(
   data: EnvironmentData,
   scene: EnvironmentSceneBuild,
@@ -237,133 +378,4 @@ function setHitPoint(
     const multiplier = material.uniforms._ColorMultiplier;
     if (multiplier !== undefined) multiplier.value = intensity;
   }
-}
-
-export function buildEnvironmentReflections(
-  data: EnvironmentData,
-  scene: EnvironmentSceneBuild,
-  lighting: EnvironmentLighting,
-) {
-  const sources = buildReflectionSources(data, scene, lighting);
-  if (sources.length === 0) return { apply: () => undefined, dispose: () => undefined };
-
-  const collisionMaterial = new MeshBasicMaterial({ side: DoubleSide });
-  const ownedGeometries: BoxGeometry[] = [];
-  const colliders = buildReflectionColliders(data, scene, collisionMaterial, ownedGeometries);
-
-  const raycaster = new Raycaster();
-  raycaster.near = RAY_EPSILON;
-  const activeMeshes: Mesh[] = [];
-  const colliderByMesh = new Map(colliders.map((collider) => [collider.mesh, collider]));
-  const normalMatrix = new Matrix3();
-  const origin = new Vector3();
-  const direction = new Vector3();
-  const reflectedDirection = new Vector3();
-  const hitColor = new Color();
-  const changedNodes = new Set<Object3D>();
-
-  function trace(rayOrigin: Vector3, rayDirection: Vector3, maximumDistance: number): ReflectionHit | undefined {
-    raycaster.far = maximumDistance;
-    raycaster.set(rayOrigin, rayDirection);
-    for (const intersection of raycaster.intersectObjects<Mesh>(activeMeshes, false)) {
-      const collider = colliderByMesh.get(intersection.object);
-      const faceNormal = intersection.face?.normal;
-      if (collider === undefined || faceNormal === undefined) continue;
-      const normal = faceNormal
-        .clone()
-        .applyNormalMatrix(normalMatrix.getNormalMatrix(intersection.object.matrixWorld));
-      if (normal.dot(rayDirection) >= 0) continue;
-      return {
-        distance: intersection.distance,
-        point: intersection.point.clone(),
-        normal,
-        reflective: collider.reflective,
-      };
-    }
-    return undefined;
-  }
-
-  function hideReflection(light: ReflectionLight, segments: EnvironmentLightSegment[]) {
-    light.target.node.visible = false;
-    light.hitPointNode.visible = false;
-    const output = segments[light.outputIndex];
-    if (output !== undefined) output.alpha = 0;
-  }
-
-  function apply(segments: EnvironmentLightSegment[]) {
-    changedNodes.clear();
-    activeMeshes.length = 0;
-    for (const collider of colliders) {
-      if (!worldVisible(collider.node)) continue;
-      collider.mesh.matrixWorld.copy(collider.node.matrixWorld);
-      activeMeshes.push(collider.mesh);
-    }
-    for (const source of sources) {
-      const mainOutput = segments[source.main.outputIndex];
-      if (mainOutput === undefined) continue;
-      const maximumLength = mainOutput.baseLength;
-      if (mainOutput.alpha <= 0.01 || !worldVisible(source.main.target.node)) {
-        source.main.hitPointNode.visible = false;
-        for (const bounce of source.bounces) hideReflection(bounce, segments);
-        continue;
-      }
-      source.main.target.node.getWorldPosition(origin);
-      direction.copy(LOCAL_UP).transformDirection(source.main.target.node.matrixWorld);
-      let hit = trace(origin, direction, maximumLength);
-      const mainLength = hit?.distance ?? maximumLength;
-      setReflectedSegment(
-        source.main,
-        mainOutput,
-        maximumLength,
-        mainLength,
-        source.main.target.startAlpha,
-        changedNodes,
-      );
-      setHitPoint(source.main, hit, maximumLength, mainOutput, hitColor, changedNodes);
-
-      let canReflect = hit?.reflective === true;
-      let remainingLength = Math.max(maximumLength - mainLength, 0);
-      let startAlpha = mainOutput.endAlpha ?? 1;
-      let bounceOrigin = hit?.point;
-      if (hit !== undefined) reflectedDirection.copy(direction).reflect(hit.normal).normalize();
-
-      for (const bounce of source.bounces) {
-        const bounceOutput = segments[bounce.outputIndex];
-        if (!canReflect || bounceOutput === undefined || bounceOrigin === undefined) {
-          hideReflection(bounce, segments);
-          continue;
-        }
-
-        bounce.target.node.visible = true;
-        setWorldTransform(bounce.target.node, bounceOrigin, LOCAL_UP, reflectedDirection);
-        changedNodes.add(bounce.target.node);
-        bounceOutput.color = [mainOutput.color[0], mainOutput.color[1], mainOutput.color[2]];
-        bounceOutput.alpha = mainOutput.alpha;
-        const bounceMaximum = remainingLength;
-        const rayOrigin = bounceOrigin.clone().addScaledVector(reflectedDirection, RAY_EPSILON);
-        hit = trace(rayOrigin, reflectedDirection, bounceMaximum);
-        const bounceLength = Math.min(
-          (hit?.distance ?? bounceMaximum) + (hit === undefined ? 0 : RAY_EPSILON),
-          bounceMaximum,
-        );
-        setReflectedSegment(bounce, bounceOutput, bounceMaximum, bounceLength, startAlpha, changedNodes);
-        setHitPoint(bounce, hit, bounceMaximum, bounceOutput, hitColor, changedNodes);
-
-        canReflect = hit?.reflective === true;
-        remainingLength = Math.max(bounceMaximum - bounceLength, 0);
-        startAlpha = bounceOutput.endAlpha ?? 1;
-        bounceOrigin = hit?.point;
-        if (hit !== undefined) reflectedDirection.reflect(hit.normal).normalize();
-      }
-    }
-    updateChangedSubtrees(changedNodes);
-  }
-
-  return {
-    apply,
-    dispose() {
-      for (const geometry of ownedGeometries) geometry.dispose();
-      collisionMaterial.dispose();
-    },
-  };
 }

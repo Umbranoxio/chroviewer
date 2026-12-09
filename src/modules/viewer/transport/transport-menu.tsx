@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useRef, type ComponentProps, type ReactNode } from 'react';
 
 import type { LucideIcon } from 'lucide-react';
 
@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 interface TransportMenuProps {
   children: ReactNode;
   className?: string;
+  size?: ComponentProps<typeof PopoverContent>['size'];
   disabled?: boolean;
   icon: LucideIcon;
   label: string;
@@ -24,6 +25,7 @@ interface TransportMenuProps {
 export function TransportMenu({
   children,
   className,
+  size,
   disabled = false,
   icon: Icon,
   label,
@@ -39,49 +41,48 @@ export function TransportMenu({
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger asChild>
-        <Button
-          className={triggerClassName}
-          variant="ghost"
-          size="icon"
-          disabled={disabled}
-          aria-label={label}
-          title={desktopLabel}
-          onPointerDown={(event) => {
-            interactionPointerRef.current = event.pointerType;
-            if (event.pointerType !== 'mouse') openedOnHoverRef.current = false;
-          }}
-          onPointerEnter={(event) => {
-            if (event.pointerType !== 'mouse') return;
-            openedOnHoverRef.current = true;
-            onHoverChange(true);
-          }}
-          onPointerLeave={(event) => {
-            if (event.pointerType === 'mouse') onHoverChange(false);
-          }}
-          onClick={(event) => {
-            if (event.detail === 0 || interactionPointerRef.current !== 'mouse') {
-              openedOnHoverRef.current = false;
-              return;
-            }
-            event.preventDefault();
-            onDesktopTriggerClick?.();
-          }}
-        >
-          <Icon data-icon="inline-start" />
-        </Button>
+      <PopoverTrigger
+        disabled={disabled}
+        render={
+          <Button
+            className={triggerClassName}
+            variant="ghost"
+            size="icon"
+            aria-label={label}
+            title={desktopLabel}
+            onPointerDown={(event) => {
+              interactionPointerRef.current = event.pointerType;
+              if (event.pointerType !== 'mouse') openedOnHoverRef.current = false;
+            }}
+            onPointerEnter={(event) => {
+              if (event.pointerType !== 'mouse') return;
+              openedOnHoverRef.current = true;
+              onHoverChange(true);
+            }}
+            onPointerLeave={(event) => {
+              if (event.pointerType === 'mouse') onHoverChange(false);
+            }}
+            onClick={(event) => {
+              if (event.detail === 0 || interactionPointerRef.current !== 'mouse') {
+                openedOnHoverRef.current = false;
+                return;
+              }
+              event.preventBaseUIHandler();
+              onDesktopTriggerClick?.();
+            }}
+          />
+        }
+      >
+        <Icon data-icon="inline-start" />
       </PopoverTrigger>
       <PopoverContent
         side="top"
         align="center"
         sideOffset={12}
+        size={size}
         className={cn('select-none', className)}
-        onOpenAutoFocus={(event) => {
-          if (openedOnHoverRef.current) event.preventDefault();
-        }}
-        onCloseAutoFocus={(event) => {
-          if (openedOnHoverRef.current) event.preventDefault();
-        }}
+        initialFocus={() => !openedOnHoverRef.current}
+        finalFocus={() => !openedOnHoverRef.current}
         onPointerEnter={(event) => {
           if (event.pointerType === 'mouse') onHoverChange(true);
         }}

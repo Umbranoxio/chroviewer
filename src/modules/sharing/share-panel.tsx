@@ -40,23 +40,8 @@ export function SharePanel({
     };
   }, []);
 
-  function selectCategories(values: string[]) {
-    const selected: ShareSettingsCategory[] = [];
-    for (const value of values) {
-      switch (value) {
-        case 'general':
-        case 'graphics':
-        case 'cosmetics':
-        case 'camera':
-          selected.push(value);
-      }
-    }
-    onCategoriesChange(selected);
-  }
-
-  async function copy() {
-    if (url === null) return;
-    const success = await onCopy(url);
+  async function copy(targetUrl: string) {
+    const success = await onCopy(targetUrl);
     window.clearTimeout(copyTimeoutRef.current);
     setCopied(success);
     if (!success) return;
@@ -83,13 +68,16 @@ export function SharePanel({
             <span className="text-xs font-medium">{t('includeSettings')}</span>
             <ToggleGroup
               className="grid grid-cols-4"
-              type="multiple"
+              size="xs"
+              multiple
               value={categories}
               aria-label={t('categoriesLabel')}
-              onValueChange={selectCategories}
+              onValueChange={(values) => {
+                onCategoriesChange(shareCategories.filter((category) => values.includes(category)));
+              }}
             >
               {shareCategories.map((category) => (
-                <ToggleGroupItem className="h-7 px-1 text-xs" key={category} value={category}>
+                <ToggleGroupItem key={category} value={category}>
                   {tc(category)}
                 </ToggleGroupItem>
               ))}
@@ -105,7 +93,7 @@ export function SharePanel({
           <Button
             size="sm"
             onClick={() => {
-              void copy();
+              void copy(url);
             }}
           >
             {copied ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}

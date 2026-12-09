@@ -52,7 +52,8 @@ export function VolumeMenu({
       desktopLabel={toggleMasterLabel}
       icon={MasterVolumeIcon}
       triggerClassName="max-sm:order-4 max-sm:size-8"
-      className="w-40 rounded-lg p-2.5"
+      size="mixer"
+      className="w-40"
       onOpenChange={onOpenChange}
       onDesktopTriggerClick={onToggleMasterMuted}
       onHoverChange={onHoverChange}
@@ -113,25 +114,25 @@ function VolumeColumn({
 
   return (
     <div className="flex w-10 flex-col items-center gap-1.5">
-      <span className="text-muted-foreground w-full text-center text-[10px] tabular-nums">
+      <span className="text-muted-foreground text-3xs w-full text-center tabular-nums">
         {format.number(volume, 'percent', { maximumFractionDigits: 0 })}
       </span>
       <Slider
-        className="min-h-0 w-full flex-1 cursor-pointer [&_[data-slot=slider-thumb]]:size-3.5 [&_[data-slot=slider-thumb]]:shadow-none [&_[data-slot=slider-track]]:w-1"
+        className="min-h-0 w-full flex-1 cursor-pointer"
+        size="sm"
         orientation="vertical"
         aria-label={sliderLabel}
         min={0}
         max={1}
         step={0.01}
-        value={[volume]}
-        onValueChange={([value]) => {
-          if (value !== undefined) onVolumeChange(value);
-        }}
+        value={volume}
+        onValueChange={onVolumeChange}
       />
       <Button
-        className="relative size-6 rounded-sm"
+        className="relative size-6"
         variant="ghost"
         size="icon-sm"
+        radius="sm"
         aria-label={toggleLabel}
         aria-pressed={muted}
         title={toggleLabel}

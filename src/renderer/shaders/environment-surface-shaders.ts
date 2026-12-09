@@ -72,23 +72,6 @@ void main() {
 }
 `;
 
-export const ENVIRONMENT_UNLIT_FRAG = /* glsl */ `
-uniform vec3 _Color;
-uniform float _ColorAlpha;
-uniform float _FogStartOffset;
-uniform float _FogScale;
-varying vec3 vWorldPos;
-varying vec4 vScreenPos;
-${ACES_CHUNK}
-${FOG_CHUNK}
-void main() {
-  vec4 albedo = vec4(chroToneMap(_Color), _ColorAlpha);
-  albedo = applyChroFog(albedo, vScreenPos, vWorldPos, _FogStartOffset, _FogScale);
-  gl_FragColor = clamp(albedo, 0.0, 1.0);
-  #include <colorspace_fragment>
-}
-`;
-
 const REFLECTION_PROBE_CHUNK = /* glsl */ `
 uniform samplerCube _ReflectionProbe;
 uniform samplerCube _ReflectionProbe2;

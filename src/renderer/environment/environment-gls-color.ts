@@ -43,40 +43,43 @@ export function buildEnvironmentGlsColors(
   scene: EnvironmentSceneBuild,
   lighting: EnvironmentLighting,
 ): EnvironmentGlsColorGroup[] {
+  function mpbColorSetterFor(reference: ObjectReference) {
+    const setterReference = componentAt(
+      data,
+      reference.obj,
+      'InstancedMaterialLightController',
+      reference.componentIndex ?? 0,
+    )?.MpbColorSetter;
+    return setterReference === undefined
+      ? undefined
+      : componentAt(data, setterReference.obj, 'MaterialPropertyBlockColorSetter', setterReference.componentIndex ?? 0);
+  }
+
   function controllerMaterials(reference: ObjectReference) {
-    const components = data.objects[reference.obj]?.components;
     const componentIndex = reference.componentIndex ?? 0;
     if (reference.component === 'MaterialLightController') {
-      const controller = components?.MaterialLightController?.[componentIndex];
+      const controller = componentAt(data, reference.obj, 'MaterialLightController', componentIndex);
       return controller?.Renderer === null || controller?.Renderer === undefined
         ? []
         : (scene.objectShaderMaterials[controller.Renderer.obj] ?? []);
     }
     if (reference.component === 'InstancedMaterialLightController') {
-      const controller = components?.InstancedMaterialLightController?.[componentIndex];
-      const setterReference = controller?.MpbColorSetter;
-      const setter =
-        setterReference === undefined
-          ? undefined
-          : data.objects[setterReference.obj]?.components?.MaterialPropertyBlockColorSetter?.[
-              setterReference.componentIndex ?? 0
-            ];
+      const setter = mpbColorSetterFor(reference);
       return setter === undefined
         ? []
         : shaderMaterialsForMpbController(data, scene.objectShaderMaterials, setter.Controller);
     }
     if (reference.component === 'SpriteLightController') {
-      const controller = components?.SpriteLightController?.[componentIndex];
+      const controller = componentAt(data, reference.obj, 'SpriteLightController', componentIndex);
       return scene.objectShaderMaterials[controller?.Renderer?.obj ?? reference.obj] ?? [];
     }
     return scene.objectShaderMaterials[reference.obj] ?? [];
   }
 
   function controllerColorTransform(reference: ObjectReference): EnvironmentGlsColorTarget['transform'] {
-    const components = data.objects[reference.obj]?.components;
     const componentIndex = reference.componentIndex ?? 0;
     if (reference.component === 'MaterialLightController') {
-      const controller = components?.MaterialLightController?.[componentIndex];
+      const controller = componentAt(data, reference.obj, 'MaterialLightController', componentIndex);
       if (controller !== undefined) {
         return (color, alpha) => {
           const adjustedAlpha = alpha * controller.AlphaIntensity;
@@ -95,14 +98,8 @@ export function buildEnvironmentGlsColors(
       }
     }
     if (reference.component === 'InstancedMaterialLightController') {
-      const controller = components?.InstancedMaterialLightController?.[componentIndex];
-      const setterReference = controller?.MpbColorSetter;
-      const setter =
-        setterReference === undefined
-          ? undefined
-          : data.objects[setterReference.obj]?.components?.MaterialPropertyBlockColorSetter?.[
-              setterReference.componentIndex ?? 0
-            ];
+      const controller = componentAt(data, reference.obj, 'InstancedMaterialLightController', componentIndex);
+      const setter = mpbColorSetterFor(reference);
       if (controller !== undefined) {
         return (color, alpha) => {
           let adjustedAlpha =
@@ -125,7 +122,7 @@ export function buildEnvironmentGlsColors(
       }
     }
     if (reference.component === 'SpriteLightController') {
-      const controller = components?.SpriteLightController?.[componentIndex];
+      const controller = componentAt(data, reference.obj, 'SpriteLightController', componentIndex);
       if (controller !== undefined) {
         return (color, alpha) => {
           const adjustedAlpha = controller.SetColorOnly !== 0 ? alpha : Math.max(alpha, controller.MinAlpha);
@@ -150,17 +147,11 @@ export function buildEnvironmentGlsColors(
 
   function controllerColorProperty(reference: ObjectReference) {
     const componentIndex = reference.componentIndex ?? 0;
-    const components = data.objects[reference.obj]?.components;
     if (reference.component === 'MaterialLightController') {
-      return components?.MaterialLightController?.[componentIndex]?.Property;
+      return componentAt(data, reference.obj, 'MaterialLightController', componentIndex)?.Property;
     }
     if (reference.component === 'InstancedMaterialLightController') {
-      const setterReference = components?.InstancedMaterialLightController?.[componentIndex]?.MpbColorSetter;
-      return setterReference === undefined
-        ? undefined
-        : data.objects[setterReference.obj]?.components?.MaterialPropertyBlockColorSetter?.[
-            setterReference.componentIndex ?? 0
-          ]?.Property;
+      return mpbColorSetterFor(reference)?.Property;
     }
     return '_Color';
   }

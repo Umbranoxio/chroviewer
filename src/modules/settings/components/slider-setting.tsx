@@ -51,16 +51,7 @@ export function SliderSetting({
         </>
       }
     >
-      <Slider
-        id={id}
-        min={minimum}
-        max={maximum}
-        step={step}
-        value={[value]}
-        onValueChange={([next]) => {
-          if (next !== undefined) onChange(next);
-        }}
-      />
+      <Slider id={id} min={minimum} max={maximum} step={step} value={value} onValueChange={onChange} />
     </SettingsRow>
   );
 }

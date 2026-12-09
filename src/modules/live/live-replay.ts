@@ -24,22 +24,6 @@ import {
   type ReplayVector3,
 } from './generated/proto/scoresaber/live/v1/replay_stream_pb';
 
-function vector(value?: ReplayVector3): ViewerReplayVector3 {
-  return value === undefined ? { x: 0, y: 0, z: 0 } : { x: value.x, y: value.y, z: value.z };
-}
-
-function quaternion(value?: ReplayQuaternion): ViewerReplayQuaternion {
-  return value === undefined ? { x: 0, y: 0, z: 0, w: 1 } : { x: value.x, y: value.y, z: value.z, w: value.w };
-}
-
-function transform(value?: LiveReplayPose): ReplayTransform {
-  return { position: vector(value?.position), rotation: quaternion(value?.rotation) };
-}
-
-function replayColor(value: { r: number; g: number; b: number; a: number } | undefined): ReplayColor | undefined {
-  return value === undefined ? undefined : { x: value.r, y: value.g, z: value.b, a: value.a };
-}
-
 export function normalizeLiveMapHash(value: string) {
   return value
     .trim()
@@ -49,9 +33,7 @@ export function normalizeLiveMapHash(value: string) {
 }
 
 export function liveMapHash(start: ReplayStreamStart) {
-  let value = start.beatmap?.mapHash;
-  if (value === undefined || value === '') value = start.replayMetadata?.levelId;
-  return normalizeLiveMapHash(value ?? '');
+  return normalizeLiveMapHash(start.beatmap?.mapHash || start.replayMetadata?.levelId || '');
 }
 
 export function createLiveReplay(start: ReplayStreamStart): Replay {
@@ -59,24 +41,18 @@ export function createLiveReplay(start: ReplayStreamStart): Replay {
   const beatmap = start.beatmap;
   const hash = liveMapHash(start);
   const modifiers = beatmap?.modifiers.length ? beatmap.modifiers : (metadata?.modifiers ?? []);
-  const version = metadata?.replayVersion;
-  const levelId = metadata?.levelId;
-  const difficulty = beatmap?.difficulty;
-  let characteristic = beatmap?.characteristic;
-  if (characteristic === undefined || characteristic === '') characteristic = metadata?.characteristic;
-  if (characteristic === undefined || characteristic === '') characteristic = 'Standard';
+  const characteristic = (beatmap?.characteristic || metadata?.characteristic || 'Standard').replace(/^Solo/i, '');
   const replay: Replay = {
     metadata: {
-      version: version === undefined || version === '' ? 'live' : version,
-      levelId: levelId === undefined || levelId === '' ? `custom_level_${hash}` : levelId,
-      difficulty: difficulty === undefined || difficulty === 0 ? (metadata?.difficulty ?? 0) : difficulty,
-      characteristic: characteristic.replace(/^Solo/i, ''),
+      version: metadata?.replayVersion || 'live',
+      levelId: metadata?.levelId || `custom_level_${hash}`,
+      difficulty: beatmap?.difficulty || metadata?.difficulty || 0,
+      characteristic,
       environment: metadata?.environment ?? '',
       modifiers: [...modifiers],
       noteSpawnOffset: metadata?.noteSpawnOffset ?? 0,
       leftHanded: metadata?.leftHanded ?? false,
-      initialHeight:
-        metadata?.initialHeight === undefined || metadata.initialHeight === 0 ? 1.7 : metadata.initialHeight,
+      initialHeight: metadata?.initialHeight || 1.7,
       roomRotation: metadata?.roomRotation ?? 0,
       roomCenter: vector(metadata?.roomCenter),
       failTime: metadata?.failTimeSeconds ?? 0,
@@ -111,21 +87,6 @@ export function livePose(frame: ReplayPoseFrame): ReplayPose {
     leftHand: transform(frame.left),
     rightHand: transform(frame.right),
   };
-}
-
-function noteEventType(value: ReplayNoteEventType): ViewerReplayNoteEventType {
-  switch (value) {
-    case ReplayNoteEventType.GOOD_CUT:
-      return 1;
-    case ReplayNoteEventType.BAD_CUT:
-      return 2;
-    case ReplayNoteEventType.MISS:
-      return 3;
-    case ReplayNoteEventType.BOMB:
-      return 4;
-    default:
-      return 0;
-  }
 }
 
 export function liveNote(event: LiveReplayNoteEvent): ReplayNoteEvent {
@@ -178,11 +139,10 @@ export function appendLivePause(replay: Replay, event: ReplayPauseEvent) {
   const pause = replay.pauses.at(-1);
   if (pause?.duration === 0n) {
     pause.unixEndTime = event.clientTimeUnixMs;
-    if (event.clientTimeUnixMs >= pause.unixStartTime) {
-      pause.duration = (event.clientTimeUnixMs - pause.unixStartTime) / 1000n;
-    } else {
-      pause.duration = BigInt(Math.max(0, Math.round(event.timeSeconds - pause.time)));
-    }
+    pause.duration =
+      event.clientTimeUnixMs >= pause.unixStartTime
+        ? (event.clientTimeUnixMs - pause.unixStartTime) / 1000n
+        : BigInt(Math.max(0, Math.round(event.timeSeconds - pause.time)));
   }
   return pause;
 }
@@ -193,5 +153,36 @@ export function applyLiveReplayExtensions(replay: Replay, extensions: ReplayExte
       applyScoreSaberReplayExtension(replay, extension.id, extension.version, extension.payload, append);
     });
     if (result.isErr()) console.warn(`ignoring live replay extension ${extension.id}`, result.error);
+  }
+}
+
+function vector(value?: ReplayVector3): ViewerReplayVector3 {
+  return value === undefined ? { x: 0, y: 0, z: 0 } : { x: value.x, y: value.y, z: value.z };
+}
+
+function quaternion(value?: ReplayQuaternion): ViewerReplayQuaternion {
+  return value === undefined ? { x: 0, y: 0, z: 0, w: 1 } : { x: value.x, y: value.y, z: value.z, w: value.w };
+}
+
+function transform(value?: LiveReplayPose): ReplayTransform {
+  return { position: vector(value?.position), rotation: quaternion(value?.rotation) };
+}
+
+function replayColor(value: { r: number; g: number; b: number; a: number } | undefined): ReplayColor | undefined {
+  return value === undefined ? undefined : { x: value.r, y: value.g, z: value.b, a: value.a };
+}
+
+function noteEventType(value: ReplayNoteEventType): ViewerReplayNoteEventType {
+  switch (value) {
+    case ReplayNoteEventType.GOOD_CUT:
+      return 1;
+    case ReplayNoteEventType.BAD_CUT:
+      return 2;
+    case ReplayNoteEventType.MISS:
+      return 3;
+    case ReplayNoteEventType.BOMB:
+      return 4;
+    default:
+      return 0;
   }
 }

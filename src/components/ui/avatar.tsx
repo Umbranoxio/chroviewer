@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 
-import { Avatar as AvatarPrimitive } from 'radix-ui';
+import { Avatar as AvatarPrimitive } from '@base-ui/react/avatar';
+import { cva, type VariantProps } from 'class-variance-authority';
 
 import { cn } from '@/lib/utils';
 
@@ -8,7 +9,7 @@ function Avatar({
   className,
   size = 'default',
   ...props
-}: ComponentProps<typeof AvatarPrimitive.Root> & { size?: 'default' | 'sm' | 'lg' }) {
+}: AvatarPrimitive.Root.Props & { className?: string; size?: 'default' | 'sm' | 'lg' }) {
   return (
     <AvatarPrimitive.Root
       data-slot="avatar"
@@ -22,7 +23,7 @@ function Avatar({
   );
 }
 
-function AvatarImage({ className, ...props }: ComponentProps<typeof AvatarPrimitive.Image>) {
+function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props & { className?: string }) {
   return (
     <AvatarPrimitive.Image
       data-slot="avatar-image"
@@ -32,7 +33,7 @@ function AvatarImage({ className, ...props }: ComponentProps<typeof AvatarPrimit
   );
 }
 
-function AvatarFallback({ className, ...props }: ComponentProps<typeof AvatarPrimitive.Fallback>) {
+function AvatarFallback({ className, ...props }: AvatarPrimitive.Fallback.Props & { className?: string }) {
   return (
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
@@ -45,17 +46,25 @@ function AvatarFallback({ className, ...props }: ComponentProps<typeof AvatarPri
   );
 }
 
-function AvatarGroup({ className, ...props }: ComponentProps<'div'>) {
-  return (
-    <div
-      data-slot="avatar-group"
-      className={cn(
-        'group/avatar-group flex -space-x-2 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background',
-        className,
-      )}
-      {...props}
-    />
-  );
+const avatarGroupVariants = cva(
+  'group/avatar-group flex *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background',
+  {
+    variants: {
+      overlap: {
+        default: '-space-x-2',
+        lg: '-space-x-2 max-sm:-space-x-2.5',
+      },
+    },
+    defaultVariants: { overlap: 'default' },
+  },
+);
+
+function AvatarGroup({
+  className,
+  overlap,
+  ...props
+}: ComponentProps<'div'> & VariantProps<typeof avatarGroupVariants>) {
+  return <div data-slot="avatar-group" className={cn(avatarGroupVariants({ overlap }), className)} {...props} />;
 }
 
 export { Avatar, AvatarImage, AvatarFallback, AvatarGroup };

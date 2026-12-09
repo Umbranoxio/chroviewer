@@ -1,4 +1,4 @@
-import { Color, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { WebGLRenderer } from 'three';
 
 import { nextRenderDeadline } from './render-frame-pacing';
 import { effectivePixelRatio } from './render-scale';
@@ -6,15 +6,13 @@ import { effectivePixelRatio } from './render-scale';
 export interface RenderView {
   render(renderer: WebGLRenderer): void;
   setSize(width: number, height: number): void;
-  contextRestored?(): void;
+  contextRestored(): void;
 }
 
 export class RendererLifecycle {
   private renderer: WebGLRenderer | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private view: RenderView | null = null;
-  private readonly fallbackScene = new Scene();
-  private readonly fallbackCamera = new PerspectiveCamera(60, 1, 0.1, 1000);
   private resizeObserver: ResizeObserver | null = null;
   private frameHandle: number | null = null;
   private nextFrameAt = 0;
@@ -23,12 +21,8 @@ export class RendererLifecycle {
   private contextLost = false;
   private renderScale = 1;
 
-  onContextLost?: () => void;
-  onContextRestored?: () => void;
-
   attach(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.fallbackScene.background = new Color(0x000000);
 
     canvas.addEventListener('webglcontextlost', this.handleContextLost);
     canvas.addEventListener('webglcontextrestored', this.handleContextRestored);
@@ -53,17 +47,21 @@ export class RendererLifecycle {
     this.startLoop();
   }
 
-  setView(view: RenderView | null) {
+  setView(view: RenderView) {
     this.view = view;
-    if (view === null) return;
-    if (this.width >= 0 && this.height >= 0) view.setSize(this.width, this.height);
-    else this.resize();
+    if (this.width >= 0) view.setSize(this.width, this.height);
   }
 
   setRenderScale(scale: number) {
     this.renderScale = scale;
     this.applyPixelRatio();
     this.resize();
+  }
+
+  renderNow() {
+    if (this.renderer === null || this.view === null || this.contextLost) return false;
+    this.view.render(this.renderer);
+    return true;
   }
 
   private applyPixelRatio() {
@@ -73,18 +71,28 @@ export class RendererLifecycle {
     if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
   }
 
+  private resize() {
+    if (!this.renderer || !this.canvas) return;
+    const parent = this.canvas.parentElement;
+    const width = parent?.clientWidth ?? innerWidth;
+    const height = parent?.clientHeight ?? innerHeight;
+    if (width === this.width && height === this.height) return;
+    this.width = width;
+    this.height = height;
+    this.renderer.setSize(width, height, false);
+    this.view?.setSize(width, height);
+  }
+
   private readonly handleContextLost = (event: Event) => {
     event.preventDefault();
     this.contextLost = true;
     this.stopLoop();
-    this.onContextLost?.();
   };
 
   private readonly handleContextRestored = () => {
     this.contextLost = false;
-    this.view?.contextRestored?.();
+    this.view?.contextRestored();
     this.startLoop();
-    this.onContextRestored?.();
   };
 
   private readonly handleVisibilityChange = () => {
@@ -97,37 +105,9 @@ export class RendererLifecycle {
     this.startLoop();
   };
 
-  private resize() {
-    if (!this.renderer || !this.canvas) return;
-    const parent = this.canvas.parentElement;
-    const width = parent?.clientWidth ?? innerWidth;
-    const height = parent?.clientHeight ?? innerHeight;
-    if (width === this.width && height === this.height) return;
-    this.width = width;
-    this.height = height;
-    this.renderer.setSize(width, height, false);
-    this.view?.setSize(width, height);
-    this.fallbackCamera.aspect = width / Math.max(height, 1);
-    this.fallbackCamera.updateProjectionMatrix();
+  private get paused() {
+    return this.contextLost || document.hidden;
   }
-
-  renderNow() {
-    if (this.renderer === null || this.view === null || this.contextLost) return false;
-    this.view.render(this.renderer);
-    return true;
-  }
-
-  private readonly frame = (timestamp: number) => {
-    this.frameHandle = null;
-    if (this.contextLost || document.hidden) return;
-    this.scheduleFrame();
-    if (!this.renderer) return;
-    const nextFrameAt = nextRenderDeadline(timestamp, this.nextFrameAt);
-    if (nextFrameAt === null) return;
-    this.nextFrameAt = nextFrameAt;
-    if (this.view) this.view.render(this.renderer);
-    else this.renderer.render(this.fallbackScene, this.fallbackCamera);
-  };
 
   private startLoop() {
     this.nextFrameAt = 0;
@@ -135,14 +115,24 @@ export class RendererLifecycle {
   }
 
   private scheduleFrame() {
-    if (this.frameHandle !== null || this.contextLost || document.hidden) return;
+    if (this.frameHandle !== null || this.paused) return;
     this.frameHandle = requestAnimationFrame(this.frame);
   }
+
+  private readonly frame = (timestamp: number) => {
+    this.frameHandle = null;
+    if (this.paused) return;
+    this.scheduleFrame();
+    if (this.renderer === null || this.view === null) return;
+    const nextFrameAt = nextRenderDeadline(timestamp, this.nextFrameAt);
+    if (nextFrameAt === null) return;
+    this.nextFrameAt = nextFrameAt;
+    this.view.render(this.renderer);
+  };
 
   private stopLoop() {
     if (this.frameHandle !== null) cancelAnimationFrame(this.frameHandle);
     this.frameHandle = null;
-    this.nextFrameAt = 0;
   }
 
   dispose() {

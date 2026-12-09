@@ -5,51 +5,6 @@ import { Divider, previewSize, Stat, type PreviewImages } from './preview-card';
 
 const integerFormat = new Intl.NumberFormat('en-US');
 
-function SmallChip({
-  background,
-  border,
-  color,
-  children,
-}: {
-  background: string;
-  border: string;
-  color: string;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        flexShrink: 0,
-        padding: '7px 13px',
-        borderRadius: 999,
-        border: `1px solid ${border}`,
-        background,
-        color,
-        fontSize: 18,
-        fontWeight: 600,
-        lineHeight: 1,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
-function compactNumber(value: number) {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(value >= 100_000 ? 0 : 1)}K`;
-  return integerFormat.format(value);
-}
-
-function tagLabel(tag: string) {
-  return tag
-    .split('-')
-    .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
-    .join(' ');
-}
-
 export function MapPreviewCard({ data, images }: { data: MapPreviewData; images: PreviewImages }) {
   const { metadata, stats } = data;
   const version = data.versions[0];
@@ -281,4 +236,49 @@ export function MapPreviewCard({ data, images }: { data: MapPreviewData; images:
       </div>
     </div>
   );
+}
+
+function SmallChip({
+  background,
+  border,
+  color,
+  children,
+}: {
+  background: string;
+  border: string;
+  color: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        flexShrink: 0,
+        padding: '7px 13px',
+        borderRadius: 999,
+        border: `1px solid ${border}`,
+        background,
+        color,
+        fontSize: 18,
+        fontWeight: 600,
+        lineHeight: 1,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function compactNumber(value: number) {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(value >= 100_000 ? 0 : 1)}K`;
+  return integerFormat.format(value);
+}
+
+function tagLabel(tag: string) {
+  return tag
+    .split('-')
+    .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
+    .join(' ');
 }

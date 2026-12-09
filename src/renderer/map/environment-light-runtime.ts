@@ -432,9 +432,7 @@ export class EnvironmentLightRuntime {
       const colorProperty = light.colorProperty ?? '_Color';
       for (const material of light.materials) {
         const color = shaderColorUniform(material, colorProperty);
-        if (color !== undefined && light.combined?.setAlphaOnly !== true) {
-          this.setControlledMaterialColor(color, controlled.color);
-        }
+        if (color !== undefined && light.combined?.setAlphaOnly !== true) color.setRGB(...controlled.color);
         const alpha = material.uniforms[`${colorProperty}Alpha`];
         if (alpha !== undefined && light.combined?.setColorOnly !== true) alpha.value = controlled.alpha;
         const multiplier = material.uniforms._ColorMultiplier;
@@ -443,16 +441,12 @@ export class EnvironmentLightRuntime {
     }
     for (const [material, { controlled, colorProperty }] of this.glsDirectMaterials) {
       const color = shaderColorUniform(material, colorProperty);
-      if (color !== undefined) this.setControlledMaterialColor(color, controlled.color);
+      if (color !== undefined) color.setRGB(...controlled.color);
       const alpha = material.uniforms[`${colorProperty}Alpha`];
       if (alpha !== undefined) alpha.value = controlled.alpha;
       const multiplier = material.uniforms._ColorMultiplier;
       if (multiplier !== undefined) multiplier.value = controlled.alpha;
     }
-  }
-
-  private setControlledMaterialColor(target: Color, color: Rgb) {
-    target.setRGB(...color);
   }
 
   private sampleCombinedMaterialLight(

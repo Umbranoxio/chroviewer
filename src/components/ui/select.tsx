@@ -1,34 +1,62 @@
-import type { ComponentProps } from 'react';
-
+import { Select as SelectPrimitive } from '@base-ui/react/select';
+import { cva, type VariantProps } from 'class-variance-authority';
 import { Check, ChevronDown } from 'lucide-react';
-import { Select as SelectPrimitive } from 'radix-ui';
 
 import { cn } from '@/lib/utils';
 
-function Select(props: ComponentProps<typeof SelectPrimitive.Root>) {
-  return <SelectPrimitive.Root data-slot="select" {...props} />;
-}
+const accentVariants = cva('relative pl-5 before:absolute before:left-2 before:h-4 before:w-0.5', {
+  variants: {
+    accent: {
+      neutral: 'before:bg-border',
+      easy: 'before:bg-difficulty-easy',
+      normal: 'before:bg-difficulty-normal',
+      hard: 'before:bg-difficulty-hard',
+      expert: 'before:bg-difficulty-expert',
+      'expert-plus': 'before:bg-difficulty-expert-plus',
+    },
+  },
+});
 
-function SelectValue(props: ComponentProps<typeof SelectPrimitive.Value>) {
+type AccentProps = VariantProps<typeof accentVariants>;
+
+const Select = SelectPrimitive.Root;
+
+function SelectValue(props: SelectPrimitive.Value.Props) {
   return <SelectPrimitive.Value data-slot="select-value" {...props} />;
 }
 
-function SelectGroup(props: ComponentProps<typeof SelectPrimitive.Group>) {
+function SelectGroup(props: SelectPrimitive.Group.Props) {
   return <SelectPrimitive.Group data-slot="select-group" {...props} />;
 }
 
-function SelectTrigger({ className, children, ...props }: ComponentProps<typeof SelectPrimitive.Trigger>) {
+const selectTriggerVariants = cva(
+  'flex w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-background/65 px-3 outline-none data-placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-45 [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 [&_[data-slot=select-value]]:truncate [&_[data-slot=select-value]]:text-left [&_svg]:shrink-0 [&_svg:not([class*=size-])]:size-4',
+  {
+    variants: {
+      size: {
+        default: 'h-9 text-sm',
+        sm: 'h-8 bg-background/70 text-xs',
+      },
+    },
+    defaultVariants: { size: 'default' },
+  },
+);
+
+function SelectTrigger({
+  className,
+  children,
+  size,
+  accent,
+  ...props
+}: SelectPrimitive.Trigger.Props & VariantProps<typeof selectTriggerVariants> & AccentProps & { className?: string }) {
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
-      className={cn(
-        'flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-background/65 px-3 text-sm outline-none data-[placeholder]:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-45 [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:flex-1 [&_[data-slot=select-value]]:truncate [&_[data-slot=select-value]]:text-left [&_svg]:shrink-0 [&_svg:not([class*=size-])]:size-4',
-        className,
-      )}
+      className={cn(selectTriggerVariants({ size }), accent && accentVariants({ accent }), className)}
       {...props}
     >
       {children}
-      <SelectPrimitive.Icon asChild>
+      <SelectPrimitive.Icon className="flex items-center">
         <ChevronDown className="opacity-60" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
@@ -38,33 +66,53 @@ function SelectTrigger({ className, children, ...props }: ComponentProps<typeof 
 function SelectContent({
   className,
   children,
-  position = 'popper',
+  side = 'bottom',
+  align = 'start',
+  sideOffset = 0,
+  alignOffset = 0,
+  alignItemWithTrigger = false,
   ...props
-}: ComponentProps<typeof SelectPrimitive.Content>) {
+}: SelectPrimitive.Popup.Props &
+  Pick<SelectPrimitive.Positioner.Props, 'side' | 'align' | 'sideOffset' | 'alignOffset' | 'alignItemWithTrigger'> & {
+    className?: string;
+  }) {
   return (
     <SelectPrimitive.Portal>
-      <SelectPrimitive.Content
-        data-slot="select-content"
-        position={position}
-        className={cn(
-          'z-50 max-h-(--radix-select-content-available-height) min-w-36 overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
-          position === 'popper' && 'w-(--radix-select-trigger-width)',
-          className,
-        )}
-        {...props}
+      <SelectPrimitive.Positioner
+        className="z-50"
+        side={side}
+        align={align}
+        sideOffset={sideOffset}
+        alignOffset={alignOffset}
+        alignItemWithTrigger={alignItemWithTrigger}
       >
-        <SelectPrimitive.Viewport>{children}</SelectPrimitive.Viewport>
-      </SelectPrimitive.Content>
+        <SelectPrimitive.Popup
+          data-slot="select-content"
+          className={cn(
+            'max-h-(--available-height) w-(--anchor-width) min-w-36 overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-xl data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0',
+            className,
+          )}
+          {...props}
+        >
+          <SelectPrimitive.List>{children}</SelectPrimitive.List>
+        </SelectPrimitive.Popup>
+      </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>
   );
 }
 
-function SelectItem({ className, children, ...props }: ComponentProps<typeof SelectPrimitive.Item>) {
+function SelectItem({
+  className,
+  children,
+  accent,
+  ...props
+}: SelectPrimitive.Item.Props & AccentProps & { className?: string }) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        'relative flex w-full cursor-default select-none items-center rounded-sm py-2 pl-2 pr-8 text-sm outline-none focus:bg-accent focus:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+        'relative flex w-full cursor-default select-none items-center rounded-sm py-2 pl-2 pr-8 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-40',
+        accent && accentVariants({ accent }),
         className,
       )}
       {...props}

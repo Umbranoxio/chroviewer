@@ -1,39 +1,51 @@
 import { env } from '../../env';
-import type { LiveChatMessage } from '../live/generated/proto/scoresaber/live/v1/chat_pb';
 import type {
-  WatchPartyParticipant,
   WatchPartySelfCapabilities,
   WatchPartyState,
 } from '../live/generated/proto/scoresaber/live/v1/watch_party_pb';
-import { reconnectDelays } from '../live/live-runtime';
+import { sendSocketBytes } from '../live/live-runtime';
 import { ludusWebSocketUrl } from '../live/ludus-protocol';
 import { createWatchPartyClockEstimator, type WatchPartyClockEstimator } from './watch-party-clock';
 import type { WatchPartySession } from './watch-party-session';
-import type { WatchPartyRevisionState } from './watch-party-state';
 
-export { reconnectDelays as watchPartyReconnectDelays };
+export type WatchPartyConnectionState =
+  | { phase: 'idle' }
+  | { phase: 'connecting'; socket: WebSocket | null }
+  | {
+      phase: 'connected';
+      socket: WebSocket;
+      connectionId: string;
+      matchId: string;
+      heartbeatId: number;
+      pendingHeartbeats: Map<bigint, number>;
+    }
+  | { phase: 'reconnecting'; timerId: number };
+
+export type WatchPartyMapSyncState =
+  | { phase: 'empty' }
+  | { phase: 'loading'; key: string; generation: number; abort: AbortController }
+  | { phase: 'ready'; key: string }
+  | { phase: 'failed'; key: string };
+
+export type WatchPartyHostMapRequest =
+  | { phase: 'idle' }
+  | { phase: 'fetching'; abort: AbortController }
+  | { phase: 'awaiting-state'; key: string };
 
 export interface WatchPartyRuntime {
   clock: WatchPartyClockEstimator;
-  connectionId: string;
-  heartbeatId: number;
+  connection: WatchPartyConnectionState;
   heartbeatIntervalMs: number;
+  hostMapRequest: WatchPartyHostMapRequest;
   lastReceivedSequence: bigint;
   mapLoadGeneration: number;
-  mapLoadingKey: string;
-  mapReadyKey: string;
-  matchId: string;
-  messages: LiveChatMessage[];
+  mapSync: WatchPartyMapSyncState;
   outgoingSequence: bigint;
   pendingChatMessageIds: string[];
-  pendingHeartbeats: Map<bigint, number>;
   reconnectAttempt: number;
-  reconnectId: number;
-  revision: WatchPartyRevisionState;
-  roster: WatchPartyParticipant[];
+  revision: bigint | null;
   selfCapabilities: WatchPartySelfCapabilities | undefined;
   session: WatchPartySession | null;
-  socket: WebSocket | null;
   state: WatchPartyState | undefined;
   websocketUrl: string;
 }
@@ -41,26 +53,32 @@ export interface WatchPartyRuntime {
 export function createWatchPartyRuntime(): WatchPartyRuntime {
   return {
     clock: createWatchPartyClockEstimator(),
-    connectionId: '',
-    heartbeatId: 0,
+    connection: { phase: 'idle' },
     heartbeatIntervalMs: 5000,
+    hostMapRequest: { phase: 'idle' },
     lastReceivedSequence: 0n,
     mapLoadGeneration: 0,
-    mapLoadingKey: '',
-    mapReadyKey: '',
-    matchId: '',
-    messages: [],
+    mapSync: { phase: 'empty' },
     outgoingSequence: 1n,
     pendingChatMessageIds: [],
-    pendingHeartbeats: new Map(),
     reconnectAttempt: 0,
-    reconnectId: 0,
-    revision: { baselineAccepted: false, revision: 0n },
-    roster: [],
+    revision: null,
     selfCapabilities: undefined,
     session: null,
-    socket: null,
     state: undefined,
     websocketUrl: ludusWebSocketUrl(env.VITE_LUDUS_URL),
   };
+}
+
+export function activeWatchPartySocket(connection: WatchPartyConnectionState) {
+  return connection.phase === 'connecting' || connection.phase === 'connected' ? connection.socket : null;
+}
+
+export function sendWatchPartyEnvelope(
+  runtime: WatchPartyRuntime,
+  encode: (sequence: bigint, connectionId: string) => Uint8Array<ArrayBuffer>,
+) {
+  const connection = runtime.connection;
+  if (connection.phase !== 'connected' || connection.connectionId === '') return false;
+  return sendSocketBytes(connection.socket, encode(runtime.outgoingSequence++, connection.connectionId));
 }

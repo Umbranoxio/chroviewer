@@ -25,7 +25,7 @@ export function CameraSettings({ settings, hasReplay, onChange }: CameraSettings
   return (
     <TabsContent
       value="camera"
-      className="min-h-0 [scrollbar-gutter:stable_both-edges] overflow-y-auto data-[state=inactive]:hidden"
+      className="min-h-0 [scrollbar-gutter:stable_both-edges] overflow-y-auto data-hidden:hidden"
     >
       <div className="flex flex-col gap-6 px-5 py-5">
         {hasReplay && <ReplayCameraSettings settings={settings} update={update} />}

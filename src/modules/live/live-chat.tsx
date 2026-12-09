@@ -9,7 +9,7 @@ import { chatMessageKey } from './live-chat-state';
 import type { ChatExperience } from './live-types';
 
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { InputGroup, InputGroupButton, InputGroupTextarea } from '@/components/ui/input-group';
 
 import { cn } from '@/lib/utils';
@@ -42,9 +42,7 @@ export function LiveChat({
   const [newMessageCount, setNewMessageCount] = useState(0);
   const viewportRef = useRef<HTMLDivElement>(null);
   const pinnedToBottomRef = useRef(true);
-  const previousMessageCountRef = useRef(0);
-  const previousLatestMessageRef = useRef('');
-  const initializedRef = useRef(false);
+  const transcriptRef = useRef<{ count: number; latestKey: string } | null>(null);
   const characters = Array.from(draft).length;
 
   const rows = useMemo(
@@ -74,18 +72,14 @@ export function LiveChat({
     const nextCount = live.messages.length;
     const latest = live.messages.at(-1);
     const latestKey = latest === undefined ? '' : chatMessageKey(latest);
-    const changed = latestKey !== previousLatestMessageRef.current;
-    const added =
-      changed && nextCount >= previousMessageCountRef.current
-        ? Math.max(1, nextCount - previousMessageCountRef.current)
-        : 0;
-    previousMessageCountRef.current = nextCount;
-    previousLatestMessageRef.current = latestKey;
-    if (!initializedRef.current) {
-      initializedRef.current = true;
+    const previous = transcriptRef.current;
+    transcriptRef.current = { count: nextCount, latestKey };
+    if (previous === null) {
       scrollToLatest('auto');
       return;
     }
+    const added =
+      latestKey !== previous.latestKey && nextCount >= previous.count ? Math.max(1, nextCount - previous.count) : 0;
     if (added === 0) return;
     if (pinnedToBottomRef.current) scrollToLatest('smooth');
     else setNewMessageCount((current) => current + added);
@@ -110,16 +104,19 @@ export function LiveChat({
 
   return (
     <Card
+      variant="glass-dense"
+      docked="stack-body"
       className={cn(
-        'bg-card/92 flex w-(--live-sidebar-width) flex-col overflow-hidden rounded-none border-t-0 backdrop-blur-xl max-sm:w-full',
+        'flex w-(--live-sidebar-width) flex-col overflow-hidden max-sm:w-full',
         open ? 'min-h-48 flex-1 max-sm:min-h-0' : 'shrink-0',
       )}
     >
       <Button
         type="button"
-        variant="ghost"
+        variant="ghost-card"
         size="icon-sm"
-        className="bg-card/92 h-5 w-full shrink-0 rounded-none border-0 max-sm:hidden"
+        radius="none"
+        className="h-5 w-full shrink-0 max-sm:hidden"
         aria-expanded={open}
         aria-label={t(open ? 'chat.close' : 'chat.open')}
         title={t(open ? 'chat.close' : 'chat.open')}
@@ -128,13 +125,15 @@ export function LiveChat({
         {open ? <ChevronUp data-icon="inline-start" /> : <ChevronDown data-icon="inline-start" />}
       </Button>
       {open && (
-        <CardContent className="relative flex min-h-0 flex-1 flex-col p-0">
+        <div className="relative flex min-h-0 flex-1 flex-col">
           {live.audioBlocked && (
             <Button
               type="button"
               variant="secondary"
               size="sm"
-              className="absolute top-2 left-1/2 z-20 -translate-x-1/2 rounded-full shadow-lg"
+              radius="full"
+              elevation="lg"
+              className="absolute top-2 left-1/2 z-20 -translate-x-1/2"
               onClick={() => {
                 void live.unlockAudio();
               }}
@@ -181,7 +180,9 @@ export function LiveChat({
                 type="button"
                 variant="secondary"
                 size="sm"
-                className="absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 rounded-full shadow-lg"
+                radius="full"
+                elevation="lg"
+                className="absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2"
                 onClick={() => {
                   scrollToLatest();
                 }}
@@ -190,7 +191,7 @@ export function LiveChat({
                 {t('chat.newMessages', { count: newMessageCount })}
               </Button>
             )}
-            <InputGroup className="bg-background/75 h-auto min-h-10 items-end">
+            <InputGroup variant="strong" className="h-auto min-h-10 items-end">
               {!live.canChat && disabledPrompt !== undefined ? (
                 <div className="text-muted-foreground flex min-h-10 flex-1 items-center px-3 py-2.5 text-sm opacity-50">
                   {disabledPrompt}
@@ -200,11 +201,12 @@ export function LiveChat({
                   ref={inputRef}
                   data-live-chat-input
                   rows={1}
+                  size="lg"
                   value={draft}
                   disabled={!live.canChat}
                   placeholder={inputPlaceholder}
                   aria-label={t('chat.message')}
-                  className="max-h-28 min-h-10 py-2.5"
+                  className="max-h-28"
                   onChange={(event) => {
                     setDraft(Array.from(event.currentTarget.value).slice(0, messageLimit).join(''));
                   }}
@@ -214,7 +216,7 @@ export function LiveChat({
               {characters >= 450 && (
                 <span
                   className={cn(
-                    'pb-2.5 text-[10px] tabular-nums',
+                    'pb-2.5 text-3xs tabular-nums',
                     characters >= messageLimit ? 'text-destructive' : 'text-muted-foreground',
                   )}
                 >
@@ -231,7 +233,7 @@ export function LiveChat({
             </InputGroup>
             <p
               className={cn(
-                'mt-1 px-1 text-[10px]',
+                'mt-1 px-1 text-3xs',
                 live.chatError ? 'text-destructive' : 'text-muted-foreground max-sm:hidden',
               )}
               role={live.chatError ? 'alert' : undefined}
@@ -239,7 +241,7 @@ export function LiveChat({
               {live.chatError ? t('chat.sendFailed') : t('chat.hint')}
             </p>
           </div>
-        </CardContent>
+        </div>
       )}
     </Card>
   );

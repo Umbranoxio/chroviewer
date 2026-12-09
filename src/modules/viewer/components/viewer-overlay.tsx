@@ -32,7 +32,7 @@ export function ViewerOverlay({
   return (
     <div
       className={cn(
-        'animate-in fade-in pointer-events-none fixed inset-x-0 top-0 bottom-0 z-40 flex items-center justify-center transition-[bottom] duration-300 ease-out',
+        'animate-in fade-in pointer-events-none fixed inset-x-0 top-0 bottom-0 z-40 flex items-center justify-center transition-bottom duration-300 ease-out',
         !actionable && 'bg-black/35',
         !actionable && backdropBlur && 'backdrop-blur-sm',
         className,
@@ -43,9 +43,11 @@ export function ViewerOverlay({
       <div className="flex flex-col items-center gap-4 text-white drop-shadow-2xl">
         {actionable ? (
           <Button
-            className="pointer-events-auto size-24 rounded-full backdrop-blur-xl [&_svg]:size-11"
+            className="pointer-events-auto size-24 [&_svg]:size-11"
             variant="outline"
             size="icon"
+            radius="full"
+            glass
             aria-label={actionLabel ?? label}
             onClick={onAction}
           >
@@ -72,7 +74,7 @@ export function ViewerOverlay({
                   strokeWidth="4"
                 />
                 <circle
-                  className="text-primary transition-[stroke-dashoffset] duration-200"
+                  className="text-primary transition-stroke-dashoffset duration-200"
                   cx="56"
                   cy="56"
                   r={progressRadius}

@@ -6,10 +6,22 @@ import type { MapSourceFile, SourceResult } from './source-types';
 
 const decoder = new TextDecoder();
 
-function exactArrayBuffer(bytes: Uint8Array) {
-  return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength && bytes.buffer instanceof ArrayBuffer
-    ? bytes.buffer
-    : bytes.slice().buffer;
+export function extractMapArchive(data: Uint8Array): Promise<SourceResult<MapSourceFile[]>> {
+  return new Promise((resolve) => {
+    unzip(data, (error, entries) => {
+      resolve(
+        Result.try({
+          try: () => (error === null ? entries : unzipSync(data)),
+          catch: (cause) =>
+            sourceError(cause, {
+              message: `invalid map archive: ${cause instanceof Error ? cause.message : 'unknown ZIP error'}`,
+              source: 'archive',
+              operation: 'extract-map-archive',
+            }),
+        }).andThen(mapArchiveFiles),
+      );
+    });
+  });
 }
 
 function mapArchiveFiles(entries: Record<string, Uint8Array>) {
@@ -41,23 +53,8 @@ function mapArchiveFiles(entries: Record<string, Uint8Array>) {
   return Result.ok(files);
 }
 
-export function extractMapArchive(data: Uint8Array): Promise<SourceResult<MapSourceFile[]>> {
-  return new Promise((resolve) => {
-    unzip(data, (error, entries) => {
-      resolve(
-        Result.gen(function* () {
-          const extracted = yield* Result.try({
-            try: () => (error === null ? entries : unzipSync(data)),
-            catch: (cause) =>
-              sourceError(cause, {
-                message: `invalid map archive: ${cause instanceof Error ? cause.message : 'unknown ZIP error'}`,
-                source: 'archive',
-                operation: 'extract-map-archive',
-              }),
-          });
-          return mapArchiveFiles(extracted);
-        }),
-      );
-    });
-  });
+function exactArrayBuffer(bytes: Uint8Array) {
+  return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength && bytes.buffer instanceof ArrayBuffer
+    ? bytes.buffer
+    : bytes.slice().buffer;
 }

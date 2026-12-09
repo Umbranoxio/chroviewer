@@ -90,64 +90,7 @@ const EMPTY_LIGHT_TIMELINE: BasicLightTimeline = {
   gradients: [],
 };
 
-function eventColor(value: number): BasicLightColor {
-  if (value >= 1 && value <= 4) return 'blue';
-  if (value >= 5 && value <= 8) return 'red';
-  return 'white';
-}
-
-const clamp01 = (value: number) => Math.min(Math.max(value, 0), 1);
-const lerp = (start: number, end: number, time: number) => start + (end - start) * time;
-function sameColor(left: Rgb | undefined, right: Rgb | undefined) {
-  if (left === right) return true;
-  if (left === undefined || right === undefined) return false;
-  return left[0] === right[0] && left[1] === right[1] && left[2] === right[2];
-}
-
-function inheritedColor(events: BasicEvent[], index: number): BasicLightColor {
-  for (let i = index; i >= 0; i--) {
-    const event = events[i];
-    if (event !== undefined && !isOff(event.value)) return eventColor(event.value);
-  }
-  return 'red';
-}
-
-function eventChromaColor(event: BasicEvent): ChromaColor | undefined {
-  if (event.value >= 9 && event.value <= 12) return undefined;
-  return chromaColor(event.customData);
-}
-
-function eventGradient(event: BasicEvent): ChromaGradient | undefined {
-  const parsed = lightGradientSchema.safeParse(event.customData?._lightGradient ?? event.customData?.lightGradient);
-  if (!parsed.success) return undefined;
-  const data = parsed.data;
-  const startColor = chromaColor({
-    color: data._startColor ?? data.startColor ?? null,
-  });
-  const endColor = chromaColor({
-    color: data._endColor ?? data.endColor ?? null,
-  });
-  if (startColor === undefined || endColor === undefined) return undefined;
-  const duration = numberSchema.parse(data._duration ?? data.duration);
-  return {
-    startBeat: event.songBpmTime,
-    endBeat: event.songBpmTime + duration,
-    startColor,
-    endColor,
-    easing: easingFromName(stringSchema.parse(data._easing ?? data.easing) || undefined),
-  };
-}
-
-function eventIndexAt(events: BasicEvent[], beat: number) {
-  let low = 0;
-  let high = events.length;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if ((events[middle]?.songBpmTime ?? Infinity) <= beat) low = middle + 1;
-    else high = middle;
-  }
-  return low - 1;
-}
+const STATIC_LIGHT_EVENT_TYPES = new Set([0, 4]);
 
 export function createBasicLightTimeline(source: BasicEvent[]): BasicLightTimeline {
   const events = source.filter((event) => isLightValue(event.value));
@@ -187,22 +130,6 @@ export function createBasicLightTimeline(source: BasicEvent[]): BasicLightTimeli
     }),
     gradients: source.flatMap((event) => eventGradient(event) ?? []),
   };
-}
-
-function sampleGradient(gradients: ChromaGradient[], stateBeat: number, beat: number): ChromaColor | undefined {
-  for (let index = gradients.length - 1; index >= 0; index--) {
-    const gradient = gradients[index];
-    if (gradient === undefined || stateBeat < gradient.startBeat || stateBeat > gradient.endBeat) continue;
-    const duration = gradient.endBeat - gradient.startBeat;
-    const time = gradient.easing(duration <= 0 ? 1 : clamp01((beat - gradient.startBeat) / duration));
-    return [
-      lerp(gradient.startColor[0], gradient.endColor[0], time),
-      lerp(gradient.startColor[1], gradient.endColor[1], time),
-      lerp(gradient.startColor[2], gradient.endColor[2], time),
-      lerp(gradient.startColor[3], gradient.endColor[3], time),
-    ];
-  }
-  return undefined;
 }
 
 export function sampleBasicLightTimeline(
@@ -311,14 +238,6 @@ export function latestBasicLightTimelineBeat(timeline: BasicLightTimeline, beat:
   return timeline.events[eventIndexAt(timeline.events, beat)]?.songBpmTime ?? Number.NEGATIVE_INFINITY;
 }
 
-function schemeColor(color: BasicLightColor, scheme: ColorScheme, invert: boolean, boost: boolean): Rgb {
-  if (color === 'white') return boost ? scheme.environmentWhiteBoost : scheme.environmentWhite;
-  const left = boost ? scheme.environmentLeftBoost : scheme.environmentLeft;
-  const right = boost ? scheme.environmentRightBoost : scheme.environmentRight;
-  if (color === 'blue') return invert ? left : right;
-  return invert ? right : left;
-}
-
 export function resolveBasicLightColor(
   sample: BasicLightSample,
   scheme: ColorScheme,
@@ -330,6 +249,118 @@ export function resolveBasicLightColor(
   const end = sample.transition.customColor ?? schemeColor(sample.transition.color, scheme, invert, boost);
   const time = sample.transition.progress;
   return sample.transition.useHsv ? lerpHsv(start, end, time) : lerpRgb(start, end, time);
+}
+
+export function resolveBasicLightAlpha(sample: BasicLightSample) {
+  if (sample.resolvedAlpha !== undefined) return sample.resolvedAlpha;
+  if (sample.transition === undefined) return sample.alpha * (sample.customAlpha ?? 1);
+  return sample.alpha * lerp(sample.customAlpha ?? 1, sample.transition.customAlpha ?? 1, sample.transition.progress);
+}
+
+export function customLightIds(event: BasicEvent): number[] | undefined {
+  return customIds(event, '_lightID', 'lightID');
+}
+
+export function customPropIds(event: BasicEvent): number[] | undefined {
+  return customIds(event, '_propID', 'propID');
+}
+
+export function lightTimelineForMode(mode: LightshowMode, timeline: BasicLightTimeline, eventType: number) {
+  if (mode === 'static') return STATIC_LIGHT_EVENT_TYPES.has(eventType) ? STATIC_LIGHT_TIMELINE : EMPTY_LIGHT_TIMELINE;
+  if (mode === 'none') return EMPTY_LIGHT_TIMELINE;
+  return timeline;
+}
+
+function customIds(event: BasicEvent, v2Key: string, v3Key: string): number[] | undefined {
+  const value = event.customData?.[v2Key] ?? event.customData?.[v3Key];
+  if (value === undefined) return undefined;
+  const values = Array.isArray(value) ? value : [value];
+  const ids = values.map((id) => numberSchema.parse(id));
+  return ids.length === 0 ? undefined : ids;
+}
+
+function eventColor(value: number): BasicLightColor {
+  if (value >= 1 && value <= 4) return 'blue';
+  if (value >= 5 && value <= 8) return 'red';
+  return 'white';
+}
+
+const clamp01 = (value: number) => Math.min(Math.max(value, 0), 1);
+const lerp = (start: number, end: number, time: number) => start + (end - start) * time;
+
+function sameColor(left: Rgb | undefined, right: Rgb | undefined) {
+  if (left === right) return true;
+  if (left === undefined || right === undefined) return false;
+  return left[0] === right[0] && left[1] === right[1] && left[2] === right[2];
+}
+
+function inheritedColor(events: BasicEvent[], index: number): BasicLightColor {
+  for (let i = index; i >= 0; i--) {
+    const event = events[i];
+    if (event !== undefined && !isOff(event.value)) return eventColor(event.value);
+  }
+  return 'red';
+}
+
+function eventChromaColor(event: BasicEvent): ChromaColor | undefined {
+  if (event.value >= 9 && event.value <= 12) return undefined;
+  return chromaColor(event.customData);
+}
+
+function eventGradient(event: BasicEvent): ChromaGradient | undefined {
+  const parsed = lightGradientSchema.safeParse(event.customData?._lightGradient ?? event.customData?.lightGradient);
+  if (!parsed.success) return undefined;
+  const data = parsed.data;
+  const startColor = chromaColor({
+    color: data._startColor ?? data.startColor ?? null,
+  });
+  const endColor = chromaColor({
+    color: data._endColor ?? data.endColor ?? null,
+  });
+  if (startColor === undefined || endColor === undefined) return undefined;
+  const duration = numberSchema.parse(data._duration ?? data.duration);
+  return {
+    startBeat: event.songBpmTime,
+    endBeat: event.songBpmTime + duration,
+    startColor,
+    endColor,
+    easing: easingFromName(stringSchema.parse(data._easing ?? data.easing) || undefined),
+  };
+}
+
+function eventIndexAt(events: BasicEvent[], beat: number) {
+  let low = 0;
+  let high = events.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if ((events[middle]?.songBpmTime ?? Infinity) <= beat) low = middle + 1;
+    else high = middle;
+  }
+  return low - 1;
+}
+
+function sampleGradient(gradients: ChromaGradient[], stateBeat: number, beat: number): ChromaColor | undefined {
+  for (let index = gradients.length - 1; index >= 0; index--) {
+    const gradient = gradients[index];
+    if (gradient === undefined || stateBeat < gradient.startBeat || stateBeat > gradient.endBeat) continue;
+    const duration = gradient.endBeat - gradient.startBeat;
+    const time = gradient.easing(duration <= 0 ? 1 : clamp01((beat - gradient.startBeat) / duration));
+    return [
+      lerp(gradient.startColor[0], gradient.endColor[0], time),
+      lerp(gradient.startColor[1], gradient.endColor[1], time),
+      lerp(gradient.startColor[2], gradient.endColor[2], time),
+      lerp(gradient.startColor[3], gradient.endColor[3], time),
+    ];
+  }
+  return undefined;
+}
+
+function schemeColor(color: BasicLightColor, scheme: ColorScheme, invert: boolean, boost: boolean): Rgb {
+  if (color === 'white') return boost ? scheme.environmentWhiteBoost : scheme.environmentWhite;
+  const left = boost ? scheme.environmentLeftBoost : scheme.environmentLeft;
+  const right = boost ? scheme.environmentRightBoost : scheme.environmentRight;
+  if (color === 'blue') return invert ? left : right;
+  return invert ? right : left;
 }
 
 function lerpRgb(start: Rgb, end: Rgb, time: number): Rgb {
@@ -386,34 +417,4 @@ function lerpHsv(start: Rgb, end: Rgb, time: number): Rgb {
     lerp(startHsv[1], endHsv[1], time),
     lerp(startHsv[2], endHsv[2], time),
   ]);
-}
-
-export function resolveBasicLightAlpha(sample: BasicLightSample) {
-  if (sample.resolvedAlpha !== undefined) return sample.resolvedAlpha;
-  if (sample.transition === undefined) return sample.alpha * (sample.customAlpha ?? 1);
-  return sample.alpha * lerp(sample.customAlpha ?? 1, sample.transition.customAlpha ?? 1, sample.transition.progress);
-}
-
-export function customLightIds(event: BasicEvent): number[] | undefined {
-  const value = event.customData?._lightID ?? event.customData?.lightID;
-  if (value === undefined) return undefined;
-  const values = Array.isArray(value) ? value : [value];
-  const ids = values.map((id) => numberSchema.parse(id));
-  return ids.length === 0 ? undefined : ids;
-}
-
-export function customPropIds(event: BasicEvent): number[] | undefined {
-  const value = event.customData?._propID ?? event.customData?.propID;
-  if (value === undefined) return undefined;
-  const values = Array.isArray(value) ? value : [value];
-  const ids = values.map((id) => numberSchema.parse(id));
-  return ids.length === 0 ? undefined : ids;
-}
-
-const STATIC_LIGHT_EVENT_TYPES = new Set([0, 4]);
-
-export function lightTimelineForMode(mode: LightshowMode, timeline: BasicLightTimeline, eventType: number) {
-  if (mode === 'static') return STATIC_LIGHT_EVENT_TYPES.has(eventType) ? STATIC_LIGHT_TIMELINE : EMPTY_LIGHT_TIMELINE;
-  if (mode === 'none') return EMPTY_LIGHT_TIMELINE;
-  return timeline;
 }

@@ -14,24 +14,6 @@ export interface LegacyNoodleTimingObjects {
   obstacles: Set<Obstacle>;
 }
 
-function usesHistoricalFloor(
-  difficulty: Difficulty,
-  customData: BeatmapCustomData | undefined,
-  options: LegacyTimingOptions,
-) {
-  const noodle = parseNoodleObject(customData, 2, difficulty.noodle.pointDefinitions);
-  if (noodle?.uninteractable !== true || (noodle.noteJumpSpeed === undefined && noodle.noteSpawnOffset === undefined)) {
-    return false;
-  }
-  const speed = noodle.noteJumpSpeed ?? options.noteJumpSpeed;
-  if (speed <= 0) return false;
-  const offset = noodle.noteSpawnOffset ?? options.noteStartBeatOffset;
-  const events = noodle.noteJumpSpeed === undefined ? difficulty.njsEvents : [];
-  const modern = createSpawnProvider(events, speed, offset, options.songBpm);
-  const legacy = createSpawnProvider(events, speed, offset, options.songBpm, undefined, 1);
-  return modern.baseHalfJumpDurationInBeats !== legacy.baseHalfJumpDurationInBeats;
-}
-
 export function legacyNoodleTimingObjects(
   difficulty: Difficulty,
   options: LegacyTimingOptions,
@@ -48,4 +30,22 @@ export function legacyNoodleTimingObjects(
     }
   }
   return result;
+}
+
+function usesHistoricalFloor(
+  difficulty: Difficulty,
+  customData: BeatmapCustomData | undefined,
+  options: LegacyTimingOptions,
+) {
+  const noodle = parseNoodleObject(customData, 2, difficulty.noodle.pointDefinitions);
+  if (noodle?.uninteractable !== true || (noodle.noteJumpSpeed === undefined && noodle.noteSpawnOffset === undefined)) {
+    return false;
+  }
+  const speed = noodle.noteJumpSpeed ?? options.noteJumpSpeed;
+  if (speed <= 0) return false;
+  const offset = noodle.noteSpawnOffset ?? options.noteStartBeatOffset;
+  const events = noodle.noteJumpSpeed === undefined ? difficulty.njsEvents : [];
+  const modern = createSpawnProvider(events, speed, offset, options.songBpm);
+  const legacy = createSpawnProvider(events, speed, offset, options.songBpm, undefined, 1);
+  return modern.baseHalfJumpDurationInBeats !== legacy.baseHalfJumpDurationInBeats;
 }

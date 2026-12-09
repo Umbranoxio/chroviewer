@@ -71,7 +71,7 @@ export class ReplayCameraController {
     this.mode = mode;
     this.applyFov();
     if (mode === 'static') {
-      this.camera.position.set(...fixedCameraPosition(this.staticCameraDistance));
+      this.moveToFixedPosition();
       if (this.staticFocus === null) this.camera.quaternion.identity();
       else this.camera.lookAt(this.staticFocus);
     }
@@ -89,7 +89,7 @@ export class ReplayCameraController {
     this.hasReplay = hasReplay;
     if (forced) {
       this.applyFov();
-      this.camera.position.set(...fixedCameraPosition(this.staticCameraDistance));
+      this.moveToFixedPosition();
       return;
     }
     this.setMode(hasReplay ? settings.replayCamera : 'static');
@@ -104,7 +104,7 @@ export class ReplayCameraController {
     }
     this.applyFov();
     this.reset();
-    this.camera.position.set(...fixedCameraPosition(this.staticCameraDistance));
+    this.moveToFixedPosition();
     this.camera.quaternion.identity();
   }
 
@@ -114,17 +114,17 @@ export class ReplayCameraController {
       this.setMode(hasReplay ? this.settings.replayCamera : 'static');
       return;
     }
-    this.camera.position.set(...fixedCameraPosition(this.staticCameraDistance));
+    this.moveToFixedPosition();
   }
 
   setMapHasNotes(hasMapNotes: boolean) {
     this.hasMapNotes = hasMapNotes;
-    if (!this.hasReplay) this.camera.position.set(...fixedCameraPosition(this.staticCameraDistance));
+    if (!this.hasReplay) this.moveToFixedPosition();
   }
 
   setPreviewCameraDistanceOverride(distance: number | null) {
     this.previewCameraDistanceOverride = distance;
-    if (!this.hasReplay) this.camera.position.set(...fixedCameraPosition(this.staticCameraDistance));
+    if (!this.hasReplay) this.moveToFixedPosition();
   }
 
   setAspect(aspect: number) {
@@ -172,6 +172,10 @@ export class ReplayCameraController {
     this.camera.position.lerp(this.position, amount);
     this.camera.quaternion.slerp(this.quaternion, amount);
     this.poseReady = true;
+  }
+
+  private moveToFixedPosition() {
+    this.camera.position.set(...fixedCameraPosition(this.staticCameraDistance));
   }
 
   private applyFov() {
