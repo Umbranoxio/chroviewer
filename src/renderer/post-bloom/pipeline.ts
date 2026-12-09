@@ -157,7 +157,12 @@ export class PostBloomPipeline {
     this.screenDisplacementEnabled = enabled;
   }
 
-  render(renderer: WebGLRenderer, scene: Scene, camera: Camera, displacementActive = true) {
+  render(
+    renderer: WebGLRenderer,
+    scene: Scene,
+    camera: Camera,
+    displacementRegion: { minX: number; minY: number; maxX: number; maxY: number } | null,
+  ) {
     renderer.getDrawingBufferSize(this.drawingBufferSize);
     const width = Math.max(1, Math.floor(this.drawingBufferSize.x));
     const height = Math.max(1, Math.floor(this.drawingBufferSize.y));
@@ -169,11 +174,18 @@ export class PostBloomPipeline {
     const previousClearAlpha = renderer.getClearAlpha();
     renderer.autoClear = false;
     renderer.setClearColor(0x000000, 0);
-    if (this.screenDisplacementEnabled && displacementActive) {
+    const target = this.screenDisplacementTarget;
+    const left = displacementRegion === null ? 0 : Math.max(Math.floor(displacementRegion.minX * width) - 2, 0);
+    const bottom = displacementRegion === null ? 0 : Math.max(Math.floor(displacementRegion.minY * height) - 2, 0);
+    const right = displacementRegion === null ? 0 : Math.min(Math.ceil(displacementRegion.maxX * width) + 2, width);
+    const top = displacementRegion === null ? 0 : Math.min(Math.ceil(displacementRegion.maxY * height) + 2, height);
+    if (this.screenDisplacementEnabled && right > left && top > bottom) {
+      target.scissor.set(left, bottom, right - left, top - bottom);
+      target.scissorTest = left > 0 || bottom > 0 || right < width || top < height;
       const layerMask = camera.layers.mask;
       camera.layers.disable(SCREEN_DISPLACEMENT_LAYER);
       camera.layers.disable(AFTER_SCREEN_DISPLACEMENT_LAYER);
-      renderer.setRenderTarget(this.screenDisplacementTarget);
+      renderer.setRenderTarget(target);
       renderer.clear(true, true, true);
       renderer.render(scene, camera);
       camera.layers.mask = layerMask;

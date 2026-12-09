@@ -8,6 +8,7 @@ import {
   ShaderMaterial,
   TextureLoader,
   Vector3,
+  Vector4,
   type BufferGeometry,
   type Camera,
   type Group,
@@ -62,7 +63,7 @@ import {
   createObstacleMaterial,
   createObstacleOutlineMaterial,
 } from '../materials/map-object-materials';
-import { linearColor, shaderColorUniform, shaderUniformValue } from '../materials/shared';
+import { linearColor, shaderColorUniform, shaderNumberUniform, shaderUniformValue } from '../materials/shared';
 import { AFTER_SCREEN_DISPLACEMENT_LAYER, SCREEN_DISPLACEMENT_LAYER } from '../mirror/planar-mirror';
 import { NoteLookRotation } from '../note-look-rotation';
 import { createNoteReflection } from '../note-reflection';
@@ -166,6 +167,10 @@ export class MapObjectRenderer {
   private readonly noodleObjectTransform = new NoodleObjectTransform();
   private readonly arcColor = new Color();
   private readonly wallEdgeScale: [number, number, number] = [1, 1, 1];
+  private readonly displacementViewProjection = new Matrix4();
+  private readonly displacementClip = new Matrix4();
+  private readonly displacementCorner = new Vector4();
+  private readonly displacementRegion = { minX: 0, minY: 0, maxX: 1, maxY: 1 };
   private readonly noteLookStates = new Map<NoteInstance, NoteLookState>();
 
   private data: MapRenderData | null = null;
@@ -183,7 +188,7 @@ export class MapObjectRenderer {
   private wallFrames: InstancedGroup | null = null;
   private wallFakeGlows: InstancedGroup | null = null;
   private wallCoreLowMaterial: Material | null = null;
-  private wallCoreHighMaterial: Material | null = null;
+  private wallCoreHighMaterial: ShaderMaterial | null = null;
   private wallCoreEntries: WallCoreEntry[] = [];
   private screenDisplacementEffects = true;
   private previewHitNotes = true;
@@ -411,8 +416,64 @@ export class MapObjectRenderer {
     this.noteLookStates.clear();
   }
 
-  get wallsVisible() {
-    return (this.wallCores?.mesh.count ?? 0) > 0 || (this.legacySolidWallCores?.mesh.count ?? 0) > 0;
+  wallDisplacementRegion(camera: Camera) {
+    const walls = this.wallCores;
+    const material = this.wallCoreHighMaterial;
+    if (walls === null || material === null || walls.mesh.material !== material || walls.mesh.count === 0) return null;
+    const region = this.displacementRegion;
+    region.minX = region.minY = Number.POSITIVE_INFINITY;
+    region.maxX = region.maxY = Number.NEGATIVE_INFINITY;
+    const strength = shaderNumberUniform(material, '_WallDisplacementStrength') ?? 0;
+    const tintToWhite = shaderNumberUniform(material, '_WallTintToWhite') ?? 0;
+    const alphas = walls.mesh.geometry.getAttribute('instanceColorAlpha');
+    const geometry = walls.mesh.geometry;
+    if (geometry.boundingBox === null) geometry.computeBoundingBox();
+    const bounds = geometry.boundingBox;
+    if (bounds === null) return null;
+    const viewProjection = this.displacementViewProjection.multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    );
+    const corner = this.displacementCorner;
+    for (let index = 0; index < walls.mesh.count; index++) {
+      const clip = walls.mesh.getMatrixAt(index, this.displacementClip);
+      clip.premultiply(walls.mesh.matrixWorld).premultiply(viewProjection);
+      let minW = Number.POSITIVE_INFINITY;
+      let minX = Number.POSITIVE_INFINITY;
+      let minY = Number.POSITIVE_INFINITY;
+      let maxX = Number.NEGATIVE_INFINITY;
+      let maxY = Number.NEGATIVE_INFINITY;
+      for (let cornerIndex = 0; cornerIndex < 8; cornerIndex++) {
+        corner
+          .set(
+            cornerIndex & 1 ? bounds.max.x : bounds.min.x,
+            cornerIndex & 2 ? bounds.max.y : bounds.min.y,
+            cornerIndex & 4 ? bounds.max.z : bounds.min.z,
+            1,
+          )
+          .applyMatrix4(clip);
+        if (!(corner.w > 0)) return this.fullDisplacementRegion();
+        minW = Math.min(minW, corner.w);
+        minX = Math.min(minX, corner.x / corner.w);
+        minY = Math.min(minY, corner.y / corner.w);
+        maxX = Math.max(maxX, corner.x / corner.w);
+        maxY = Math.max(maxY, corner.y / corner.w);
+      }
+      const alpha = alphas.getX(index);
+      const reach = (0.5 * strength * Math.abs(alpha + (1 - alpha) * tintToWhite)) / minW;
+      region.minX = Math.min(region.minX, minX * 0.5 + 0.5 - reach);
+      region.minY = Math.min(region.minY, minY * 0.5 + 0.5 - reach);
+      region.maxX = Math.max(region.maxX, maxX * 0.5 + 0.5 + reach);
+      region.maxY = Math.max(region.maxY, maxY * 0.5 + 0.5 + reach);
+    }
+    return region;
+  }
+
+  private fullDisplacementRegion() {
+    const region = this.displacementRegion;
+    region.minX = region.minY = 0;
+    region.maxX = region.maxY = 1;
+    return region;
   }
 
   update(now: number, replayView: ReplayView, context?: PointSampleContext) {

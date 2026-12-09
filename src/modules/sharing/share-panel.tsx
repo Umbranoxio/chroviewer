@@ -4,6 +4,7 @@ import { Check, Copy } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 
 import type { ShareSettingsCategory } from '../../core/share-link';
+import { useTransportTime, type TransportTime } from '../viewer/use-song-transport';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,7 +12,8 @@ import { Switch } from '@/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 interface SharePanelProps {
-  url: string | null;
+  time: TransportTime;
+  urlAt: (seconds: number) => string | null;
   categories: ShareSettingsCategory[];
   includeTimecode: boolean;
   onCategoriesChange: (categories: ShareSettingsCategory[]) => void;
@@ -22,13 +24,15 @@ interface SharePanelProps {
 const shareCategories: ShareSettingsCategory[] = ['general', 'graphics', 'cosmetics', 'camera'];
 
 export function SharePanel({
-  url,
+  time,
+  urlAt,
   categories,
   includeTimecode,
   onCategoriesChange,
   onCopy,
   onIncludeTimecodeChange,
 }: SharePanelProps) {
+  const url = urlAt(useTransportTime(time));
   const [copied, setCopied] = useState(false);
   const copyTimeoutRef = useRef(0);
   const t = useTranslations('share');

@@ -6,7 +6,7 @@ import { useTranslations } from 'use-intl';
 import type { LightshowMode } from '../../../core/lighting/basic-light';
 import type { ViewerSettings } from '../../../core/viewer-settings';
 import type { TimelineMarker } from '../timeline-markers';
-import { quantizedBeatAt } from '../viewer-timeline';
+import type { TransportTime } from '../use-song-transport';
 import { BeatStepControl } from './beat-step-control';
 import { LightshowMenu } from './lightshow-menu';
 import { PlaybackSpeedMenu } from './playback-speed-menu';
@@ -28,12 +28,12 @@ interface TransportControlsProps {
   visible: boolean;
   playing: boolean;
   ended: boolean;
-  time: number;
+  time: TransportTime;
   duration: number;
   songBpm: number;
   beatStepNumerator: number;
   beatStepDenominator: number;
-  timelineShareUrl: string | null;
+  timelineShareEnabled: boolean;
   timelineCopied: 'time' | 'beat' | null;
   panel: TransportPanel | null;
   playbackRate: number;
@@ -79,7 +79,7 @@ export function TransportControls({
   songBpm,
   beatStepNumerator,
   beatStepDenominator,
-  timelineShareUrl,
+  timelineShareEnabled,
   timelineCopied,
   panel,
   playbackRate,
@@ -118,7 +118,6 @@ export function TransportControls({
   const partyT = useTranslations('watchParty');
   const readOnly = mode !== 'playback';
   const beatStep = beatStepNumerator / beatStepDenominator;
-  const displayBeat = quantizedBeatAt(time, songBpm, beatStep);
   const closePanelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   function changePanelHover(nextPanel: TransportPanel, hovered: boolean) {
@@ -186,11 +185,11 @@ export function TransportControls({
       <TimelineReadout
         time={time}
         duration={duration}
-        displayBeat={displayBeat}
+        songBpm={songBpm}
         beatStep={beatStep}
         beatStepNumerator={beatStepNumerator}
         beatStepDenominator={beatStepDenominator}
-        shareUrl={timelineShareUrl}
+        shareEnabled={timelineShareEnabled}
         copied={timelineCopied}
         onCopy={onCopyTimeline}
         onSeekBeats={onSeekBeats}

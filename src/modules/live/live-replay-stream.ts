@@ -52,6 +52,8 @@ export function applyLiveReplayChunk(
   runtime.latestFrameTime = Math.max(runtime.latestFrameTime, replay.poses.at(-1)?.time ?? 0);
   if (
     notes.length > 0 ||
+    events.pauseEvents.length > 0 ||
+    chunk.replayExtensions.length > 0 ||
     events.scoreEvents.length > 0 ||
     events.comboEvents.length > 0 ||
     events.multiplierEvents.length > 0 ||

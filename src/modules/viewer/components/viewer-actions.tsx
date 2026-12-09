@@ -5,6 +5,7 @@ import { useTranslations } from 'use-intl';
 
 import type { ShareSettingsCategory } from '../../../core/share-link';
 import { SharePanel } from '../../sharing/share-panel';
+import type { TransportTime } from '../use-song-transport';
 import { AboutDialog } from './about-dialog';
 
 import { Button } from '@/components/ui/button';
@@ -22,7 +23,8 @@ interface ViewerActionsProps {
   shareCategories: ShareSettingsCategory[];
   shareIncludeTimecode: boolean;
   shareOpen: boolean;
-  shareUrl: string | null;
+  shareUrlAt: (seconds: number) => string | null;
+  time: TransportTime;
   onAboutOpenChange: (open: boolean) => void;
   onCopyShare: (url: string) => Promise<boolean>;
   onSettingsClick: MouseEventHandler<HTMLButtonElement>;
@@ -41,7 +43,8 @@ export function ViewerActions({
   shareCategories,
   shareIncludeTimecode,
   shareOpen,
-  shareUrl,
+  shareUrlAt,
+  time,
   onAboutOpenChange,
   onCopyShare,
   onSettingsClick,
@@ -78,7 +81,8 @@ export function ViewerActions({
           </PopoverTrigger>
           <PopoverContent>
             <SharePanel
-              url={shareUrl}
+              time={time}
+              urlAt={shareUrlAt}
               categories={shareCategories}
               includeTimecode={shareIncludeTimecode}
               onCategoriesChange={onShareCategoriesChange}

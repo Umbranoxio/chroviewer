@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 
 import { songBpmTimeToSeconds } from '../../core/beatmap/bpm';
 import type { HitsoundEvent } from '../../core/clock/hitsounds';
@@ -17,6 +17,31 @@ interface LoadSongOptions {
   volume: number;
 }
 
+function createTransportTime() {
+  let time = 0;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => time,
+    set: (next: number) => {
+      if (next === time) return;
+      time = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+export type TransportTime = ReturnType<typeof createTransportTime>;
+
+export function useTransportTime(time: TransportTime) {
+  return useSyncExternalStore(time.subscribe, time.get, time.get);
+}
+
 interface UseSongTransportOptions {
   lightshowModeRef: RefObject<LightshowMode>;
   settings: ViewerSettings;
@@ -28,7 +53,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
   const autoplayRef = useRef(false);
   const loadGenerationRef = useRef(0);
   const [duration, setDuration] = useState(0);
-  const [time, setTime] = useState(0);
+  const [time] = useState(createTransportTime);
   const [started, setStarted] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [beatStepNumerator, setBeatStepNumerator] = useState(1);
@@ -36,6 +61,8 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
   const [playing, setPlaying] = useState(false);
   const [playbackRate, setPlaybackRateState] = useState(1);
   const [looping, setLooping] = useState(false);
+  const endedSnapshot = () => duration > 0 && time.get() >= duration && !playing;
+  const ended = useSyncExternalStore(time.subscribe, endedSnapshot, endedSnapshot);
   const muted = looping || settings.masterMuted;
   const hitsounds = useHitsoundPlayback({
     audioOffset: settings.audioOffsetMs / 1000,
@@ -63,7 +90,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
       const clock = clockRef.current;
       if (clock === null) return;
       const currentSettings = settingsRef.current;
-      setTime(clock.currentTime());
+      time.set(clock.currentTime());
       setPlaying(clock.isPlaying());
       setAudioBlocked(
         autoplayRef.current &&
@@ -117,7 +144,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     autoplayRef.current = false;
     setLooping(false);
     setDuration(nextDuration);
-    setTime(0);
+    time.set(0);
     setStarted(false);
     setAudioBlocked(false);
     setPlaying(false);
@@ -162,7 +189,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     if (clock.currentTime() >= clock.duration) {
       clock.seek(0);
       hitsounds.seek(0);
-      setTime(0);
+      time.set(0);
     }
     if (settings.hitsounds) hitsounds.resume();
     clock.play();
@@ -207,7 +234,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     pause();
     clock.seek(0);
     hitsounds.seek(0);
-    setTime(0);
+    time.set(0);
     setStarted(false);
   }
 
@@ -237,7 +264,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     const next = Math.min(Math.max(target, 0), clock.duration);
     clock.seek(next);
     hitsounds.seek(next);
-    setTime(next);
+    time.set(next);
   }
 
   function seekBeats(beats: number, songBpm: number) {
@@ -266,7 +293,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     clear,
     clockRef,
     duration,
-    ended: duration > 0 && time >= duration && !playing,
+    ended,
     load,
     looping,
     playbackRate,

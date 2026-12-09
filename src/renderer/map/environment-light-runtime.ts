@@ -36,6 +36,17 @@ import { lightBindingKey, rebuildEnvironmentLightEventCache } from './environmen
 import { EnvironmentTransformRuntime } from './environment-transform-runtime';
 import { menuLightshowRandom } from './menu-lightshow';
 
+const alphaUniformNames = new Map<string, string>();
+
+function alphaUniformName(colorProperty: string) {
+  let name = alphaUniformNames.get(colorProperty);
+  if (name === undefined) {
+    name = `${colorProperty}Alpha`;
+    alphaUniformNames.set(colorProperty, name);
+  }
+  return name;
+}
+
 interface GlsColorSource {
   tween: ReturnType<typeof glsColorTween>;
 }
@@ -365,7 +376,7 @@ export class EnvironmentLightRuntime {
       for (const initial of runtime.initialMaterials) {
         const color = shaderColorUniform(initial.material, initial.colorProperty);
         if (color !== undefined && initial.color !== undefined) color.copy(initial.color);
-        const alpha = initial.material.uniforms[`${initial.colorProperty}Alpha`];
+        const alpha = initial.material.uniforms[alphaUniformName(initial.colorProperty)];
         if (initial.alpha !== undefined && alpha !== undefined) alpha.value = initial.alpha;
         if (initial.multiplier !== undefined && initial.material.uniforms._ColorMultiplier !== undefined) {
           initial.material.uniforms._ColorMultiplier.value = initial.multiplier;
@@ -433,7 +444,7 @@ export class EnvironmentLightRuntime {
       for (const material of light.materials) {
         const color = shaderColorUniform(material, colorProperty);
         if (color !== undefined && light.combined?.setAlphaOnly !== true) color.setRGB(...controlled.color);
-        const alpha = material.uniforms[`${colorProperty}Alpha`];
+        const alpha = material.uniforms[alphaUniformName(colorProperty)];
         if (alpha !== undefined && light.combined?.setColorOnly !== true) alpha.value = controlled.alpha;
         const multiplier = material.uniforms._ColorMultiplier;
         if (multiplier !== undefined && light.combined?.setColorOnly !== true) multiplier.value = controlled.alpha;
@@ -442,7 +453,7 @@ export class EnvironmentLightRuntime {
     for (const [material, { controlled, colorProperty }] of this.glsDirectMaterials) {
       const color = shaderColorUniform(material, colorProperty);
       if (color !== undefined) color.setRGB(...controlled.color);
-      const alpha = material.uniforms[`${colorProperty}Alpha`];
+      const alpha = material.uniforms[alphaUniformName(colorProperty)];
       if (alpha !== undefined) alpha.value = controlled.alpha;
       const multiplier = material.uniforms._ColorMultiplier;
       if (multiplier !== undefined) multiplier.value = controlled.alpha;

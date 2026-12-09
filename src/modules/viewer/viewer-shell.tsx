@@ -57,7 +57,6 @@ import { useViewerControls } from './use-viewer-controls';
 import { useViewerSession } from './use-viewer-session';
 import { useViewerShare } from './use-viewer-share';
 import { useViewerSources } from './use-viewer-sources';
-import { quantizedBeatAt } from './viewer-timeline';
 import type { ViewerPanel } from './viewer-types';
 
 import { Alert } from '@/components/ui/alert';
@@ -110,6 +109,7 @@ export function ViewerShell() {
     () => !settings.liveChatCollapsed && window.matchMedia('(min-width: 40rem)').matches,
   );
   const [mobileMapCollapseRequest, setMobileMapCollapseRequest] = useState(0);
+  const [, setLiveReplayRevision] = useState(0);
   const [mobileViewport, setMobileViewport] = useState({
     chatHeight: 'min(44dvh, 20.4rem)',
     centerY: '50dvh',
@@ -187,7 +187,10 @@ export function ViewerShell() {
   const remoteActive = liveActive || partyActive;
   const live = useLiveExperience({
     appendReplayHeightEvents: session.appendLiveReplayHeightEvents,
-    appendReplayNoteEvents: session.appendLiveReplayNoteEvents,
+    appendReplayNoteEvents: (events) => {
+      session.appendLiveReplayNoteEvents(events);
+      setLiveReplayRevision((revision) => revision + 1);
+    },
     hasLiveMap: (hash) => sources.hasLiveMap(hash),
     loadLiveReplay: (hash, replay) => sources.loadLiveReplay(hash, replay),
     selectedKey: session.selectedKey,
@@ -347,8 +350,6 @@ export function ViewerShell() {
     onTogglePlay: transport.togglePlay,
   });
 
-  const displayBeat = quantizedBeatAt(transport.time, sources.songBpm, beatStep);
-
   function seekByWheel(event: ReactWheelEvent) {
     if (remoteActive || embedded || session.selectedKey === '' || event.deltaY === 0 || event.ctrlKey || event.metaKey)
       return;
@@ -409,7 +410,7 @@ export function ViewerShell() {
     ],
   );
   const share = useViewerShare({
-    beat: displayBeat,
+    beatStep,
     lightshowMode,
     liveTarget: liveTarget ?? undefined,
     mapIdentity: sources.mapIdentity,
@@ -418,8 +419,10 @@ export function ViewerShell() {
     selectedDifficulty:
       mapSelectionRow?.infoDifficulty ?? sources.rows.find((row) => row.key === session.selectedKey)?.infoDifficulty,
     settings,
+    songBpm: sources.songBpm,
     sourceLink: sources.sourceLink,
     setError,
+    time: transport.time,
   });
   const liveInterruption =
     live.status === 'connecting' || live.status === 'reconnecting'
@@ -752,7 +755,8 @@ export function ViewerShell() {
           shareCategories={share.shareCategories}
           shareIncludeTimecode={share.includeTimecode}
           shareOpen={activePanel === 'share'}
-          shareUrl={share.shareUrl}
+          shareUrlAt={share.shareUrlAt}
+          time={transport.time}
           onAboutOpenChange={(open) => {
             setActivePanel(open ? 'about' : null);
           }}
@@ -777,7 +781,7 @@ export function ViewerShell() {
           songBpm={sources.songBpm}
           beatStepNumerator={transport.beatStepNumerator}
           beatStepDenominator={transport.beatStepDenominator}
-          timelineShareUrl={share.timelineShareUrl}
+          timelineShareEnabled={share.timelineShareEnabled}
           timelineCopied={share.timelineCopied}
           panel={
             activePanel === 'speed' || activePanel === 'lights' || activePanel === 'camera' || activePanel === 'volume'

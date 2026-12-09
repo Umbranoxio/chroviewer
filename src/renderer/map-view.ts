@@ -446,7 +446,12 @@ export class MapView implements RenderView {
       });
     }
     this.pipeline.render(renderer, this.camera, this.environmentLights.lightSegments);
-    this.postBloom.render(renderer, this.scene, this.camera, this.mapRoot.visible && this.mapObjects.wallsVisible);
+    this.postBloom.render(
+      renderer,
+      this.scene,
+      this.camera,
+      this.mapRoot.visible ? this.mapObjects.wallDisplacementRegion(this.camera) : null,
+    );
     if (this.orthoCameraEnabled && this.replayView.hasReplay && !isForcedLightshowMode(this.lightshowMode)) {
       const element = this.orthoOverlayElement();
       if (element !== null) this.renderOrthographicOverlay(renderer, element, now);

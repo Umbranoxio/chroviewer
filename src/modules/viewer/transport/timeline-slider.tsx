@@ -5,6 +5,7 @@ import { useFormatter, useLocale, useTranslations } from 'use-intl';
 
 import { formatDuration } from '../../../i18n/formats';
 import type { TimelineMarker } from '../timeline-markers';
+import { useTransportTime, type TransportTime } from '../use-song-transport';
 import { quantizedBeatAt } from '../viewer-timeline';
 
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,7 @@ import { cn } from '@/lib/utils';
 
 interface TimelineSliderProps {
   className?: string;
-  time: number;
+  time: TransportTime;
   duration: number;
   songBpm: number;
   beatStep: number;
@@ -68,7 +69,7 @@ function MarkerGlyph({ marker }: { marker: TimelineMarker }) {
 
 export function TimelineSlider({
   className,
-  time,
+  time: timeStore,
   duration,
   songBpm,
   beatStep,
@@ -77,6 +78,7 @@ export function TimelineSlider({
   onSeek,
   onWheel,
 }: TimelineSliderProps) {
+  const time = useTransportTime(timeStore);
   const format = useFormatter();
   const locale = useLocale();
   const t = useTranslations('viewer.transport');

@@ -2,17 +2,19 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'use-intl';
 
 import { formatDuration } from '../../../i18n/formats';
+import { useTransportTime, type TransportTime } from '../use-song-transport';
+import { quantizedBeatAt } from '../viewer-timeline';
 
 import { Button } from '@/components/ui/button';
 
 interface TimelineReadoutProps {
-  time: number;
+  time: TransportTime;
   duration: number;
-  displayBeat: number;
+  songBpm: number;
   beatStep: number;
   beatStepNumerator: number;
   beatStepDenominator: number;
-  shareUrl: string | null;
+  shareEnabled: boolean;
   copied: 'time' | 'beat' | null;
   onCopy: (target: 'time' | 'beat') => void;
   onSeekBeats: (beats: number) => void;
@@ -20,18 +22,19 @@ interface TimelineReadoutProps {
 }
 
 export function TimelineReadout({
-  time,
+  time: timeStore,
   duration,
-  displayBeat,
+  songBpm,
   beatStep,
   beatStepNumerator,
   beatStepDenominator,
-  shareUrl,
+  shareEnabled,
   copied,
   onCopy,
   onSeekBeats,
   interactive = true,
 }: TimelineReadoutProps) {
+  const time = useTransportTime(timeStore);
   const format = useFormatter();
   const locale = useLocale();
   const t = useTranslations('viewer.transport');
@@ -42,7 +45,7 @@ export function TimelineReadout({
   });
   const timeLabel = formatDuration(time, locale);
   const durationLabel = formatDuration(duration, locale);
-  const beatLabel = format.number(displayBeat, 'beat');
+  const beatLabel = format.number(quantizedBeatAt(time, songBpm, beatStep), 'beat');
 
   if (!interactive) {
     return (
@@ -60,10 +63,10 @@ export function TimelineReadout({
         className="w-full min-w-0"
         variant="ghost-foreground"
         size="inline"
-        disabled={shareUrl === null}
+        disabled={!shareEnabled}
         aria-label={t('copyAtTime', { time: timeLabel })}
         title={
-          shareUrl === null ? t('localFilesUnavailable') : copied === 'time' ? t('copiedShareLink') : t('copyShareLink')
+          !shareEnabled ? t('localFilesUnavailable') : copied === 'time' ? t('copiedShareLink') : t('copyShareLink')
         }
         onClick={() => {
           onCopy('time');
@@ -97,14 +100,10 @@ export function TimelineReadout({
           type="button"
           variant="ghost"
           size="inline-xs"
-          disabled={shareUrl === null}
+          disabled={!shareEnabled}
           aria-label={t('copyAtBeat', { beat: beatLabel })}
           title={
-            shareUrl === null
-              ? t('localFilesUnavailable')
-              : copied === 'beat'
-                ? t('copiedShareLink')
-                : t('copyShareLink')
+            !shareEnabled ? t('localFilesUnavailable') : copied === 'beat' ? t('copiedShareLink') : t('copyShareLink')
           }
           onClick={() => {
             onCopy('beat');
