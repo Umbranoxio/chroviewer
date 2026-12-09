@@ -187,7 +187,6 @@ export async function createAudioClock({ audioData, songBpm, volume = 1, context
     start: (songTime, rate, audioOffset) => {
       if (playback.kind === 'disposed') return;
       stopSource();
-      void ctx.resume();
       const source = ctx.createBufferSource();
       source.buffer = buffer;
       source.playbackRate.value = rate;
@@ -197,8 +196,17 @@ export async function createAudioClock({ audioData, songBpm, volume = 1, context
         if (playback.kind === 'playing' && playback.source === source) playback = { kind: 'idle' };
       };
       playback = { kind: 'playing', source };
-      const audioTime = songTime - audioOffset * rate;
-      source.start(Math.max(-audioTime / rate, 0), Math.min(Math.max(audioTime, 0), buffer.duration));
+      const requestedAt = driver.now();
+      const begin = () => {
+        if (playback.kind !== 'playing' || playback.source !== source) return;
+        const audioTime = songTime + (driver.now() - requestedAt) * rate - audioOffset * rate;
+        source.start(
+          ctx.currentTime + Math.max(-audioTime / rate, 0),
+          Math.min(Math.max(audioTime, 0), buffer.duration),
+        );
+      };
+      if (ctx.state === 'running') begin();
+      else void ctx.resume().then(begin);
     },
     stop: stopSource,
     setRate: (rate) => {

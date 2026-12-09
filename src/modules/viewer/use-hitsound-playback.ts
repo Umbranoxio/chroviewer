@@ -112,7 +112,7 @@ export function useHitsoundPlayback({
         const currentTime = clock.currentTime();
         const rate = clock.getRate();
         const scaledAudioOffset = audioOffset * rate;
-        if (!clock.isPlaying()) {
+        if (!clock.isPlaying() || !player.running()) {
           timeRef.current = currentTime - 1e-6;
           indexRef.current = firstHitsoundAfter(eventsRef.current, timeRef.current - scaledAudioOffset);
         } else {
@@ -147,7 +147,7 @@ export function useHitsoundPlayback({
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [audioOffset, clockRef, lightshowModeRef, settingsRef]);
+  }, [audioOffset, clockRef, lightshowModeRef, player, settingsRef]);
 
   useEffect(
     () => () => {

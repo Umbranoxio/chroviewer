@@ -121,6 +121,10 @@ export class HitsoundPlayer {
     });
   }
 
+  running() {
+    return this.state.kind === 'active' && this.state.context.state === 'running';
+  }
+
   play(good: boolean, delay = 0) {
     if (this.state.kind !== 'active' || this.volume === 0) return;
 
