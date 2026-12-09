@@ -5,7 +5,7 @@ export type HitsoundSlot = 'good' | 'bad';
 class HitsoundStorageError extends TaggedError('HitsoundStorageError')<{
   message: string;
   cause: unknown;
-}>() {}
+}> {}
 
 async function getOpfsDirectory(create = false) {
   const root = await navigator.storage.getDirectory();

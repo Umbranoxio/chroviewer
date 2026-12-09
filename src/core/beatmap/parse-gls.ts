@@ -305,35 +305,29 @@ export function parseV3Gls(input: BeatSaberJsonValue, difficulty: Difficulty): v
   }
 
   for (const group of root.lightRotationEventBoxGroups) {
-    const boxes = group.e.map(
-      (box): LightTransformEventBox<LightRotationEvent> => ({
-        ...parseBoxBase(box, box.l.map(parseRotationEventV3), box.s),
-        axis: box.a,
-        flip: box.r,
-      }),
-    );
+    const boxes = group.e.map((box): LightTransformEventBox<LightRotationEvent> => ({
+      ...parseBoxBase(box, box.l.map(parseRotationEventV3), box.s),
+      axis: box.a,
+      flip: box.r,
+    }));
     difficulty.lightRotationEventBoxGroups.push(parseGroup(group, boxes));
   }
 
   for (const group of root.lightTranslationEventBoxGroups) {
-    const boxes = group.e.map(
-      (box): LightTransformEventBox<LightTranslationEvent> => ({
-        ...parseBoxBase(box, box.l.map(parseTranslationEventV3), box.s),
-        axis: box.a,
-        flip: box.r,
-      }),
-    );
+    const boxes = group.e.map((box): LightTransformEventBox<LightTranslationEvent> => ({
+      ...parseBoxBase(box, box.l.map(parseTranslationEventV3), box.s),
+      axis: box.a,
+      flip: box.r,
+    }));
     difficulty.lightTranslationEventBoxGroups.push(parseGroup(group, boxes));
   }
 
-  const floatEvents = root._fxEventsCollection._fl.map(
-    (event): FloatFxEvent => ({
-      relativeJsonTime: event.b,
-      value: event.v,
-      easing: event.i,
-      usePrevious: event.p,
-    }),
-  );
+  const floatEvents = root._fxEventsCollection._fl.map((event): FloatFxEvent => ({
+    relativeJsonTime: event.b,
+    value: event.v,
+    easing: event.i,
+    usePrevious: event.p,
+  }));
   for (const group of root.vfxEventBoxGroups) {
     const boxes = group.e.map((box) =>
       parseBoxBase(
@@ -412,46 +406,42 @@ export function loadV4Gls(input: BeatSaberJsonValue, difficulty: Difficulty): vo
   difficulty.lightRotationEventBoxGroups.push(
     ...v4Groups(root, 2, root.lightRotationEventBoxes, filters).map((group) => ({
       ...group,
-      boxes: group.boxes.map(
-        (box): LightTransformEventBox<LightRotationEvent> => ({
-          ...box,
-          axis: box.axis,
-          flip: box.flip,
-          events: box.events.map((event) => {
-            const data = at(root.lightRotationEvents, event.i, 'event');
-            return {
-              relativeJsonTime: event.b,
-              rotation: data.r,
-              direction: data.d,
-              easing: data.e,
-              loop: data.l,
-              usePrevious: data.p,
-            };
-          }),
+      boxes: group.boxes.map((box): LightTransformEventBox<LightRotationEvent> => ({
+        ...box,
+        axis: box.axis,
+        flip: box.flip,
+        events: box.events.map((event) => {
+          const data = at(root.lightRotationEvents, event.i, 'event');
+          return {
+            relativeJsonTime: event.b,
+            rotation: data.r,
+            direction: data.d,
+            easing: data.e,
+            loop: data.l,
+            usePrevious: data.p,
+          };
         }),
-      ),
+      })),
     })),
   );
 
   difficulty.lightTranslationEventBoxGroups.push(
     ...v4Groups(root, 3, root.lightTranslationEventBoxes, filters).map((group) => ({
       ...group,
-      boxes: group.boxes.map(
-        (box): LightTransformEventBox<LightTranslationEvent> => ({
-          ...box,
-          axis: box.axis,
-          flip: box.flip,
-          events: box.events.map((event) => {
-            const data = at(root.lightTranslationEvents, event.i, 'event');
-            return {
-              relativeJsonTime: event.b,
-              translation: data.t,
-              easing: data.e,
-              usePrevious: data.p,
-            };
-          }),
+      boxes: group.boxes.map((box): LightTransformEventBox<LightTranslationEvent> => ({
+        ...box,
+        axis: box.axis,
+        flip: box.flip,
+        events: box.events.map((event) => {
+          const data = at(root.lightTranslationEvents, event.i, 'event');
+          return {
+            relativeJsonTime: event.b,
+            translation: data.t,
+            easing: data.e,
+            usePrevious: data.p,
+          };
         }),
-      ),
+      })),
     })),
   );
 

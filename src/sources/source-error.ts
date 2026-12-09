@@ -6,7 +6,7 @@ export class SourceError extends TaggedError('SourceError')<{
   operation: string;
   status?: number;
   cause?: unknown;
-}>() {}
+}> {}
 
 export function sourceError(cause: unknown, details: Omit<ConstructorParameters<typeof SourceError>[0], 'cause'>) {
   return SourceError.is(cause) ? cause : new SourceError({ ...details, cause });

@@ -73,34 +73,32 @@ export function fetchReplayPreviewScore(scoreId: string): Promise<SourceResult<R
   }
   if (cached !== undefined) scoreCache.delete(scoreId);
 
-  const pending = scoreRequests.get(scoreId);
-  if (pending !== undefined) return pending;
-
-  const request = requestJson(
-    `${env.VITE_SCORESABER_API_URL}/api/v2/scores/${scoreId}?includeScoreStats=false`,
-    replayPreviewScoreSchema,
-    {
-      source: 'scoresaber',
-      label: `ScoreSaber score ${scoreId}`,
-      operation: 'load-score-preview',
-      signal: AbortSignal.timeout(scoreTimeoutMs),
-    },
-  );
-  scoreRequests.set(scoreId, request);
-  void request.then(
-    (result) => {
-      scoreRequests.delete(scoreId);
-      if (result.isErr()) return;
-      scoreCache.delete(scoreId);
-      scoreCache.set(scoreId, { expires: Date.now() + scoreCacheTtlMs, score: result.value });
-      for (const oldest of scoreCache.keys()) {
-        if (scoreCache.size <= scoreCacheLimit) break;
-        scoreCache.delete(oldest);
-      }
-    },
-    () => {
-      scoreRequests.delete(scoreId);
-    },
-  );
-  return request;
+  return scoreRequests.getOrInsertComputed(scoreId, () => {
+    const request = requestJson(
+      `${env.VITE_SCORESABER_API_URL}/api/v2/scores/${scoreId}?includeScoreStats=false`,
+      replayPreviewScoreSchema,
+      {
+        source: 'scoresaber',
+        label: `ScoreSaber score ${scoreId}`,
+        operation: 'load-score-preview',
+        signal: AbortSignal.timeout(scoreTimeoutMs),
+      },
+    );
+    void request.then(
+      (result) => {
+        scoreRequests.delete(scoreId);
+        if (result.isErr()) return;
+        scoreCache.delete(scoreId);
+        scoreCache.set(scoreId, { expires: Date.now() + scoreCacheTtlMs, score: result.value });
+        for (const oldest of scoreCache.keys()) {
+          if (scoreCache.size <= scoreCacheLimit) break;
+          scoreCache.delete(oldest);
+        }
+      },
+      () => {
+        scoreRequests.delete(scoreId);
+      },
+    );
+    return request;
+  });
 }

@@ -138,15 +138,14 @@ export function useViewerRemoteSource({
         source.scoreId === scoreId
           ? initialReplayPromise
           : fetchScoreSaberReplayFile(source.scoreId, downloadOptions('scoresaber', requestId));
-      const [replayResult, mapResult] = await Promise.all([
+      const results = await Promise.all([
         replayFilePromise.then((result) =>
           result.isErr() ? Result.err(result.error) : parseReplay(result.value, 'scoresaber'),
         ),
         fetchBeatSaverHash(source.hash, downloadOptions('beatsaver', requestId)),
       ]);
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-      const replay = yield* replayResult;
-      const map = yield* mapResult;
+      const [replay, map] = yield* Result.all(results);
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
       applyLegacyScoreSaberMetadata(replay, source);
       const replayHash = replayMapHash(replay);
@@ -190,15 +189,14 @@ export function useViewerRemoteSource({
       const source = yield* Result.await(metadataPromise);
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
       const replayFilePromise = fetchBeatLeaderReplayFile(source.replayUrl, downloadOptions('beatleader', requestId));
-      const [replayResult, mapResult] = await Promise.all([
+      const results = await Promise.all([
         replayFilePromise.then((result) =>
           result.isErr() ? Result.err(result.error) : parseReplay(result.value, 'beatleader'),
         ),
         fetchBeatSaverHash(source.hash, downloadOptions('beatsaver', requestId)),
       ]);
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-      const replay = yield* replayResult;
-      const map = yield* mapResult;
+      const [replay, map] = yield* Result.all(results);
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
 
       const replayHash = replayMapHash(replay);

@@ -24,25 +24,23 @@ export function fetchPartyPreviewPlayer(playerId: string): Promise<SourceResult<
   }
   if (cached !== undefined) playerCache.delete(playerId);
 
-  const pending = playerRequests.get(playerId);
-  if (pending !== undefined) return pending;
-
-  const request = fetchScoreSaberPlayer(playerId, { signal: AbortSignal.timeout(playerTimeoutMs) });
-  playerRequests.set(playerId, request);
-  void request.then(
-    (result) => {
-      playerRequests.delete(playerId);
-      if (result.isErr()) return;
-      playerCache.delete(playerId);
-      playerCache.set(playerId, { expires: Date.now() + playerCacheTtlMs, player: result.value });
-      for (const oldest of playerCache.keys()) {
-        if (playerCache.size <= playerCacheLimit) break;
-        playerCache.delete(oldest);
-      }
-    },
-    () => {
-      playerRequests.delete(playerId);
-    },
-  );
-  return request;
+  return playerRequests.getOrInsertComputed(playerId, () => {
+    const request = fetchScoreSaberPlayer(playerId, { signal: AbortSignal.timeout(playerTimeoutMs) });
+    void request.then(
+      (result) => {
+        playerRequests.delete(playerId);
+        if (result.isErr()) return;
+        playerCache.delete(playerId);
+        playerCache.set(playerId, { expires: Date.now() + playerCacheTtlMs, player: result.value });
+        for (const oldest of playerCache.keys()) {
+          if (playerCache.size <= playerCacheLimit) break;
+          playerCache.delete(oldest);
+        }
+      },
+      () => {
+        playerRequests.delete(playerId);
+      },
+    );
+    return request;
+  });
 }

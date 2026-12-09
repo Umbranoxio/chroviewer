@@ -1,0 +1,11 @@
+--- a/dist/esm/Match.js
++++ b/dist/esm/Match.js
+@@ -120,7 +120,7 @@
+ 			});
+ 			return process.env.NODE_ENV !== "production" ? wrapInNonRouteComponentContext(errorElement, "errorComponent") : errorElement;
+ 		}
+-		throw match.error;
++		throw match.error ?? new Error(`match for route "${routeId}" failed without an error value`);
+ 	}
+ 	return out;
+ });

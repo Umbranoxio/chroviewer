@@ -387,28 +387,26 @@ function parseV2Info(input: BeatSaberJsonValue): MapInfo {
     const characteristic = set._beatmapCharacteristicName;
     return {
       characteristic,
-      difficulties: set._difficultyBeatmaps.map(
-        (difficulty): InfoDifficulty => ({
-          characteristic,
-          difficulty: difficulty._difficulty,
-          beatmapFilename: difficulty._beatmapFilename,
-          lightshowFilename: '',
-          bookmarkFilename: '',
-          environmentNameIndex: difficulty._environmentNameIdx,
-          colorSchemeIndex: difficulty._beatmapColorSchemeIdx,
-          noteJumpSpeed: difficulty._noteJumpMovementSpeed,
-          noteStartBeatOffset: difficulty._noteJumpStartBeatOffset,
-          mappers: [],
-          lighters: [],
-          customLabel: difficulty._customData?._difficultyLabel ?? '',
-          usesChromaOrNoodle: [
-            ...(difficulty._customData?._requirements ?? []),
-            ...(difficulty._customData?._suggestions ?? []),
-          ].some((mod) => mod === 'Chroma' || mod === 'Noodle Extensions'),
-          customColors: customColors(difficulty._customData),
-          environmentRemoval: environmentRemoval(difficulty._customData),
-        }),
-      ),
+      difficulties: set._difficultyBeatmaps.map((difficulty): InfoDifficulty => ({
+        characteristic,
+        difficulty: difficulty._difficulty,
+        beatmapFilename: difficulty._beatmapFilename,
+        lightshowFilename: '',
+        bookmarkFilename: '',
+        environmentNameIndex: difficulty._environmentNameIdx,
+        colorSchemeIndex: difficulty._beatmapColorSchemeIdx,
+        noteJumpSpeed: difficulty._noteJumpMovementSpeed,
+        noteStartBeatOffset: difficulty._noteJumpStartBeatOffset,
+        mappers: [],
+        lighters: [],
+        customLabel: difficulty._customData?._difficultyLabel ?? '',
+        usesChromaOrNoodle: [
+          ...(difficulty._customData?._requirements ?? []),
+          ...(difficulty._customData?._suggestions ?? []),
+        ].some((mod) => mod === 'Chroma' || mod === 'Noodle Extensions'),
+        customColors: customColors(difficulty._customData),
+        environmentRemoval: environmentRemoval(difficulty._customData),
+      })),
     };
   });
 

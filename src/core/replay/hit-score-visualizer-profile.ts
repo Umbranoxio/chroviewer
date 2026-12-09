@@ -100,7 +100,7 @@ type Vector = z.infer<typeof vectorSchema>;
 
 export class InvalidHsvProfile extends TaggedError('InvalidHsvProfile')<{
   message: string;
-}>() {}
+}> {}
 
 function invalid(message: string) {
   return new InvalidHsvProfile({ message });

@@ -136,7 +136,7 @@ export const viewerSearchSchema = z.pipe(
 export type ViewerSearch = z.infer<typeof viewerSearchSchema>;
 
 export function isRemoteSourceUrl(value: string) {
-  return remoteSourceUrlSchema.safeParse(value).success;
+  return z.validate(remoteSourceUrlSchema, value);
 }
 
 export function viewerSearchForShare(

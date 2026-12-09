@@ -27,7 +27,7 @@ class PreviewError extends TaggedError('PreviewError')<{
   message: string;
   status: number;
   cause?: unknown;
-}>() {}
+}> {}
 
 interface CacheEntry<T> {
   expires: number;
@@ -210,7 +210,7 @@ async function publicImageDataUrl(path: string, type: string, origin: string) {
   return fetchImageDataUrl(`/${path}`, origin);
 }
 
-function sniffImageType(data: Buffer) {
+function sniffImageType(data: Uint8Array) {
   if (data.length > 4 && data[0] === 0x89 && data[1] === 0x50 && data[2] === 0x4e && data[3] === 0x47) {
     return 'image/png';
   }
@@ -227,11 +227,11 @@ async function fetchImageDataUrl(url: string, origin?: string, timeoutMs = 10_00
       signal: AbortSignal.timeout(timeoutMs),
     });
     if (!response.ok) return null;
-    const data = Buffer.from(await response.arrayBuffer());
+    const data = await response.bytes();
     const declared = response.headers.get('content-type')?.split(';')[0]?.trim();
     const type = sniffImageType(data) ?? declared ?? '';
     if (!type.startsWith('image/')) return null;
-    return `data:${type};base64,${data.toString('base64')}`;
+    return `data:${type};base64,${data.toBase64()}`;
   } catch {
     return null;
   }
@@ -814,19 +814,14 @@ export function renderPartyPreview(
   const cacheKey = JSON.stringify([playerId, hints.playerName, hints.avatarUrl]);
   const cached = cacheGet(partyPreviewCache, cacheKey);
   if (cached !== undefined) return Promise.resolve(Result.ok(cached));
-  const pending = partyPreviewRequests.get(cacheKey);
-  if (pending !== undefined) return pending;
-  const request = renderUncachedPartyPreview(playerId, origin, hints, cacheKey);
-  partyPreviewRequests.set(cacheKey, request);
-  void request.then(
-    () => {
+  return partyPreviewRequests.getOrInsertComputed(cacheKey, () => {
+    const request = renderUncachedPartyPreview(playerId, origin, hints, cacheKey);
+    const clearPending = () => {
       partyPreviewRequests.delete(cacheKey);
-    },
-    () => {
-      partyPreviewRequests.delete(cacheKey);
-    },
-  );
-  return request;
+    };
+    void request.then(clearPending, clearPending);
+    return request;
+  });
 }
 
 export async function renderReplayPreview(scoreId: string, origin: string): Promise<Result<ArrayBuffer, PreviewError>> {

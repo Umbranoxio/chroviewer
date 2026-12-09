@@ -20,7 +20,7 @@ export interface CachedMapArchive {
 export class MapArchiveCacheError extends TaggedError('MapArchiveCacheError')<{
   message: string;
   cause: unknown;
-}>() {}
+}> {}
 
 export interface MapArchiveCache {
   get(hash: string): Promise<Result<CachedMapArchive | null, MapArchiveCacheError>>;

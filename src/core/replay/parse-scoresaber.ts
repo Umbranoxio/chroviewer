@@ -1,5 +1,5 @@
-import { LZMA } from 'lzma-web/dist/lzma.js';
-import lzmaWorkerSource from 'lzma-web/dist/lzma_worker.js?raw';
+import { decompressAsync } from 'lzma-web/decompress';
+import { createWorkerLZMA } from 'lzma-web/worker';
 
 import type {
   Replay,
@@ -152,33 +152,21 @@ function outputSize(stream: Uint8Array) {
   return Number(size);
 }
 
-const lzmaWorkerUrl = URL.createObjectURL(
-  new Blob([`var exports = {};\n${lzmaWorkerSource}`], { type: 'text/javascript' }),
-);
-const lzma = LZMA(lzmaWorkerUrl);
-
-type DecompressedReplay = { type: 'binary'; value: number[] } | { type: 'text' };
-
 async function decompressReplay(stream: Uint8Array) {
   const expectedSize = outputSize(stream);
-  let result: DecompressedReplay;
+  const worker = globalThis.Worker === undefined ? undefined : createWorkerLZMA();
+  let result;
   try {
-    result = await new Promise<DecompressedReplay>((resolve, reject) => {
-      lzma.decompress(stream, (value, error) => {
-        if (error !== undefined && error !== null) reject(error);
-        else if (value === null) reject(new Error('empty ScoreSaber replay payload'));
-        else if (Array.isArray(value)) resolve({ type: 'binary', value });
-        else resolve({ type: 'text' });
-      });
-    });
+    result = await (worker?.decompress(stream) ?? decompressAsync(stream));
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new Error(`invalid ScoreSaber replay LZMA stream: ${detail}`, { cause: error });
+  } finally {
+    worker?.terminate();
   }
-  if (result.type === 'text') throw new Error('invalid ScoreSaber replay binary payload');
-  const bytes = Uint8Array.from(result.value, (value) => value & 0xff);
-  if (bytes.byteLength !== expectedSize) throw new Error('truncated ScoreSaber replay LZMA payload');
-  return bytes;
+  if (!(result instanceof Uint8Array)) throw new Error('invalid ScoreSaber replay binary payload');
+  if (result.byteLength !== expectedSize) throw new Error('truncated ScoreSaber replay LZMA payload');
+  return result;
 }
 
 function vector3(reader: BinaryReader): ReplayVector3 {

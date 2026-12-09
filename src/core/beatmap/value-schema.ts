@@ -37,7 +37,7 @@ export function beatSaberTrack(value: BeatSaberJsonValue | undefined) {
   return value?.constructor === String ? [String(value)] : beatSaberStringArray(value);
 }
 
-const beatSaberValueSchema = z.custom<BeatSaberJsonValue | undefined>();
+const beatSaberValueSchema = z.custom<BeatSaberJsonValue>().optional();
 
 export const beatSaberNumberSchema = beatSaberValueSchema.transform(beatSaberNumber);
 

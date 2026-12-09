@@ -4,13 +4,13 @@ export class EnvironmentLoadAborted extends TaggedError('EnvironmentLoadAborted'
   environmentId: string;
   message: string;
   cause?: unknown;
-}>() {}
+}> {}
 
 export class EnvironmentLoadError extends TaggedError('EnvironmentLoadError')<{
   environmentId: string;
   message: string;
   cause: unknown;
-}>() {}
+}> {}
 
 export type EnvironmentLoadFailure = EnvironmentLoadAborted | EnvironmentLoadError;
 

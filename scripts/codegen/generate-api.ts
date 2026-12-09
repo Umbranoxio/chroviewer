@@ -205,7 +205,7 @@ async function generateContract(target: ContractTarget, specPath: string, output
       'api-contracts.ts',
       '--no-client',
       '--extract-response-body',
-      '--generate-union-enums',
+      '--enum-style=union',
       '--sort-types',
       '--silent',
     ],

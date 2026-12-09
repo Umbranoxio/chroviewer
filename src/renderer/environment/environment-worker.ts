@@ -4,9 +4,8 @@ import { z } from 'zod';
 import type { EnvironmentWorkerRequest, EnvironmentWorkerResponse } from './environment-worker-protocol';
 import type { EnvironmentData } from './types';
 
-const environmentDataSchema = z.custom<EnvironmentData>(
-  (value) => z.looseObject({ version: z.literal(1), id: z.string() }).safeParse(value).success,
-);
+const environmentHeaderSchema = z.looseObject({ version: z.literal(1), id: z.string() });
+const environmentDataSchema = z.custom<EnvironmentData>((value) => environmentHeaderSchema.validate(value));
 
 async function loadEnvironmentData({ id, url }: EnvironmentWorkerRequest) {
   const response = await fetch(url);

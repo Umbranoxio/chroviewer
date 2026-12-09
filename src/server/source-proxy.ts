@@ -51,7 +51,7 @@ class SourceProxyError extends TaggedError('SourceProxyError')<{
   message: string;
   status: number;
   cause?: unknown;
-}>() {}
+}> {}
 
 function proxyError(message: string, status: number, cause?: unknown) {
   return new SourceProxyError({ message, status, cause });

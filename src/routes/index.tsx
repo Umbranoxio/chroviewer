@@ -20,6 +20,7 @@ const headMetadataTimeoutMs = 6_000;
 export const Route = createFileRoute('/')({
   ssr: false,
   validateSearch: viewerSearchSchema,
+  remountDeps: ({ search }) => search.party,
   head: async ({ match }) => {
     const partyPlayerId = match.search.party;
     if (partyPlayerId !== undefined) {

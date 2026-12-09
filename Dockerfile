@@ -1,6 +1,6 @@
-# syntax=docker/dockerfile:1.7
+# syntax=docker/dockerfile:1
 
-ARG VITE_PLUS_VERSION=0.2.8
+ARG VITE_PLUS_VERSION=1.10.0
 
 FROM ghcr.io/voidzero-dev/vite-plus:${VITE_PLUS_VERSION} AS builder
 
@@ -29,12 +29,12 @@ COPY --chown=vp:vp . .
 RUN vp build
 RUN cp "$(vp env which node | head -1)" /tmp/node
 
-FROM debian:bookworm-slim AS runner
+FROM debian:trixie-slim AS runner
 
 WORKDIR /app
 
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends ca-certificates \
+    && apt-get install --yes --no-install-recommends ca-certificates libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 
 ENV NODE_ENV=production \

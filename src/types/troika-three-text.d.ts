@@ -4,6 +4,7 @@ declare module 'troika-three-text' {
   interface TextEventMap extends Object3DEventMap {
     syncstart: object;
     synccomplete: object;
+    syncerror: { error: Error };
   }
 
   export class Text extends Mesh<BufferGeometry, Material | Material[], TextEventMap> {

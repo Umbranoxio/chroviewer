@@ -218,9 +218,10 @@ export function parseV4Difficulty(input: BeatSaberJsonValue): Difficulty {
       relativeNjs: node.d,
     };
   });
-  const rotationsData = root.spawnRotationsData.map(
-    (node): RotationData => ({ executionTime: node.t, rotation: node.r }),
-  );
+  const rotationsData = root.spawnRotationsData.map((node): RotationData => ({
+    executionTime: node.t,
+    rotation: node.r,
+  }));
 
   for (const node of root.colorNotes) {
     const data = at(notesData, node.i, 'note');

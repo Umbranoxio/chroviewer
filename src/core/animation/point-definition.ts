@@ -279,14 +279,12 @@ export function rotationPoints(
   value: BeatmapCustomDataValue | undefined,
   definitions: Readonly<Record<string, BeatmapCustomDataValue[]>> = {},
 ) {
-  return vectorPoints(value, definitions).map(
-    (point): RotationPoint => ({
-      value: quaternionFromEuler(point.value),
-      time: point.time,
-      easing: point.easing,
-      expression: point.expression,
-    }),
-  );
+  return vectorPoints(value, definitions).map((point): RotationPoint => ({
+    value: quaternionFromEuler(point.value),
+    time: point.time,
+    easing: point.easing,
+    expression: point.expression,
+  }));
 }
 
 function segment(points: readonly (DynamicPoint & { time: number; easing?: string })[], time: number) {

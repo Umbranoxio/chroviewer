@@ -1,15 +1,22 @@
 allowBuilds:
   '@bufbuild/buf': true
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@0.2.8
-  vite-plus: 0.2.8
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.2000
+  vite-plus: 1.10.0
+minimumReleaseAgeExclude:
+  - '@eloqnt/icu-minify@4.16.1'
+  - '@voidzero-dev/vite-plus-core@8.4.2000'
+  - '@voidzero-dev/vite-plus-darwin-arm64@1.10.0'
+  - '@voidzero-dev/vite-plus-darwin-x64@1.10.0'
+  - '@voidzero-dev/vite-plus-linux-arm64-gnu@1.10.0'
+  - '@voidzero-dev/vite-plus-linux-arm64-musl@1.10.0'
+  - '@voidzero-dev/vite-plus-linux-x64-gnu@1.10.0'
+  - '@voidzero-dev/vite-plus-linux-x64-musl@1.10.0'
+  - '@voidzero-dev/vite-plus-win32-arm64-msvc@1.10.0'
+  - '@voidzero-dev/vite-plus-win32-x64-msvc@1.10.0'
+  - use-intl@4.16.1
+  - vite-plus@1.10.0
 overrides:
   vite: 'catalog:'
 patchedDependencies:
-  '@tanstack/react-router@1.170.18': patches/@tanstack%2Freact-router@1.170.18.patch
-  better-result@2.8.2: patches/better-result@2.8.2.patch
-peerDependencyRules:
-  allowAny:
-    - vite
-  allowedVersions:
-    vite: '*'
+  '@tanstack/react-router@1.171.0': patches/@tanstack%2Freact-router@1.171.0.patch

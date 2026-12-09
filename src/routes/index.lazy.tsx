@@ -1,12 +1,7 @@
-import { createLazyFileRoute, useSearch } from '@tanstack/react-router';
+import { createLazyFileRoute } from '@tanstack/react-router';
 
 import { ViewerShell } from '../modules/viewer/viewer-shell';
 
 export const Route = createLazyFileRoute('/')({
-  component: ViewerRoute,
+  component: ViewerShell,
 });
-
-function ViewerRoute() {
-  const search = useSearch({ from: '/' });
-  return <ViewerShell key={search.party === undefined ? 'viewer' : `party:${search.party}`} />;
-}

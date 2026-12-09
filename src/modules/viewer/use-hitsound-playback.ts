@@ -47,21 +47,17 @@ export function useHitsoundPlayback({
       let badBuffer: ArrayBuffer | null = null;
 
       if (hitsoundPreset === 'custom') {
-        const [goodResult, badResult] = await Promise.all([
+        const results = await Promise.all([
           customGoodHitsound === null ? Result.ok(null) : loadCustomHitsound('good'),
           customBadHitsound === null ? Result.ok(null) : loadCustomHitsound('bad'),
         ]);
         if (controller.signal.aborted) return;
-        if (goodResult.isErr()) {
-          console.warn(goodResult.error);
+        const buffers = Result.all(results);
+        if (buffers.isErr()) {
+          console.warn(buffers.error);
           return;
         }
-        if (badResult.isErr()) {
-          console.warn(badResult.error);
-          return;
-        }
-        goodBuffer = goodResult.value;
-        badBuffer = badResult.value;
+        [goodBuffer, badBuffer] = buffers.value;
       } else if (hitsoundPreset !== 'default') {
         const response = await Result.tryPromise({
           try: () => fetch(`${import.meta.env.BASE_URL}hitsounds/${hitsoundPreset}.wav`, { signal: controller.signal }),

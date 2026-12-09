@@ -1,4 +1,4 @@
-import { createFormatter, type DateTimeFormatOptions, type NumberFormatOptions } from 'use-intl';
+import { createFormatter, type DateTimeFormatOptions, type NumberFormatOptions } from 'use-intl/core';
 
 import type { Locale } from './config';
 
