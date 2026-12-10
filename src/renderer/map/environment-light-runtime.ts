@@ -1,4 +1,4 @@
-import { Color, MathUtils, ShaderMaterial, Vector3, type Object3D } from 'three';
+import { Color, MathUtils, Mesh, ShaderMaterial, Vector3, type Object3D } from 'three';
 
 import type { PointSampleContext } from '../../core/animation/point-definition';
 import { createBpmConverter, songBpmTimeToSeconds } from '../../core/beatmap/bpm';
@@ -30,6 +30,7 @@ import type {
   EnvironmentLightSegment,
   LoadedEnvironment,
 } from '../environment/environment-runtime';
+import { environmentMaterialFamily } from '../environment/materials/create-environment-material';
 import { shaderColorUniform, shaderNumberUniform, shaderUniformValue } from '../materials/shared';
 import { ChromaTrackRuntime } from './chroma-track-runtime';
 import { lightBindingKey, rebuildEnvironmentLightEventCache } from './environment-light-timeline-routing';
@@ -138,6 +139,7 @@ export class EnvironmentLightRuntime {
   >();
   private readonly latestTimelineBeats = new Map<BasicLightTimeline, number>();
   private readonly menuLightSamples = new Map<string, ResolvedBindingSample>();
+  private readonly transparentLights = new Set<ShaderMaterial>();
 
   private environment: LoadedEnvironment | null = null;
   private data: MapRenderData | null = null;
@@ -167,6 +169,19 @@ export class EnvironmentLightRuntime {
       });
     }
     if (this.data === null) this.colors = resolveColorScheme(environment.data.colorScheme);
+    this.transparentLights.clear();
+    environment.root.traverse((object) => {
+      if (!(object instanceof Mesh)) return;
+      for (const material of [object.material].flat()) {
+        if (
+          material instanceof ShaderMaterial &&
+          !material.stencilWrite &&
+          environmentMaterialFamily(material) === 'lightTubeTransparent'
+        ) {
+          this.transparentLights.add(material);
+        }
+      }
+    });
     this.chromaTracks.rebuild(environment);
     this.rebuildRuntime();
   }
@@ -239,6 +254,7 @@ export class EnvironmentLightRuntime {
       segment.end[2] = this.position.z;
     }
     this.updateDirectionalLights(beat);
+    for (const material of this.transparentLights) material.visible = material.uniforms._ColorMultiplier?.value !== 0;
   }
 
   private rebuildTimelineCaches() {

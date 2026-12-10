@@ -486,7 +486,6 @@ ${BASE_COLOR_CHUNK}
 ${FOG_CHUNK}
 ${NOODLE_DISSOLVE_CHUNK}
 void main() {
-  applyNoodleDissolve();
   vec2 uvScalar;
   vec2 edgeScale;
   if (vLocalNormal.x != 0.0) {
@@ -507,6 +506,7 @@ void main() {
   ) {
     discard;
   }
+  applyNoodleDissolve();
 
   vec4 color = mix(
     vec4(baseColor(), vColorAlpha * 2.0),
@@ -592,7 +592,6 @@ ${BASE_COLOR_CHUNK}
 ${FOG_CHUNK}
 ${NOODLE_DISSOLVE_CHUNK}
 void main() {
-  applyNoodleDissolve();
   vec2 uvScalar;
   vec2 edgeScale;
   if (vLocalNormal.x != 0.0) {
@@ -617,6 +616,8 @@ void main() {
     1.0
   );
   signal *= textureAlpha * textureAlpha;
+  if (signal == 0.0) discard;
+  applyNoodleDissolve();
   gl_FragColor = clamp(vec4(baseColor() * signal, signal), 0.0, 1.0);
   #include <colorspace_fragment>
 }
