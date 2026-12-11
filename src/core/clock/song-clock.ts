@@ -159,6 +159,7 @@ type AudioPlaybackState = { kind: 'idle' } | { kind: 'playing'; source: AudioBuf
 
 export async function createAudioClock({ audioData, songBpm, volume = 1, context }: AudioClockOptions) {
   const ownsContext = context === undefined;
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
   const ctx = context ?? new AudioContext();
   const decoded = await decodeAudio(ctx, audioData);
   if (decoded.isErr()) {

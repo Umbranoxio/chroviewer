@@ -99,6 +99,7 @@ export class HitsoundPlayer {
 
   resume() {
     if (this.state.kind === 'idle') {
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
       const created = Result.try(() => new AudioContext());
       if (created.isErr()) {
         console.warn('Hitsound audio could not start', created.error);

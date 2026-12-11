@@ -10,3 +10,9 @@ interface ImportMetaEnv {
   readonly VITE_LUDUS_URL?: string;
   readonly VITE_SCORESABER_API_URL?: string;
 }
+
+interface Navigator {
+  readonly audioSession?: {
+    type: 'auto' | 'playback' | 'transient' | 'transient-solo' | 'ambient' | 'play-and-record';
+  };
+}

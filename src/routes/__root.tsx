@@ -18,6 +18,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { name: 'theme-color', content: '#facc15', 'data-react-helmet': 'true' },
     ],
     links: [
+      { rel: 'manifest', href: `${import.meta.env.BASE_URL}manifest.webmanifest` },
       {
         rel: 'icon',
         href: `${import.meta.env.BASE_URL}favicon.ico`,
