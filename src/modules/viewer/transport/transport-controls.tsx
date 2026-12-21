@@ -1,270 +1,343 @@
-import { useEffect, useRef, type WheelEvent } from 'react';
+import { useEffect, useRef, type ReactNode, type WheelEvent } from 'react';
 
-import { Pause, Play, RotateCcw } from 'lucide-react';
-import { useTranslations } from 'use-intl';
+import { Camera, Lightbulb, Pause, Play, Repeat, RotateCcw, SlidersHorizontal, Square } from 'lucide-react';
+import { useFormatter, useLocale, useTranslations } from 'use-intl';
 
 import type { LightshowMode } from '../../../core/lighting/basic-light';
+import type { ReplayScoreTimeline } from '../../../core/replay/scoring';
 import type { ViewerSettings } from '../../../core/viewer-settings';
+import { formatDuration } from '../../../i18n/formats';
+import type { SettingsTab } from '../../settings/settings-panel';
 import type { TimelineMarker } from '../timeline-markers';
-import type { TransportTime } from '../use-song-transport';
-import { BeatStepControl } from './beat-step-control';
-import { LightshowMenu } from './lightshow-menu';
-import { PlaybackSpeedMenu } from './playback-speed-menu';
-import { ReplayCameraMenu } from './replay-camera-menu';
-import { TimelineReadout } from './timeline-readout';
-import { TimelineSlider } from './timeline-slider';
-import { VolumeMenu } from './volume-menu';
+import type { HandColors, TimelineNote } from '../timeline-notes';
+import { Timeline } from '../timeline/timeline';
+import { useTransportTime, type SongTransport } from '../use-song-transport';
+import type { TransportPanel, ViewerPanel } from '../viewer-types';
+import { BeatStepper } from './beat-stepper';
+import { CameraOptions } from './camera-options';
+import { LightingOptions } from './lighting-options';
+import { SpeedOptions } from './speed-options';
+import { TransportMenu } from './transport-menu';
+import { VolumeControl } from './volume-control';
+import { VolumeMixer } from './volume-mixer';
 
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 
 import { cn } from '@/lib/utils';
 
-type TransportPanel = 'speed' | 'lights' | 'camera' | 'volume';
+interface HostPlayback {
+  canPlay: boolean;
+  canStop: boolean;
+  playing: boolean;
+  onStop: () => void;
+  onToggle: () => void;
+}
 
 interface TransportControlsProps {
-  mode: 'live' | 'party' | 'playback';
-  visible: boolean;
-  playing: boolean;
-  ended: boolean;
-  time: TransportTime;
-  duration: number;
-  songBpm: number;
-  beatStepNumerator: number;
-  beatStepDenominator: number;
-  timelineShareEnabled: boolean;
-  timelineCopied: 'time' | 'beat' | null;
-  panel: TransportPanel | null;
-  playbackRate: number;
+  colors: HandColors;
+  hasReplay: boolean;
+  hostPlayback: HostPlayback | null;
   lightshowMode: LightshowMode;
   lightshowReadOnly: boolean;
-  replayCamera: ViewerSettings['replayCamera'];
-  orthoCameraEnabled: boolean;
-  hasReplay: boolean;
-  songMuted: boolean;
-  masterMuted: boolean;
-  masterVolume: number;
-  songVolume: number;
-  hitsounds: boolean;
-  hitsoundVolume: number;
   markers: TimelineMarker[];
-  onTogglePlay: () => void;
-  onSeek: (time: number) => void;
-  onSeekBeats: (beats: number) => void;
-  onWheelSeek: (event: WheelEvent) => void;
-  onNumeratorChange: (value: number) => void;
-  onDenominatorChange: (value: number) => void;
-  onCopyTimeline: (target: 'time' | 'beat') => void;
-  onPanelOpenChange: (panel: TransportPanel, open: boolean) => void;
-  onPlaybackRateChange: (rate: number) => void;
+  mode: 'live' | 'party' | 'playback';
+  notes: TimelineNote[];
+  panel: ViewerPanel;
+  scoreTimeline: ReplayScoreTimeline | null;
+  settings: ViewerSettings;
+  songBpm: number;
+  timelineCopied: boolean;
+  timelineShareEnabled: boolean;
+  transport: SongTransport;
+  visible: boolean;
+  onCopyTimeline: () => void;
   onLightshowModeChange: (mode: LightshowMode) => void;
-  onReplayCameraChange: (camera: ViewerSettings['replayCamera']) => void;
-  onOrthoCameraEnabledChange: (enabled: boolean) => void;
-  onMasterVolumeChange: (volume: number) => void;
-  onSongVolumeChange: (volume: number) => void;
-  onHitsoundVolumeChange: (volume: number) => void;
-  onToggleMasterMuted: () => void;
-  onToggleSongMuted: () => void;
-  onToggleHitsounds: () => void;
+  onOpenSettings: (tab: SettingsTab) => void;
+  onPanelOpenChange: (panel: TransportPanel, open: boolean) => void;
+  onSettingsChange: (patch: Partial<ViewerSettings>) => void;
+  onWheelSeek: (event: WheelEvent) => void;
 }
 
 export function TransportControls({
-  mode,
-  visible,
-  playing,
-  ended,
-  time,
-  duration,
-  songBpm,
-  beatStepNumerator,
-  beatStepDenominator,
-  timelineShareEnabled,
-  timelineCopied,
-  panel,
-  playbackRate,
+  colors,
+  hasReplay,
+  hostPlayback,
   lightshowMode,
   lightshowReadOnly,
-  replayCamera,
-  orthoCameraEnabled,
-  hasReplay,
-  songMuted,
-  masterMuted,
-  masterVolume,
-  songVolume,
-  hitsounds,
-  hitsoundVolume,
   markers,
-  onTogglePlay,
-  onSeek,
-  onSeekBeats,
-  onWheelSeek,
-  onNumeratorChange,
-  onDenominatorChange,
+  mode,
+  notes,
+  panel,
+  scoreTimeline,
+  settings,
+  songBpm,
+  timelineCopied,
+  timelineShareEnabled,
+  transport,
+  visible,
   onCopyTimeline,
-  onPanelOpenChange,
-  onPlaybackRateChange,
   onLightshowModeChange,
-  onReplayCameraChange,
-  onOrthoCameraEnabledChange,
-  onMasterVolumeChange,
-  onSongVolumeChange,
-  onHitsoundVolumeChange,
-  onToggleMasterMuted,
-  onToggleSongMuted,
-  onToggleHitsounds,
+  onOpenSettings,
+  onPanelOpenChange,
+  onSettingsChange,
+  onWheelSeek,
 }: TransportControlsProps) {
-  const t = useTranslations('common');
-  const partyT = useTranslations('watchParty');
-  const readOnly = mode !== 'playback';
-  const beatStep = beatStepNumerator / beatStepDenominator;
-  const closePanelTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  function changePanelHover(nextPanel: TransportPanel, hovered: boolean) {
-    if (closePanelTimerRef.current !== null) clearTimeout(closePanelTimerRef.current);
-    closePanelTimerRef.current = null;
-    if (hovered) {
-      onPanelOpenChange(nextPanel, true);
-      return;
-    }
-    closePanelTimerRef.current = setTimeout(() => {
-      onPanelOpenChange(nextPanel, false);
-    }, 200);
-  }
+  const t = useTranslations('viewer.transport');
+  const tc = useTranslations('common');
+  const format = useFormatter();
+  const interactive = mode === 'playback';
+  const closePanelTimerRef = useRef(0);
+  const rateLabel = t('speedValue', { speed: format.number(transport.playbackRate, 'decimal') });
 
   useEffect(
     () => () => {
-      if (closePanelTimerRef.current !== null) clearTimeout(closePanelTimerRef.current);
+      window.clearTimeout(closePanelTimerRef.current);
     },
     [],
   );
 
+  function menu(name: TransportPanel) {
+    return {
+      open: panel === name,
+      triggerClassName: '@max-2xl/stage:hidden',
+      onOpenChange: (open: boolean) => {
+        onPanelOpenChange(name, open);
+      },
+      onHoverChange: (hovered: boolean) => {
+        window.clearTimeout(closePanelTimerRef.current);
+        if (hovered) onPanelOpenChange(name, true);
+        else {
+          closePanelTimerRef.current = window.setTimeout(() => {
+            onPanelOpenChange(name, false);
+          }, 200);
+        }
+      },
+    };
+  }
+
+  function openSettings(tab: SettingsTab) {
+    return () => {
+      onOpenSettings(tab);
+    };
+  }
+
+  const speed = <SpeedOptions rate={transport.playbackRate} onRateChange={transport.setPlaybackRate} />;
+  const lighting = <LightingOptions mode={lightshowMode} onModeChange={onLightshowModeChange} />;
+  const camera = <CameraOptions settings={settings} onChange={onSettingsChange} />;
+
   return (
-    <Card
+    <section
       data-transport-controls
-      variant="glass"
-      size="toolbar"
-      reveal={visible ? 'shown' : 'hidden'}
+      aria-label={t('label')}
       className={cn(
-        'fixed bottom-3 left-1/2 z-30 flex select-none w-[min(52rem,calc(100vw-1.5rem))] -translate-x-1/2 items-center max-sm:bottom-2 max-sm:grid max-sm:w-[calc(100vw-1rem)] max-sm:grid-cols-[auto_minmax(0,1fr)_auto]',
-        readOnly && '!right-3 !left-[calc(var(--live-sidebar-width)+1.5rem)] !w-auto !translate-x-0 max-sm:!hidden',
+        'pointer-events-none absolute inset-x-0 bottom-0 z-30 bg-linear-to-t from-black/95 via-black/75 to-transparent px-5 pt-14 pb-4 transition duration-200 @max-2xl/stage:px-3 @max-2xl/stage:pb-safe-bottom',
+        !visible && 'translate-y-2 opacity-0',
       )}
     >
-      {readOnly ? (
-        <span
-          className="relative flex size-9 shrink-0 items-center justify-center max-sm:order-2 max-sm:size-8"
-          aria-label={mode === 'party' ? partyT('transport') : t('live')}
-          title={mode === 'party' ? partyT('transport') : t('live')}
-        >
-          {playing && <span className="bg-timeline-playhead absolute size-2.5 animate-ping rounded-full opacity-40" />}
-          <span className="bg-timeline-playhead relative size-2.5 rounded-full" />
-        </span>
-      ) : (
-        <Button
-          className="max-sm:order-2 max-sm:size-8"
-          variant="ghost"
-          size="icon"
-          aria-label={ended ? t('replay') : playing ? t('pause') : t('play')}
-          onClick={onTogglePlay}
-        >
-          {ended ? <RotateCcw /> : playing ? <Pause /> : <Play />}
-        </Button>
-      )}
-      <TimelineSlider
-        className="max-sm:order-1 max-sm:col-span-3"
-        time={time}
-        duration={duration}
-        songBpm={songBpm}
-        beatStep={beatStep}
-        interactive={!readOnly}
-        markers={markers}
-        onSeek={onSeek}
-        onWheel={onWheelSeek}
-      />
-      <Separator orientation="vertical" className="h-8 max-sm:hidden" />
-      <TimelineReadout
-        time={time}
-        duration={duration}
-        songBpm={songBpm}
-        beatStep={beatStep}
-        beatStepNumerator={beatStepNumerator}
-        beatStepDenominator={beatStepDenominator}
-        shareEnabled={timelineShareEnabled}
-        copied={timelineCopied}
-        onCopy={onCopyTimeline}
-        onSeekBeats={onSeekBeats}
-        interactive={!readOnly}
-      />
-      {!readOnly && (
-        <>
-          <BeatStepControl
-            className="max-sm:hidden"
-            numerator={beatStepNumerator}
-            denominator={beatStepDenominator}
-            onNumeratorChange={onNumeratorChange}
-            onDenominatorChange={onDenominatorChange}
-          />
-          <PlaybackSpeedMenu
-            open={panel === 'speed'}
-            playbackRate={playbackRate}
-            onOpenChange={(open) => {
-              onPanelOpenChange('speed', open);
-            }}
-            onHoverChange={(hovered) => {
-              changePanelHover('speed', hovered);
-            }}
-            onPlaybackRateChange={onPlaybackRateChange}
-          />
-        </>
-      )}
-      <LightshowMenu
-        disabled={lightshowReadOnly}
-        open={panel === 'lights'}
-        mode={lightshowMode}
-        onOpenChange={(open) => {
-          onPanelOpenChange('lights', open);
-        }}
-        onHoverChange={(hovered) => {
-          changePanelHover('lights', hovered);
-        }}
-        onModeChange={onLightshowModeChange}
-      />
-      {hasReplay && (
-        <ReplayCameraMenu
-          open={panel === 'camera'}
-          camera={replayCamera}
-          orthoCameraEnabled={orthoCameraEnabled}
-          onOpenChange={(open) => {
-            onPanelOpenChange('camera', open);
-          }}
-          onHoverChange={(hovered) => {
-            changePanelHover('camera', hovered);
-          }}
-          onCameraChange={onReplayCameraChange}
-          onOrthoCameraEnabledChange={onOrthoCameraEnabledChange}
+      <div className={cn('flex flex-col gap-2', visible && 'pointer-events-auto')}>
+        <Timeline
+          colors={colors}
+          interactive={interactive}
+          markers={markers}
+          notes={notes}
+          scoreTimeline={scoreTimeline}
+          songBpm={songBpm}
+          transport={transport}
+          onWheel={onWheelSeek}
         />
+        <div className="flex items-center gap-1.5">
+          <PlaybackButtons mode={mode} hostPlayback={hostPlayback} transport={transport} />
+          <VolumeControl
+            mixerOpen={panel === 'volume'}
+            settings={settings}
+            onChange={onSettingsChange}
+            onMixerOpenChange={menu('volume').onOpenChange}
+            onOpenSettings={openSettings('general')}
+          />
+          <TimeReadout
+            copied={timelineCopied}
+            shareEnabled={timelineShareEnabled && interactive}
+            transport={transport}
+            onCopy={onCopyTimeline}
+          />
+          {interactive && (
+            <>
+              <Separator orientation="vertical" className="h-5 @max-3xl/stage:hidden" />
+              <BeatStepper
+                open={panel === 'beat'}
+                songBpm={songBpm}
+                transport={transport}
+                onOpenChange={menu('beat').onOpenChange}
+              />
+            </>
+          )}
+          <div className="ml-auto flex items-center gap-0.5">
+            {interactive && (
+              <>
+                <Button
+                  variant="stage"
+                  size="icon"
+                  aria-label={t(transport.loop === null ? 'loop' : 'clearLoop')}
+                  title={t(transport.loop === null ? 'loopHint' : 'clearLoop')}
+                  aria-pressed={transport.loop !== null}
+                  onClick={() => {
+                    transport.toggleLoop(songBpm);
+                  }}
+                >
+                  <Repeat />
+                </Button>
+                <TransportMenu
+                  {...menu('speed')}
+                  label={t('playbackSpeed')}
+                  trigger={<span className="text-xs tabular-nums">{rateLabel}</span>}
+                >
+                  {speed}
+                </TransportMenu>
+              </>
+            )}
+            {!lightshowReadOnly && (
+              <TransportMenu
+                {...menu('lights')}
+                label={t('lighting.label')}
+                trigger={<Lightbulb />}
+                onOpenSettings={openSettings('graphics')}
+              >
+                {lighting}
+              </TransportMenu>
+            )}
+            {hasReplay && (
+              <TransportMenu
+                {...menu('camera')}
+                label={t('replayCamera')}
+                trigger={<Camera />}
+                onOpenSettings={openSettings('camera')}
+              >
+                {camera}
+              </TransportMenu>
+            )}
+            <TransportMenu
+              open={panel === 'options'}
+              label={t('playbackOptions')}
+              trigger={<SlidersHorizontal />}
+              triggerClassName="@2xl/stage:hidden"
+              className="w-[min(calc(100vw-1.5rem),24rem)]"
+              onOpenChange={menu('options').onOpenChange}
+              onOpenSettings={openSettings(hasReplay ? 'camera' : 'general')}
+            >
+              <VolumeMixer settings={settings} onChange={onSettingsChange} />
+              {interactive && speed}
+              {hasReplay && camera}
+              {!lightshowReadOnly && lighting}
+            </TransportMenu>
+          </div>
+        </div>
+        <span className="sr-only" aria-live="polite">
+          {timelineCopied ? tc('copied') : ''}
+        </span>
+      </div>
+    </section>
+  );
+}
+
+interface PlaybackButtonsProps {
+  hostPlayback: HostPlayback | null;
+  mode: TransportControlsProps['mode'];
+  transport: SongTransport;
+}
+
+function PlaybackButtons({ hostPlayback, mode, transport }: PlaybackButtonsProps) {
+  const t = useTranslations('common');
+  const partyT = useTranslations('watchParty');
+
+  if (hostPlayback !== null) {
+    return (
+      <>
+        <PlayButton
+          disabled={!hostPlayback.canPlay}
+          label={partyT(hostPlayback.playing ? 'pause' : 'start')}
+          onClick={hostPlayback.onToggle}
+        >
+          {hostPlayback.playing ? <Pause className="fill-current" /> : <Play className="fill-current" />}
+        </PlayButton>
+        <Button
+          variant="stage"
+          size="icon"
+          aria-label={partyT('stop')}
+          title={partyT('stop')}
+          disabled={!hostPlayback.canStop}
+          onClick={hostPlayback.onStop}
+        >
+          <Square />
+        </Button>
+      </>
+    );
+  }
+  if (mode !== 'playback') {
+    return (
+      <span className="flex h-9 shrink-0 items-center gap-2 px-1 text-xs font-semibold">
+        <span className="bg-live size-2 rounded-full" aria-hidden="true" />
+        {mode === 'live' ? t('live') : partyT('synced')}
+      </span>
+    );
+  }
+  return (
+    <PlayButton
+      label={transport.ended ? t('replay') : transport.playing ? t('pause') : t('play')}
+      onClick={() => {
+        transport.togglePlay();
+      }}
+    >
+      {transport.ended ? (
+        <RotateCcw />
+      ) : transport.playing ? (
+        <Pause className="fill-current" />
+      ) : (
+        <Play className="fill-current" />
       )}
-      <VolumeMenu
-        open={panel === 'volume'}
-        songMuted={songMuted}
-        masterMuted={masterMuted}
-        masterVolume={masterVolume}
-        songVolume={songVolume}
-        hitsounds={hitsounds}
-        hitsoundVolume={hitsoundVolume}
-        onOpenChange={(open) => {
-          onPanelOpenChange('volume', open);
-        }}
-        onHoverChange={(hovered) => {
-          changePanelHover('volume', hovered);
-        }}
-        onMasterVolumeChange={onMasterVolumeChange}
-        onSongVolumeChange={onSongVolumeChange}
-        onHitsoundVolumeChange={onHitsoundVolumeChange}
-        onToggleMasterMuted={onToggleMasterMuted}
-        onToggleSongMuted={onToggleSongMuted}
-        onToggleHitsounds={onToggleHitsounds}
-      />
-    </Card>
+    </PlayButton>
+  );
+}
+
+interface PlayButtonProps {
+  children: ReactNode;
+  disabled?: boolean;
+  label: string;
+  onClick: () => void;
+}
+
+function PlayButton({ children, disabled, label, onClick }: PlayButtonProps) {
+  return (
+    <Button size="icon" radius="full" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+      {children}
+    </Button>
+  );
+}
+
+interface TimeReadoutProps {
+  copied: boolean;
+  shareEnabled: boolean;
+  transport: SongTransport;
+  onCopy: () => void;
+}
+
+function TimeReadout({ copied, shareEnabled, transport, onCopy }: TimeReadoutProps) {
+  const time = useTransportTime(transport.time);
+  const locale = useLocale();
+  const t = useTranslations('viewer.transport');
+  const tc = useTranslations('common');
+  const current = formatDuration(time, locale);
+  const range = t('timeRange', { current, duration: formatDuration(transport.duration, locale) });
+  if (!shareEnabled) return <span className="px-2 text-xs font-medium tabular-nums">{range}</span>;
+  return (
+    <Button
+      variant="stage"
+      size="sm"
+      aria-label={t('copyAtTime', { time: current })}
+      title={t('copyShareLink')}
+      onClick={onCopy}
+    >
+      {copied ? tc('copied') : range}
+    </Button>
   );
 }

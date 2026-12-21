@@ -120,7 +120,8 @@ export function useHitsoundPlayback({
           const events = eventsRef.current;
           let index = indexRef.current;
           const nextTime = currentTime - 1e-6;
-          if (nextTime > timeRef.current) {
+          const loopWrapped = currentTime < timeRef.current - 0.1 * rate;
+          if (nextTime > timeRef.current || loopWrapped) {
             timeRef.current = nextTime;
             index = firstHitsoundAfter(events, nextTime - scaledAudioOffset);
           }

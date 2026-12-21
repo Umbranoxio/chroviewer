@@ -4,6 +4,7 @@ import { create } from '@bufbuild/protobuf';
 import { Result } from 'better-result';
 import { useTranslations } from 'use-intl';
 
+import { isBeatSaverKey } from '../../sources/beatsaver/map-key';
 import type { SourceResult } from '../../sources/source-types';
 import type { LiveChatMessage } from '../live/generated/proto/scoresaber/live/v1/chat_pb';
 import type { LudusEnvelope } from '../live/generated/proto/scoresaber/live/v1/ludus_pb';
@@ -36,15 +37,11 @@ import {
   encodeWatchPartyConnectEnvelope,
   ludusWebSocketUrl,
 } from '../live/ludus-protocol';
-import type { useSongTransport } from '../viewer/use-song-transport';
+import { selectDifficultyRow } from '../viewer/difficulty-rows';
+import type { SongTransport } from '../viewer/use-song-transport';
 import type { DifficultyRow, MapIdentity } from '../viewer/viewer-types';
 import { addEnvelopeClockSample, addHeartbeatClockSample, estimatedServerUnixMs } from './watch-party-clock';
-import {
-  isWatchPartyBeatSaverId,
-  selectAuthoritativeWatchPartyRow,
-  selectWatchPartySetRow,
-  watchPartyMapKey,
-} from './watch-party-map';
+import { selectAuthoritativeWatchPartyRow, watchPartyMapKey } from './watch-party-map';
 import {
   activeWatchPartySocket,
   createWatchPartyRuntime,
@@ -69,8 +66,6 @@ interface WatchPartySources {
   rows: DifficultyRow[];
   songBpm: number;
 }
-
-type SongTransport = ReturnType<typeof useSongTransport>;
 
 interface WatchPartySessionSelection {
   selectDifficulty(row: DifficultyRow, initialBeat?: number): Promise<boolean | undefined>;
@@ -642,7 +637,7 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
       const runtime = runtimeRef.current;
       if (runtime?.selfCapabilities?.host !== true || hostMapLoading) return false;
       const beatSaverId = input.trim();
-      if (!isWatchPartyBeatSaverId(beatSaverId)) {
+      if (!isBeatSaverKey(beatSaverId)) {
         optionsRef.current.setError(t('errors.invalidMapId'));
         return false;
       }
@@ -660,7 +655,7 @@ export function useWatchPartyExperience(options: UseWatchPartyExperienceOptions)
         return false;
       }
       if (loaded.value === null) return false;
-      const row = selectWatchPartySetRow(loaded.value.rows);
+      const row = selectDifficultyRow(loaded.value.rows);
       if (row?.infoDifficulty === undefined) {
         setHostMapRequest(runtime, { phase: 'idle' });
         optionsRef.current.setError(t('errors.noPlayableDifficulty'));

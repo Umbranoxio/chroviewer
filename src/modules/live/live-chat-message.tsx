@@ -1,14 +1,14 @@
 import { Fragment, type ReactNode } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
-import { Clock3 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'use-intl';
 
 import { scoreSaberPlayerQueryOptions } from '../../sources/scoresaber/queries';
-import type { ScoreSaberReplayPlayer } from '../../sources/source-types';
 import { LiveChatMessageKind, type LiveChatMessage } from './generated/proto/scoresaber/live/v1/chat_pb';
 
-import { cn } from '@/lib/utils';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+
+import { cn, type CssVars } from '@/lib/utils';
 
 const linkPattern = /https?:\/\/[^\s<>"']+/gi;
 
@@ -22,79 +22,83 @@ interface LiveChatMessageRowProps {
 export function LiveChatMessageRow({ actions, message, grouped, pending }: LiveChatMessageRowProps) {
   const format = useFormatter();
   const t = useTranslations('live');
-  const isChat = message.kind === LiveChatMessageKind.CHAT;
-  const profilePlayerId = isChat && /^\d+$/.test(message.senderPlayerId) ? message.senderPlayerId : undefined;
-  const profile = useQuery(scoreSaberPlayerQueryOptions(profilePlayerId)).data;
-  const cleanedSender = cleanName(profile?.name ?? message.senderDisplayName);
-  const sender = pending ? t('chat.you') : cleanedSender === '' ? t('chat.unknown') : cleanedSender;
+  const { hue, name, playerId, profile } = useChatSender(message);
+  const senderStyle: CssVars<'--sender-hue'> = { '--sender-hue': hue };
   const createdAt = new Date(Number(message.createdAtUnixMs));
   const time = format.dateTime(createdAt, { hour: 'numeric', minute: '2-digit' });
 
-  if (!isChat) {
-    return (
-      <div className="text-muted-foreground text-2xs my-1 flex items-start gap-2 px-1 leading-relaxed">
-        <span className="shrink-0 tabular-nums opacity-60">{time}</span>
-        <span className="min-w-0 break-words italic">{message.text}</span>
-      </div>
-    );
+  if (message.kind !== LiveChatMessageKind.CHAT) {
+    return <p className="text-muted-foreground px-2 py-1.5 text-center text-xs break-words">{message.text}</p>;
   }
 
   return (
     <div
       className={cn(
-        'group flex gap-2 rounded-md px-1.5 py-1 hover:bg-accent/45',
-        grouped && 'pt-0.5',
-        pending && 'opacity-65',
+        'group hover:bg-foreground/5 relative flex gap-2.5 rounded-md px-2 py-0.5',
+        !grouped && 'mt-2 pt-1',
+        pending && 'opacity-60',
       )}
     >
-      <div className="w-7 shrink-0">{!grouped && <ChatAvatar profile={profile} name={sender} />}</div>
+      <div className="w-8 shrink-0">
+        {!grouped && (
+          <Avatar>
+            <AvatarImage src={profile?.avatar} alt="" loading="lazy" />
+            <AvatarFallback>{Array.from(name)[0]?.toUpperCase()}</AvatarFallback>
+          </Avatar>
+        )}
+      </div>
       <div className="min-w-0 flex-1">
         {!grouped && (
-          <div className="flex min-w-0 items-baseline gap-1.5 text-xs leading-none">
-            {profilePlayerId === undefined ? (
-              <span className="truncate font-semibold">{sender}</span>
+          <div className="flex min-w-0 items-baseline gap-1.5 text-sm leading-5">
+            {playerId === undefined ? (
+              <span className="truncate font-semibold">{name}</span>
             ) : (
               <a
-                className="hover:text-muted-foreground truncate font-semibold"
-                href={`https://scoresaber.com/u/${message.senderPlayerId}`}
+                className="text-sender truncate font-semibold underline-offset-2 hover:underline"
+                style={senderStyle}
+                href={`https://scoresaber.com/u/${playerId}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                {sender}
+                {name}
               </a>
             )}
             {profile?.rank !== undefined && (
-              <span className="text-muted-foreground">#{format.number(profile.rank, 'integer')}</span>
+              <span className="text-muted-foreground text-xs">
+                {t('chat.rank', { rank: format.number(profile.rank, 'integer') })}
+              </span>
             )}
-            {pending ? (
-              <Clock3 className="text-muted-foreground ml-auto size-3" aria-label={t('chat.sending')} />
-            ) : (
-              <time
-                className="text-muted-foreground text-3xs ml-auto shrink-0 opacity-0 transition-opacity group-hover:opacity-100 max-sm:opacity-60"
-                dateTime={createdAt.toISOString()}
-              >
-                {time}
-              </time>
-            )}
-            {actions}
           </div>
         )}
-        <p className="text-chat mt-1 leading-relaxed break-words whitespace-pre-wrap">{linkify(message.text)}</p>
+        <p className="text-foreground/90 text-sm leading-5 break-words whitespace-pre-wrap">{linkify(message.text)}</p>
+      </div>
+      <div className="bg-background absolute -top-1 right-1 flex items-center gap-1 rounded-md opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-data-popup-open:opacity-100">
+        <time className="text-muted-foreground text-2xs px-1.5 leading-6" dateTime={createdAt.toISOString()}>
+          {pending ? t('chat.sending') : time}
+        </time>
+        {actions}
       </div>
     </div>
   );
 }
 
-function ChatAvatar({ profile, name }: { profile: ScoreSaberReplayPlayer | null | undefined; name: string }) {
-  return (
-    <span className="bg-secondary text-3xs flex size-7 items-center justify-center overflow-hidden rounded-full font-semibold">
-      {profile?.avatar ? (
-        <img className="size-full object-cover" src={profile.avatar} alt="" loading="lazy" />
-      ) : (
-        initials(name)
-      )}
-    </span>
-  );
+export function useChatSender(message: LiveChatMessage) {
+  const t = useTranslations('live');
+  const playerId =
+    message.kind === LiveChatMessageKind.CHAT && /^\d+$/.test(message.senderPlayerId)
+      ? message.senderPlayerId
+      : undefined;
+  const profile = useQuery(scoreSaberPlayerQueryOptions(playerId)).data;
+  return {
+    hue: senderHue(message.senderPlayerId),
+    name: cleanName(profile?.name ?? message.senderDisplayName) || t('chat.unknown'),
+    playerId,
+    profile,
+  };
+}
+
+function senderHue(playerId: string) {
+  return String(Array.from(playerId).reduce((hash, character) => (hash * 31 + character.charCodeAt(0)) % 360, 0));
 }
 
 function cleanName(value: string) {
@@ -102,15 +106,6 @@ function cleanName(value: string) {
     .replace(/<[^>\r\n]{1,128}>/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function initials(value: string) {
-  return value
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => Array.from(part)[0] ?? '')
-    .join('')
-    .toUpperCase();
 }
 
 function linkify(text: string): ReactNode {

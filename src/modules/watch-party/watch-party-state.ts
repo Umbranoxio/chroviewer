@@ -2,7 +2,7 @@ import {
   WatchPartyPlaybackState,
   type WatchPartyState,
 } from '../live/generated/proto/scoresaber/live/v1/watch_party_pb';
-import { normalizeWatchPartyDifficulty } from './watch-party-map';
+import { watchPartyMapKey } from './watch-party-map';
 
 export function acceptWatchPartyRevision(current: bigint | null, revision: bigint) {
   if (current === null || revision > current) {
@@ -28,8 +28,6 @@ export function sameWatchPartyMap(left: WatchPartyState['map'], right: WatchPart
   if (left === undefined || right === undefined) return left === right;
   return (
     left.beatSaverId.toLowerCase() === right.beatSaverId.toLowerCase() &&
-    left.hash.toLowerCase() === right.hash.toLowerCase() &&
-    left.characteristic.toLowerCase() === right.characteristic.toLowerCase() &&
-    normalizeWatchPartyDifficulty(left.difficulty) === normalizeWatchPartyDifficulty(right.difficulty)
+    watchPartyMapKey(left) === watchPartyMapKey(right)
   );
 }

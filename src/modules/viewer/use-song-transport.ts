@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 
-import { songBpmTimeToSeconds } from '../../core/beatmap/bpm';
+import { secondsToSongBpmTime, songBpmTimeToSeconds } from '../../core/beatmap/bpm';
 import type { HitsoundEvent } from '../../core/clock/hitsounds';
-import { createAudioClock, createSilentClock, loopWindow, type SongClock } from '../../core/clock/song-clock';
+import {
+  createAudioClock,
+  createSilentClock,
+  loopWindow,
+  type LoopWindow,
+  type SongClock,
+} from '../../core/clock/song-clock';
 import type { LightshowMode } from '../../core/lighting/basic-light';
 import type { ViewerSettings } from '../../core/viewer-settings';
 import { useHitsoundPlayback } from './use-hitsound-playback';
@@ -16,6 +22,8 @@ interface LoadSongOptions {
   songBpm: number;
   volume: number;
 }
+
+const defaultLoopBeats = 16;
 
 function createTransportTime() {
   let time = 0;
@@ -60,6 +68,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
   const [beatStepDenominator, setBeatStepDenominator] = useState(4);
   const [playing, setPlaying] = useState(false);
   const [playbackRate, setPlaybackRateState] = useState(1);
+  const [loop, setLoop] = useState<LoopWindow | null>(null);
   const [looping, setLooping] = useState(false);
   const endedSnapshot = () => duration > 0 && time.get() >= duration && !playing;
   const ended = useSyncExternalStore(time.subscribe, endedSnapshot, endedSnapshot);
@@ -142,6 +151,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
 
   function resetPlayback(nextDuration: number) {
     autoplayRef.current = false;
+    setLoop(null);
     setLooping(false);
     setDuration(nextDuration);
     time.set(0);
@@ -200,10 +210,32 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     return nextPlaying;
   }
 
-  function endLoop(clock: SongClock) {
-    clock.setLoop(null);
+  function endSilentLoop(clock: SongClock) {
+    if (looping) {
+      clock.setLoop(null);
+      setLooping(false);
+    }
     hitsounds.seek(clock.currentTime());
-    setLooping(false);
+  }
+
+  function changeLoop(next: LoopWindow | null) {
+    const clock = clockRef.current;
+    if (clock === null) return;
+    if (next !== null && (clock.currentTime() < next.start || clock.currentTime() >= next.end)) seek(next.start);
+    clock.setLoop(next);
+    setLoop(next);
+  }
+
+  function toggleLoop(songBpm: number) {
+    const clock = clockRef.current;
+    if (clock === null) return;
+    if (loop !== null) {
+      changeLoop(null);
+      return;
+    }
+    const start = songBpmTimeToSeconds(Math.floor(secondsToSongBpmTime(clock.currentTime(), songBpm)), songBpm);
+    const end = Math.min(start + songBpmTimeToSeconds(defaultLoopBeats, songBpm), clock.duration);
+    if (end > start) changeLoop({ start, end });
   }
 
   function startLoop(center: number, length: number) {
@@ -220,7 +252,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
   function pause() {
     const clock = clockRef.current;
     if (clock === null) return false;
-    endLoop(clock);
+    endSilentLoop(clock);
     if (clock.isPlaying()) clock.pause();
     hitsounds.suspend();
     autoplayRef.current = false;
@@ -261,8 +293,12 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
   function seek(target: number) {
     const clock = clockRef.current;
     if (clock === null) return;
-    endLoop(clock);
+    endSilentLoop(clock);
     const next = Math.min(Math.max(target, 0), clock.duration);
+    if (loop !== null && (next < loop.start || next >= loop.end)) {
+      clock.setLoop(null);
+      setLoop(null);
+    }
     clock.seek(next);
     hitsounds.seek(next);
     time.set(next);
@@ -283,19 +319,22 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     setPlaybackRateState(rate);
     const clock = clockRef.current;
     if (clock === null) return;
-    endLoop(clock);
+    endSilentLoop(clock);
     clock.setRate(rate);
   }
 
   return {
     audioBlocked,
+    beatStep: beatStepNumerator / beatStepDenominator,
     beatStepDenominator,
     beatStepNumerator,
+    changeLoop,
     clear,
     clockRef,
     duration,
     ended,
     load,
+    loop,
     looping,
     playbackRate,
     pause,
@@ -311,8 +350,11 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     started,
     stop,
     time,
+    toggleLoop,
     togglePlay,
     unlockAudio,
     unlockHitsounds,
   };
 }
+
+export type SongTransport = ReturnType<typeof useSongTransport>;

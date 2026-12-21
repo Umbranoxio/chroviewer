@@ -13,7 +13,7 @@ const inputGroupVariants = cva(
     variants: {
       variant: {
         default: 'bg-background/65',
-        strong: 'bg-background/75',
+        composer: 'h-auto min-h-10 items-end rounded-xl bg-foreground/5',
       },
     },
     defaultVariants: { variant: 'default' },

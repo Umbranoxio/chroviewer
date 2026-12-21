@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useState } from 'react';
 
 import { useRouter } from '@tanstack/react-router';
-import { Result } from 'better-result';
-import { useTranslations } from 'use-intl';
 
-import { difficultyRank, type InfoDifficulty } from '../../core/beatmap/info';
+import type { InfoDifficulty } from '../../core/beatmap/info';
 import { isForcedLightshowMode, type LightshowMode } from '../../core/lighting/basic-light';
 import { settingsForShareCategories, type ShareSettingsCategory } from '../../core/share-link';
 import type { ViewerSettings } from '../../core/viewer-settings';
+import { isBeatSaverKey } from '../../sources/beatsaver/map-key';
 import type { LiveTarget } from '../live/live-types';
+import { useClipboardCopy } from './use-clipboard-copy';
 import type { TransportTime } from './use-song-transport';
-import { viewerSearchForShare, type ViewerShareSource } from './viewer-search';
+import { difficultySearch, viewerSearchForShare, type ViewerShareSource } from './viewer-search';
 import { quantizedBeatAt } from './viewer-timeline';
 import type { MapIdentity, ViewerSourceLink } from './viewer-types';
 
@@ -19,13 +19,14 @@ interface UseViewerShareOptions {
   lightshowMode: LightshowMode;
   liveTarget?: LiveTarget;
   mapIdentity: MapIdentity | null;
+  partyPlayerId?: string;
   scoreId: string | null;
   scoreIdBL: string | null;
   selectedDifficulty?: InfoDifficulty;
   settings: ViewerSettings;
   songBpm: number;
   sourceLink: ViewerSourceLink | null;
-  setError: Dispatch<SetStateAction<string>>;
+  onCopyError: () => void;
   time: TransportTime;
 }
 
@@ -34,54 +35,43 @@ export function useViewerShare({
   lightshowMode,
   liveTarget,
   mapIdentity,
+  partyPlayerId,
   scoreId,
   scoreIdBL,
   selectedDifficulty,
   settings,
   songBpm,
   sourceLink,
-  setError,
+  onCopyError,
   time,
 }: UseViewerShareOptions) {
   const router = useRouter();
-  const t = useTranslations('viewer');
+  const timeline = useClipboardCopy(onCopyError);
   const [categories, setCategories] = useState<ShareSettingsCategory[]>([]);
   const [includeTimecode, setIncludeTimecode] = useState(true);
-  const [timelineCopied, setTimelineCopied] = useState<'time' | 'beat' | null>(null);
-  const timelineCopyTimeoutRef = useRef(0);
-  const selectedRank = selectedDifficulty === undefined ? -1 : difficultyRank(selectedDifficulty.difficulty);
-  const mapSelection =
-    selectedDifficulty === undefined || selectedRank === -1
-      ? {}
-      : { difficulty: selectedRank, characteristic: selectedDifficulty.characteristic };
-
-  useEffect(
-    () => () => {
-      window.clearTimeout(timelineCopyTimeoutRef.current);
-    },
-    [],
-  );
-
+  const mapSelection = selectedDifficulty === undefined ? undefined : difficultySearch(selectedDifficulty);
   const source: ViewerShareSource | null =
-    liveTarget !== undefined
-      ? {
-          type: 'live',
-          playerId: liveTarget.playerId,
-          tournamentId: liveTarget.tournamentId,
-          roomId: liveTarget.roomId,
-          matchId: liveTarget.matchId,
-        }
-      : scoreId !== null
-        ? { type: 'score', scoreId }
-        : scoreIdBL !== null
-          ? { type: 'score-bl', scoreId: scoreIdBL }
-          : sourceLink?.type === 'map'
-            ? { type: 'map', mapKey: sourceLink.url, ...mapSelection }
-            : sourceLink?.type === 'replay'
-              ? { type: 'replay', replayUrl: sourceLink.url }
-              : mapIdentity !== null
-                ? { type: 'map', mapKey: mapIdentity.key, ...mapSelection }
-                : null;
+    partyPlayerId !== undefined
+      ? { type: 'party', playerId: partyPlayerId }
+      : liveTarget !== undefined
+        ? {
+            type: 'live',
+            playerId: liveTarget.playerId,
+            tournamentId: liveTarget.tournamentId,
+            roomId: liveTarget.roomId,
+            matchId: liveTarget.matchId,
+          }
+        : scoreId !== null
+          ? { type: 'score', scoreId }
+          : scoreIdBL !== null
+            ? { type: 'score-bl', scoreId: scoreIdBL }
+            : sourceLink?.type === 'map'
+              ? { type: 'map', mapKey: sourceLink.url, ...mapSelection }
+              : sourceLink?.type === 'replay'
+                ? { type: 'replay', replayUrl: sourceLink.url }
+                : mapIdentity !== null
+                  ? { type: 'map', mapKey: mapIdentity.key, ...mapSelection }
+                  : null;
 
   function shareUrlFor(selectedCategories: readonly ShareSettingsCategory[], includeBeat: boolean, seconds: number) {
     if (source === null) return null;
@@ -97,35 +87,36 @@ export function useViewerShare({
     return new URL(location.href, window.location.origin).href;
   }
 
-  async function copyShareLink(url: string) {
-    const result = await Result.tryPromise(() => navigator.clipboard.writeText(url));
-    if (result.isOk()) return true;
-    setError(t('errors.copyShareLink'));
-    return false;
-  }
-
-  async function copyTimelineShareLink(target: 'time' | 'beat') {
-    const url = shareUrlFor([], true, time.get());
-    if (url === null || !(await copyShareLink(url))) {
-      setTimelineCopied(null);
-      return;
-    }
-    window.clearTimeout(timelineCopyTimeoutRef.current);
-    setTimelineCopied(target);
-    timelineCopyTimeoutRef.current = window.setTimeout(() => {
-      setTimelineCopied(null);
-    }, 1500);
-  }
+  const supportsTime = source !== null && source.type !== 'live' && source.type !== 'party';
 
   return {
-    copyShareLink,
-    copyTimelineShareLink,
+    categories,
+    copyTimeline: () => {
+      const url = shareUrlFor([], true, time.get());
+      if (url !== null) void timeline.copy(url);
+    },
     includeTimecode,
+    previewUrl: source === null ? null : previewUrlFor(source),
+    setCategories,
     setIncludeTimecode,
-    setShareCategories: setCategories,
-    shareCategories: categories,
-    shareUrlAt: (seconds: number) => shareUrlFor(categories, includeTimecode, seconds),
-    timelineCopied,
-    timelineShareEnabled: source !== null && source.type !== 'live',
+    supportsSettings: source !== null && source.type !== 'party',
+    supportsTime,
+    timelineCopied: timeline.copied,
+    urlAt: (seconds: number) => shareUrlFor(categories, includeTimecode, seconds),
   };
+}
+
+export type ViewerShare = ReturnType<typeof useViewerShare>;
+
+function previewUrlFor(source: ViewerShareSource) {
+  switch (source.type) {
+    case 'score':
+      return `/api/preview/replay?scoreId=${source.scoreId}`;
+    case 'party':
+      return `/api/preview/party?playerId=${source.playerId}`;
+    case 'map':
+      return isBeatSaverKey(source.mapKey) ? `/api/preview/map?mapKey=${source.mapKey}` : null;
+    default:
+      return null;
+  }
 }

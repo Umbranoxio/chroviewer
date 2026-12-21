@@ -9,7 +9,7 @@ import { isBeatLeaderReplay } from '../../core/replay/parse-beatleader';
 import { applyLegacyScoreSaberMetadata, isScoreSaberReplay } from '../../core/replay/parse-scoresaber';
 import type { Replay } from '../../core/replay/types';
 import { replayMapHash } from '../../core/replay/types';
-import { applySharedViewerSettings } from '../../core/share-link';
+import { applySharedViewerSettings, decodeSharedSettings } from '../../core/share-link';
 import type { ViewerSettings } from '../../core/viewer-settings';
 import { extractMapArchive } from '../../sources/archive';
 import {
@@ -518,7 +518,8 @@ export function useViewerRemoteSource({
     if (shared === null) return;
     const requestId = beginSourceRequest();
     const sharedSettings = search.settings;
-    if (sharedSettings !== undefined) setSettings((current) => applySharedViewerSettings(current, sharedSettings));
+    if (sharedSettings !== undefined)
+      setSettings((current) => applySharedViewerSettings(current, decodeSharedSettings(sharedSettings)));
     setSourceInput(shared.input);
     sourceMutation.mutate({ requestId, command: shared.command });
   }, []);

@@ -13,6 +13,8 @@ export interface ViewerSettings {
   previewHitNotes: boolean;
   previewHitLine: boolean;
   showHitboxes: boolean;
+  noteScale: number;
+  wallVisibility: WallVisibility;
   previewNotesLookAtPlayer: boolean;
   renderScale: number;
   staticLights: boolean;
@@ -66,6 +68,12 @@ export interface ViewerSettings {
   showHeadset: boolean;
   orthoCameraEnabled: boolean;
   orthoCameraView: 'back' | 'left' | 'right';
+  orthoCameraX: number;
+  orthoCameraY: number;
+  secondOrthoCameraEnabled: boolean;
+  secondOrthoCameraView: 'back' | 'left' | 'right';
+  secondOrthoCameraX: number;
+  secondOrthoCameraY: number;
   replayCamera: 'static' | 'follow' | 'first-person';
   replayCameraSmoothing: boolean;
   replayCameraSmoothingSpeed: number;
@@ -84,6 +92,14 @@ export interface ViewerSettings {
   keepMapInfoVisible: boolean;
 }
 
+export type WallVisibility = 'all' | 'lanes' | 'none';
+
+export interface OrthoCamera {
+  view: ViewerSettings['orthoCameraView'];
+  x: number;
+  y: number;
+}
+
 export type HitsoundPreset = z.infer<typeof hitsoundPresetSchema>;
 
 export const MIN_AUDIO_OFFSET_MS = -1000;
@@ -94,6 +110,12 @@ export type ReplayCameraSettings = Pick<
   | 'showHeadset'
   | 'orthoCameraEnabled'
   | 'orthoCameraView'
+  | 'orthoCameraX'
+  | 'orthoCameraY'
+  | 'secondOrthoCameraEnabled'
+  | 'secondOrthoCameraView'
+  | 'secondOrthoCameraX'
+  | 'secondOrthoCameraY'
   | 'replayCamera'
   | 'replayCameraSmoothing'
   | 'replayCameraSmoothingSpeed'
@@ -137,6 +159,12 @@ export const DEFAULT_REPLAY_CAMERA_SETTINGS: ReplayCameraSettings = {
   showHeadset: true,
   orthoCameraEnabled: false,
   orthoCameraView: 'back',
+  orthoCameraX: 0.99,
+  orthoCameraY: 0.12,
+  secondOrthoCameraEnabled: false,
+  secondOrthoCameraView: 'left',
+  secondOrthoCameraX: 0.99,
+  secondOrthoCameraY: 0.62,
   replayCamera: 'first-person',
   replayCameraSmoothing: true,
   replayCameraSmoothingSpeed: 4,
@@ -183,6 +211,8 @@ export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
   previewHitNotes: true,
   previewHitLine: false,
   showHitboxes: false,
+  noteScale: 1,
+  wallVisibility: 'all',
   previewNotesLookAtPlayer: false,
   renderScale: 1,
   staticLights: false,
@@ -271,6 +301,8 @@ const viewerSettingsObjectSchema = z.object({
   previewHitNotes: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.previewHitNotes),
   previewHitLine: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.previewHitLine),
   showHitboxes: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.showHitboxes),
+  noteScale: numberSetting(DEFAULT_VIEWER_SETTINGS.noteScale, 0.25, 1),
+  wallVisibility: z.catch(z.enum(['all', 'lanes', 'none']), DEFAULT_VIEWER_SETTINGS.wallVisibility),
   previewNotesLookAtPlayer: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.previewNotesLookAtPlayer),
   renderScale: numberSetting(DEFAULT_VIEWER_SETTINGS.renderScale, 0.5, 1.5),
   staticLights: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.staticLights),
@@ -324,6 +356,12 @@ const viewerSettingsObjectSchema = z.object({
   showHeadset: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.showHeadset),
   orthoCameraEnabled: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.orthoCameraEnabled),
   orthoCameraView: z.catch(z.enum(['back', 'left', 'right']), DEFAULT_VIEWER_SETTINGS.orthoCameraView),
+  orthoCameraX: numberSetting(DEFAULT_VIEWER_SETTINGS.orthoCameraX, 0, 1),
+  orthoCameraY: numberSetting(DEFAULT_VIEWER_SETTINGS.orthoCameraY, 0, 1),
+  secondOrthoCameraEnabled: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.secondOrthoCameraEnabled),
+  secondOrthoCameraView: z.catch(z.enum(['back', 'left', 'right']), DEFAULT_VIEWER_SETTINGS.secondOrthoCameraView),
+  secondOrthoCameraX: numberSetting(DEFAULT_VIEWER_SETTINGS.secondOrthoCameraX, 0, 1),
+  secondOrthoCameraY: numberSetting(DEFAULT_VIEWER_SETTINGS.secondOrthoCameraY, 0, 1),
   replayCamera: z.catch(z.enum(['static', 'follow', 'first-person']), DEFAULT_VIEWER_SETTINGS.replayCamera),
   replayCameraSmoothing: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.replayCameraSmoothing),
   replayCameraSmoothingSpeed: numberSetting(DEFAULT_VIEWER_SETTINGS.replayCameraSmoothingSpeed, 1, 20),
@@ -461,6 +499,22 @@ function migrateLegacyColorOverrides(settings: ViewerSettings): ViewerSettings {
 
 export function saveViewerSettings(settings: ViewerSettings, storage: Pick<Storage, 'setItem'> = localStorage) {
   storage.setItem(storageKey, JSON.stringify(settings));
+}
+
+export function orthoCameras(settings: ReplayCameraSettings): OrthoCamera[] {
+  if (!settings.orthoCameraEnabled) return [];
+  const first = { view: settings.orthoCameraView, x: settings.orthoCameraX, y: settings.orthoCameraY };
+  if (!settings.secondOrthoCameraEnabled) return [first];
+  return [
+    first,
+    { view: settings.secondOrthoCameraView, x: settings.secondOrthoCameraX, y: settings.secondOrthoCameraY },
+  ];
+}
+
+export function orthoCameraPatch(index: number, { view, x, y }: OrthoCamera): Partial<ReplayCameraSettings> {
+  return index === 0
+    ? { orthoCameraView: view, orthoCameraX: x, orthoCameraY: y }
+    : { secondOrthoCameraView: view, secondOrthoCameraX: x, secondOrthoCameraY: y };
 }
 
 export function hexToRgb(hex: string): Rgb {

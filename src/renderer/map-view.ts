@@ -24,6 +24,9 @@ import {
   DEFAULT_REPLAY_CAMERA_SETTINGS,
   type ReplayCameraSettings,
   type ReplaySaberSettings,
+  orthoCameras,
+  type OrthoCamera,
+  type WallVisibility,
 } from '../core/viewer-settings';
 import { BloomfogPipeline } from './bloomfog/pipeline';
 import { fixedCameraPosition, GAMEPLAY_CAMERA_FAR, MAIN_MENU_CAMERA_DISTANCE } from './camera';
@@ -101,7 +104,7 @@ export class MapView implements RenderView {
   private colors: ColorScheme = DEFAULT_COLORS;
   private songDuration = 0;
   private menuLightshowSeed: number | null = null;
-  private orthoCameraEnabled = DEFAULT_REPLAY_CAMERA_SETTINGS.orthoCameraEnabled;
+  private orthoViews: OrthoCamera['view'][] = [];
   private screenDisplacementEffects = true;
 
   private data: MapRenderData | null = null;
@@ -110,7 +113,7 @@ export class MapView implements RenderView {
   constructor(
     quality = DEFAULT_QUALITY,
     private readonly onEnvironmentLoadSettled: () => void = () => undefined,
-    private readonly orthoOverlayElement: () => HTMLElement | null = () => null,
+    private readonly orthoOverlayElement: (index: number) => HTMLElement | null = () => null,
   ) {
     this.mirror = new PlanarMirror(quality, 6, 400);
     this.camera.position.set(...fixedCameraPosition(DEFAULT_REPLAY_CAMERA_SETTINGS.previewCameraDistance));
@@ -287,8 +290,7 @@ export class MapView implements RenderView {
   }
 
   setReplayCameraSettings(settings: ReplayCameraSettings) {
-    this.orthoCameraEnabled = settings.orthoCameraEnabled;
-    this.replayOrthographicOverlay.setView(settings.orthoCameraView);
+    this.orthoViews = orthoCameras(settings).map(({ view }) => view);
     this.replayView.setCameraSettings(settings);
   }
 
@@ -314,6 +316,14 @@ export class MapView implements RenderView {
     this.mapObjects.setShowHitboxes(enabled);
   }
 
+  setNoteScale(scale: number) {
+    this.mapObjects.setNoteScale(scale);
+  }
+
+  setWallVisibility(visibility: WallVisibility) {
+    this.mapObjects.setWallVisibility(visibility);
+  }
+
   setPreviewHitLine(enabled: boolean) {
     this.mapObjects.setPreviewHitLine(enabled);
   }
@@ -332,6 +342,10 @@ export class MapView implements RenderView {
     this.replayView.setColors(colors);
     this.mapObjects.setMap(data, colors);
     this.mirror.updateMaterials(this.scene);
+  }
+
+  get noteColors() {
+    return { left: this.colors.leftNote, right: this.colors.rightNote };
   }
 
   refreshMapColors(override?: InfoColorScheme) {
@@ -452,13 +466,12 @@ export class MapView implements RenderView {
       this.camera,
       this.mapRoot.visible ? this.mapObjects.wallDisplacementRegion(this.camera) : null,
     );
-    if (this.orthoCameraEnabled && this.replayView.hasReplay && !isForcedLightshowMode(this.lightshowMode)) {
-      const element = this.orthoOverlayElement();
-      if (element !== null) this.renderOrthographicOverlay(renderer, element, now);
+    if (this.orthoViews.length > 0 && this.replayView.hasReplay && !isForcedLightshowMode(this.lightshowMode)) {
+      this.renderOrthographicOverlays(renderer, now);
     }
   }
 
-  private renderOrthographicOverlay(renderer: WebGLRenderer, element: HTMLElement, beat: number) {
+  private renderOrthographicOverlays(renderer: WebGLRenderer, beat: number) {
     const environmentRoot = this.environment?.root;
     const environmentVisible = environmentRoot?.visible ?? false;
     const skyboxVisible = this.skybox.visible;
@@ -479,8 +492,14 @@ export class MapView implements RenderView {
       fog._CustomFogHeightFogHeight.value = 1;
       fog._CustomFogHeightFogStartY.value = -1_000_000;
       if (this.screenDisplacementEffects) this.mapObjects.setScreenDisplacementEffects(false);
-      this.replayOrthographicOverlay.setHalfJumpDistance(this.data?.movementStateAt?.(beat).halfJumpDistance);
-      this.replayOrthographicOverlay.render(renderer, this.scene, element);
+      const halfJumpDistance = this.data?.movementStateAt?.(beat).halfJumpDistance;
+      this.orthoViews.forEach((view, index) => {
+        const element = this.orthoOverlayElement(index);
+        if (element === null) return;
+        this.replayOrthographicOverlay.setView(view);
+        this.replayOrthographicOverlay.setHalfJumpDistance(halfJumpDistance);
+        this.replayOrthographicOverlay.render(renderer, this.scene, element);
+      });
     } finally {
       if (this.screenDisplacementEffects) this.mapObjects.setScreenDisplacementEffects(true);
       fog._CustomFogAttenuation.value = fogAttenuation;

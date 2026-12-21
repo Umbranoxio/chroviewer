@@ -1,6 +1,9 @@
-import type { ReactNode } from 'react';
+import { createContext, use, type ReactNode } from 'react';
 
 import { ChevronRight, RotateCcw } from 'lucide-react';
+import { useTranslations } from 'use-intl';
+
+import { DEFAULT_VIEWER_SETTINGS, type ViewerSettings } from '../../../core/viewer-settings';
 
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -10,6 +13,13 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { cn } from '@/lib/utils';
 
 const rowDividers = '[&>*+*]:border-t [&>*+*]:border-border/50';
+const hideWithoutRows = 'not-has-data-settings-row:hidden';
+
+export const SettingsSearchContext = createContext('');
+
+function matchesSearch(query: string, ...texts: (string | undefined)[]) {
+  return texts.some((text) => text?.toLowerCase().includes(query) === true);
+}
 
 interface SettingsSectionProps {
   title: string;
@@ -18,20 +28,29 @@ interface SettingsSectionProps {
 }
 
 export function SettingsSection({ title, action, children }: SettingsSectionProps) {
+  const query = use(SettingsSearchContext);
   return (
-    <section className="flex min-w-0 flex-col gap-2">
+    <section className={cn('flex min-w-0 flex-col gap-2', hideWithoutRows)}>
       <div className="flex min-h-7 items-center justify-between gap-4 px-1">
         <h3 className="text-foreground/70 text-sm">{title}</h3>
         {action}
       </div>
-      <div className={cn('bg-card/40 border-border/60 min-w-0 rounded-xl border', rowDividers)}>{children}</div>
+      <SettingsSearchContext value={matchesSearch(query, title) ? '' : query}>
+        <div className={cn('bg-card/40 border-border/60 min-w-0 rounded-xl border', rowDividers)}>{children}</div>
+      </SettingsSearchContext>
     </section>
   );
 }
 
 export function FoldedSettingsGroup({ children }: { children: ReactNode }) {
   return (
-    <div className={cn('bg-card/40 border-border/60 min-w-0 overflow-clip rounded-xl border', rowDividers)}>
+    <div
+      className={cn(
+        'bg-card/40 border-border/60 min-w-0 overflow-clip rounded-xl border',
+        rowDividers,
+        hideWithoutRows,
+      )}
+    >
       {children}
     </div>
   );
@@ -46,8 +65,14 @@ interface FoldedSettingsSectionProps {
 }
 
 export function FoldedSettingsSection({ title, control, open, onOpenChange, children }: FoldedSettingsSectionProps) {
+  const query = use(SettingsSearchContext);
+  const searching = query !== '';
   return (
-    <Collapsible open={open} onOpenChange={onOpenChange} render={<section className="min-w-0" />}>
+    <Collapsible
+      open={open || searching}
+      onOpenChange={onOpenChange}
+      render={<section className={cn('min-w-0', searching && hideWithoutRows)} />}
+    >
       <div className="bg-background sticky top-0 z-10">
         <div className="bg-card/40 flex items-center gap-3 pr-3.5">
           <CollapsibleTrigger
@@ -62,7 +87,7 @@ export function FoldedSettingsSection({ title, control, open, onOpenChange, chil
               aria-hidden
               className={cn(
                 'text-muted-foreground size-4 shrink-0 transition-transform duration-150 motion-reduce:transition-none',
-                open && 'rotate-90',
+                (open || searching) && 'rotate-90',
               )}
             />
             <span className="truncate">{title}</span>
@@ -71,7 +96,9 @@ export function FoldedSettingsSection({ title, control, open, onOpenChange, chil
         </div>
       </div>
       <CollapsibleContent>
-        <div className="pb-2 pl-6">{children}</div>
+        <SettingsSearchContext value={matchesSearch(query, title) ? '' : query}>
+          <div className="pb-2 pl-6">{children}</div>
+        </SettingsSearchContext>
       </CollapsibleContent>
     </Collapsible>
   );
@@ -86,10 +113,12 @@ interface SettingsRowProps {
 }
 
 export function SettingsRow({ title, description, htmlFor, control, children }: SettingsRowProps) {
+  const query = use(SettingsSearchContext);
+  if (!matchesSearch(query, title, description)) return null;
   return (
-    <div className="flex min-w-0 flex-col gap-3 px-3.5 py-3">
+    <div data-settings-row className="flex min-w-0 flex-col gap-3 px-3.5 py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 basis-44">
+        <div className="min-w-0 flex-1 basis-28">
           {htmlFor === undefined ? (
             <p className="text-sm font-medium">{title}</p>
           ) : (
@@ -147,6 +176,28 @@ export function ResetButton({ label, disabled, onClick }: ResetButtonProps) {
     >
       <RotateCcw />
     </Button>
+  );
+}
+
+interface SectionResetProps {
+  keys: readonly (keyof ViewerSettings)[];
+  settings: ViewerSettings;
+  title: string;
+  onChange: (settings: ViewerSettings) => void;
+}
+
+export function SectionReset({ keys, settings, title, onChange }: SectionResetProps) {
+  const t = useTranslations('settings');
+  return (
+    <ResetButton
+      label={t('resetSetting', { setting: title })}
+      disabled={keys.every((key) => settings[key] === DEFAULT_VIEWER_SETTINGS[key])}
+      onClick={() => {
+        const next = { ...settings };
+        for (const key of keys) Object.assign(next, { [key]: DEFAULT_VIEWER_SETTINGS[key] });
+        onChange(next);
+      }}
+    />
   );
 }
 

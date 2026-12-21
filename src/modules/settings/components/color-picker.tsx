@@ -1,10 +1,12 @@
-import { useState, type CSSProperties } from 'react';
+import { useState } from 'react';
 
 import { HexColorPicker } from 'react-colorful';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+
+import type { CssVars } from '@/lib/utils';
 
 interface ColorPickerProps {
   inputLabel: string;
@@ -40,7 +42,7 @@ export function ColorPicker({ inputLabel, label, value, onChange }: ColorPickerP
     commitColor(color);
   }
 
-  const swatchStyle: CSSProperties & Record<'--swatch-color', string> = { '--swatch-color': value };
+  const swatchStyle: CssVars<'--swatch-color'> = { '--swatch-color': value };
 
   return (
     <Popover

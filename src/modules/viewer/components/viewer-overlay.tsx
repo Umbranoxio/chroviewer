@@ -5,8 +5,6 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 interface ViewerOverlayProps {
-  actionLabel?: string;
-  backdropBlur?: boolean;
   className?: string;
   icon: LucideIcon;
   iconClassName?: string;
@@ -15,87 +13,64 @@ interface ViewerOverlayProps {
   progress?: number | null;
 }
 
-const progressRadius = 52;
+const progressRadius = 38;
 const progressCircumference = 2 * Math.PI * progressRadius;
 
-export function ViewerOverlay({
-  actionLabel,
-  backdropBlur = true,
-  className,
-  icon: Icon,
-  iconClassName,
-  label,
-  onAction,
-  progress,
-}: ViewerOverlayProps) {
-  const actionable = onAction !== undefined;
+export function ViewerOverlay({ className, icon: Icon, iconClassName, label, onAction, progress }: ViewerOverlayProps) {
+  if (onAction !== undefined) {
+    return (
+      <div className="animate-in fade-in pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+        <Button
+          className="pointer-events-auto"
+          size="hero"
+          radius="full"
+          elevation="xl"
+          aria-label={label}
+          title={label}
+          onClick={onAction}
+        >
+          <Icon className={iconClassName} />
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(
-        'animate-in fade-in pointer-events-none fixed inset-x-0 top-0 bottom-0 z-40 flex items-center justify-center transition-bottom duration-300 ease-out',
-        !actionable && 'bg-black/35',
-        !actionable && backdropBlur && 'backdrop-blur-sm',
+        'animate-in fade-in pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black/40',
         className,
       )}
-      role={actionable ? undefined : 'status'}
-      aria-live={actionable ? undefined : 'polite'}
+      role="status"
+      aria-live="polite"
     >
-      <div className="flex flex-col items-center gap-4 text-white drop-shadow-2xl">
-        {actionable ? (
-          <Button
-            className="pointer-events-auto size-24 [&_svg]:size-11"
-            variant="outline"
-            size="icon"
-            radius="full"
-            glass
-            aria-label={actionLabel ?? label}
-            onClick={onAction}
+      <div className="relative flex size-20 items-center justify-center rounded-full bg-black/60">
+        {progress !== undefined && (
+          <svg
+            className={cn('absolute inset-0 size-full -rotate-90', progress === null && 'animate-spin')}
+            viewBox="0 0 80 80"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            aria-hidden="true"
           >
-            <Icon className={iconClassName} strokeWidth={1.75} />
-          </Button>
-        ) : (
-          <div className="relative flex size-24 items-center justify-center">
-            {progress !== undefined && (
-              <svg
-                className={cn(
-                  'pointer-events-none absolute -inset-2 size-28 -rotate-90',
-                  progress === null && 'animate-spin',
-                )}
-                viewBox="0 0 112 112"
-                aria-hidden="true"
-              >
-                <circle
-                  cx="56"
-                  cy="56"
-                  r={progressRadius}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeOpacity="0.2"
-                  strokeWidth="4"
-                />
-                <circle
-                  className="text-primary transition-stroke-dashoffset duration-200"
-                  cx="56"
-                  cy="56"
-                  r={progressRadius}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  strokeDasharray={progress === null ? `82 ${progressCircumference - 82}` : progressCircumference}
-                  strokeDashoffset={
-                    progress === null ? 0 : progressCircumference * (1 - Math.min(Math.max(progress, 0), 1))
-                  }
-                />
-              </svg>
-            )}
-            <div className="flex size-24 items-center justify-center rounded-full border border-white/20 bg-black/45 shadow-2xl">
-              <Icon className={cn('size-11', iconClassName)} strokeWidth={1.75} />
-            </div>
-          </div>
+            <circle cx="40" cy="40" r={progressRadius} strokeOpacity="0.2" />
+            <circle
+              className="transition-stroke-dashoffset duration-200"
+              cx="40"
+              cy="40"
+              r={progressRadius}
+              strokeLinecap="round"
+              strokeDasharray={progress === null ? `60 ${progressCircumference - 60}` : progressCircumference}
+              strokeDashoffset={
+                progress === null ? 0 : progressCircumference * (1 - Math.min(Math.max(progress, 0), 1))
+              }
+            />
+          </svg>
         )}
-        <span className="text-lg font-semibold tracking-wide">{label}</span>
+        <Icon className={cn('size-8', iconClassName)} strokeWidth={1.75} />
       </div>
+      <span className="text-sm font-medium">{label}</span>
     </div>
   );
 }

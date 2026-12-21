@@ -1,27 +1,25 @@
-import type { RefObject } from 'react';
+import { useState, type RefObject } from 'react';
 
-import { LogOut, MessageCircle, MoreHorizontal } from 'lucide-react';
+import { Crown, LogOut, MicOff, Trash2, Users, Volume2 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 
 import type { WatchPartyParticipant } from '../live/generated/proto/scoresaber/live/v1/watch_party_pb';
 import { LiveChat } from '../live/live-chat';
-import { ReplayPlayerCard } from '../replay/replay-player-card';
+import { PlayerIdentity } from '../replay/player-identity';
 import type { WatchPartyExperience } from './use-watch-party-experience';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
-import { cn } from '@/lib/utils';
-
 interface WatchPartyPanelProps {
-  chatInputRef: RefObject<HTMLTextAreaElement | null>;
-  chatOpen: boolean;
-  onChatOpenChange: (open: boolean) => void;
-  onLeave: () => void;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  open: boolean;
   party: WatchPartyExperience;
+  onLeave: () => void;
 }
 
-export function WatchPartyPanel({ chatInputRef, chatOpen, onChatOpenChange, onLeave, party }: WatchPartyPanelProps) {
+export function WatchPartyPanel({ inputRef, open, party, onLeave }: WatchPartyPanelProps) {
   const t = useTranslations('watchParty');
   const liveT = useTranslations('live');
   const owner = party.session?.owner;
@@ -29,134 +27,144 @@ export function WatchPartyPanel({ chatInputRef, chatOpen, onChatOpenChange, onLe
   const viewerMuted = party.participants.some(
     (participant) => participant.authenticated && participant.playerId === viewerPlayerId && participant.muted,
   );
+  const canModerate = party.connected && party.selfCapabilities?.canModerate === true;
 
-  function toggleChat() {
-    const open = !chatOpen;
-    onChatOpenChange(open);
-    if (open) window.requestAnimationFrame(() => chatInputRef.current?.focus());
+  const participantsLabel = t('participants', { count: party.participants.length });
+
+  function canMute(participant: WatchPartyParticipant) {
+    return canModerate && participant.authenticated && participant.playerId !== viewerPlayerId;
   }
-
-  const disabledPlaceholder = party.canChat
-    ? undefined
-    : party.session?.viewer === null
-      ? undefined
-      : viewerMuted
-        ? t('chat.muted')
-        : t('chat.unavailable');
 
   return (
     <>
-      <div
-        className={cn(
-          'flex min-h-0 w-(--live-sidebar-width) flex-1 flex-col max-sm:fixed max-sm:inset-x-0 max-sm:bottom-[var(--live-keyboard-inset)] max-sm:z-40 max-sm:w-full max-sm:flex-none max-sm:pr-safe-right max-sm:pb-live-safe-bottom max-sm:pl-safe-left',
-          chatOpen &&
-            'max-sm:animate-in max-sm:slide-in-from-bottom-4 max-sm:fade-in max-sm:h-[calc(var(--live-mobile-chat-height)+env(safe-area-inset-bottom))] max-sm:duration-300',
-        )}
-      >
+      <div className="flex shrink-0 flex-col gap-3 border-b px-4 pb-3">
         {owner !== undefined && (
-          <ReplayPlayerCard
-            action={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t('leave')}
-                title={t('leave')}
-                onClick={onLeave}
-              >
+          <div className="flex items-center justify-between gap-2">
+            <PlayerIdentity
+              label={t('hostedBy')}
+              player={{ id: owner.playerId, name: owner.displayName || owner.playerId, avatar: '', country: '' }}
+            />
+            <div className="flex shrink-0 items-center">
+              <Popover>
+                <PopoverTrigger
+                  render={<Button variant="ghost" size="sm" aria-label={participantsLabel} title={participantsLabel} />}
+                >
+                  <Users data-icon="inline-start" />
+                  {party.participants.length}
+                </PopoverTrigger>
+                <PopoverContent size="menu">
+                  <span className="px-1 text-sm font-medium">{participantsLabel}</span>
+                  <ul className="flex flex-col">
+                    {party.participants.map((participant) => (
+                      <li key={participant.connectionId} className="flex h-8 items-center gap-2 px-1 text-sm">
+                        <span className="min-w-0 truncate">{participantName(participant)}</span>
+                        {participant.host && <Crown className="size-3.5 shrink-0" aria-label={t('host')} />}
+                        {canMute(participant) ? (
+                          <MuteButton participant={participant} party={party} />
+                        ) : (
+                          participant.muted && (
+                            <MicOff
+                              className="text-muted-foreground ml-auto size-3.5 shrink-0"
+                              aria-label={t('muted')}
+                            />
+                          )
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </PopoverContent>
+              </Popover>
+              <Button variant="ghost" size="icon-sm" aria-label={t('leave')} title={t('leave')} onClick={onLeave}>
                 <LogOut />
               </Button>
-            }
-            liveViewerCount={party.participants.length}
-            player={{
-              id: owner.playerId,
-              name: owner.displayName || owner.playerId,
-              avatar: '',
-              country: '',
-            }}
-            playerLabel={t('hostedBy')}
-            resolvePlayer
-            showRanks={false}
-          />
+            </div>
+          </div>
         )}
-        <LiveChat
-          disabledPlaceholder={disabledPlaceholder}
-          inputRef={chatInputRef}
-          live={party}
-          open={chatOpen}
-          onToggle={toggleChat}
-          renderMessageActions={(message) => {
-            if (!party.connected || party.selfCapabilities?.canModerate !== true) return null;
-            const participant = party.participants.find(
-              (candidate) => candidate.authenticated && candidate.playerId === message.senderPlayerId,
-            );
-            if (participant === undefined || participant.playerId === viewerPlayerId) return null;
-            return (
-              <ParticipantModerationMenu
-                participant={participant}
-                onToggleMute={() => {
-                  if (participant.muted) party.unmuteParticipant(participant.connectionId);
-                  else party.muteParticipant(participant.connectionId);
-                }}
-              />
-            );
-          }}
-        />
+        {party.selfCapabilities?.host === true && <HostMapForm party={party} />}
       </div>
-
-      <Button
-        type="button"
-        variant="secondary"
-        size="icon"
-        radius="full"
-        elevation="lg"
-        className="fixed top-[var(--live-viewport-center-y)] right-[max(0.5rem,env(safe-area-inset-right))] z-50 hidden -translate-y-1/2 max-sm:inline-flex"
-        aria-expanded={chatOpen}
-        aria-label={liveT(chatOpen ? 'chat.close' : 'chat.open')}
-        title={liveT(chatOpen ? 'chat.close' : 'chat.open')}
-        onClick={toggleChat}
-      >
-        <MessageCircle className={cn(chatOpen && 'fill-current')} />
-      </Button>
+      <LiveChat
+        chat={party}
+        disabledPrompt={
+          party.session?.viewer === null ? liveT('chat.signIn') : viewerMuted ? t('chat.muted') : t('chat.unavailable')
+        }
+        inputRef={inputRef}
+        open={open}
+        renderMessageActions={(message) => {
+          const sender = party.participants.find(
+            (participant) => canMute(participant) && participant.playerId === message.senderPlayerId,
+          );
+          return sender === undefined ? null : <MuteButton participant={sender} party={party} />;
+        }}
+      />
     </>
   );
 }
 
-function ParticipantModerationMenu({
-  onToggleMute,
-  participant,
-}: {
-  onToggleMute: () => void;
-  participant: WatchPartyParticipant;
-}) {
+function participantName(participant: WatchPartyParticipant) {
+  return participant.displayName || participant.playerId;
+}
+
+function MuteButton({ participant, party }: { participant: WatchPartyParticipant; party: WatchPartyExperience }) {
   const t = useTranslations('watchParty');
-  const displayName = participant.displayName || participant.playerId;
+  const label = t(participant.muted ? 'unmuteParticipant' : 'muteParticipant', { name: participantName(participant) });
+  return (
+    <Button
+      className="ml-auto"
+      variant="ghost"
+      size="icon-xs"
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        if (participant.muted) party.unmuteParticipant(participant.connectionId);
+        else party.muteParticipant(participant.connectionId);
+      }}
+    >
+      {participant.muted ? <Volume2 /> : <MicOff />}
+    </Button>
+  );
+}
+
+function HostMapForm({ party }: { party: WatchPartyExperience }) {
+  const t = useTranslations('watchParty');
+  const [mapInput, setMapInput] = useState('');
+  const loading = party.hostMapLoading || party.status === 'loading';
+  const disabled = !party.connected || loading;
 
   return (
-    <Popover>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="size-6 shrink-0"
-            aria-label={t('actionsFor', { name: displayName })}
-          />
-        }
+    <form
+      className="flex gap-1.5"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const input = mapInput.trim();
+        if (input !== '') void party.setMap(input);
+      }}
+    >
+      <Input
+        size="sm"
+        value={mapInput}
+        disabled={loading}
+        aria-label={t('mapInput')}
+        placeholder={t('mapInputPlaceholder')}
+        onChange={(event) => {
+          setMapInput(event.currentTarget.value);
+        }}
+      />
+      <Button type="submit" size="sm" disabled={disabled || mapInput.trim() === ''}>
+        {t('set')}
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        disabled={disabled || party.serverState?.map === undefined}
+        aria-label={t('clear')}
+        title={t('clear')}
+        onClick={() => {
+          party.clearMap();
+        }}
       >
-        <MoreHorizontal />
-      </PopoverTrigger>
-      <PopoverContent size="xs" className="w-36" sideOffset={4}>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="w-full justify-start"
-          aria-label={t(participant.muted ? 'unmuteParticipant' : 'muteParticipant', { name: displayName })}
-          onClick={onToggleMute}
-        >
-          {t(participant.muted ? 'unmute' : 'mute')}
-        </Button>
-      </PopoverContent>
-    </Popover>
+        <Trash2 />
+      </Button>
+    </form>
   );
 }

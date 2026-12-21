@@ -7,6 +7,7 @@ import { viewerSearchSchema } from '../modules/viewer/viewer-search';
 import { getMapPreviewMetadata } from '../server/map-preview-metadata.functions';
 import { getPartyPreviewMetadata } from '../server/party-preview-metadata.functions';
 import { getReplayPreviewTitle } from '../server/replay-preview-metadata.functions';
+import { isBeatSaverKey } from '../sources/beatsaver/map-key';
 import { isViewerSourceEnabled } from '../sources/source-config';
 
 const requestOrigin = createIsomorphicFn()
@@ -67,8 +68,8 @@ export const Route = createFileRoute('/')({
       });
     }
 
-    const mapKey = match.search.map?.match(/^[0-9a-f]{1,16}$/i)?.[0].toLowerCase();
-    if (mapKey !== undefined && isViewerSourceEnabled('beatsaver')) {
+    const mapKey = match.search.map;
+    if (mapKey !== undefined && isBeatSaverKey(mapKey) && isViewerSourceEnabled('beatsaver')) {
       const metadataResult = await Result.tryPromise({
         try: () => getMapPreviewMetadata({ data: { mapKey }, signal: AbortSignal.timeout(headMetadataTimeoutMs) }),
         catch: (cause) => cause,

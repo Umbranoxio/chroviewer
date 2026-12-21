@@ -1,13 +1,10 @@
 import { Slider as SliderPrimitive } from '@base-ui/react/slider';
 
-import { Notches } from '@/components/ui/notches';
-
 import { cn } from '@/lib/utils';
 
 type SliderProps<Value extends number | readonly number[]> = SliderPrimitive.Root.Props<Value> & {
-  variant?: 'default' | 'transport' | 'notched';
+  variant?: 'default' | 'stage' | 'transport';
   size?: 'default' | 'sm';
-  notchDivisor?: number;
   className?: string;
 };
 
@@ -21,7 +18,6 @@ function Slider<Value extends number | readonly number[]>({
   variant = 'default',
   size = 'default',
   orientation = 'horizontal',
-  notchDivisor = 1,
   'aria-label': ariaLabel,
   'aria-valuetext': ariaValueText,
   tabIndex,
@@ -41,44 +37,24 @@ function Slider<Value extends number | readonly number[]>({
       thumbAlignment={variant === 'transport' ? 'center' : 'edge'}
       className={cn(
         'flex data-disabled:opacity-45 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full',
-        variant === 'transport' && 'h-12 cursor-pointer',
+        variant === 'transport' && 'absolute inset-0',
         className,
       )}
       {...props}
     >
       <SliderPrimitive.Control
         data-slot="slider-control"
-        className="relative flex flex-1 touch-none items-center select-none data-[orientation=vertical]:flex-col"
+        className="relative flex flex-1 cursor-pointer touch-none items-center select-none data-[orientation=vertical]:flex-col"
       >
         <SliderPrimitive.Track
           data-slot="slider-track"
           className={cn(
             'grow overflow-visible rounded-full bg-muted data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5',
             size === 'sm' && 'data-[orientation=horizontal]:h-1 data-[orientation=vertical]:w-1',
-            variant === 'transport' &&
-              'rounded-none border-x border-border/70 bg-muted/45 data-[orientation=horizontal]:h-full',
+            variant === 'stage' && 'bg-foreground/25',
+            variant === 'transport' && 'rounded-none bg-transparent data-[orientation=horizontal]:h-full',
           )}
         >
-          {variant === 'notched' && (
-            <div
-              className={cn(
-                'pointer-events-none absolute flex items-center justify-between',
-                orientation === 'vertical'
-                  ? 'inset-x-auto inset-y-2 left-1/2 -translate-x-1/2 flex-col'
-                  : 'inset-x-2 top-1/2 -translate-y-1/2',
-              )}
-            >
-              <Notches
-                orientation={orientation}
-                min={min}
-                max={max}
-                step={step}
-                divisor={notchDivisor}
-                value={values}
-              />
-            </div>
-          )}
-
           <SliderPrimitive.Indicator
             data-slot="slider-range"
             className={cn(
@@ -98,8 +74,9 @@ function Slider<Value extends number | readonly number[]>({
             className={cn(
               'block size-4 rounded-full border border-primary bg-background shadow outline-none has-focus-visible:ring-3 has-focus-visible:ring-ring/40',
               size === 'sm' && 'size-3.5 shadow-none',
+              variant === 'stage' && 'size-3 bg-primary',
               variant === 'transport' &&
-                'z-10 h-full w-5 rounded-none border-0 bg-transparent shadow-none ring-0 has-focus-visible:ring-0',
+                'h-full w-2 rounded-sm border-0 bg-transparent shadow-none has-focus-visible:ring-2',
             )}
           />
         ))}

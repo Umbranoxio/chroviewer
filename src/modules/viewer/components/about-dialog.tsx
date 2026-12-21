@@ -49,6 +49,7 @@ export function AboutDialog({ open, showTrigger, onOpenChange }: AboutDialogProp
     [t('keys.leftRight'), t('actions.seek')],
     ['F', t('actions.fullscreen')],
     ['H', t('actions.hideControls')],
+    ['L', t('actions.loop')],
     ['M', t('actions.toggleHitsounds')],
     ['?', t('actions.openAbout')],
   ];
@@ -70,7 +71,7 @@ export function AboutDialog({ open, showTrigger, onOpenChange }: AboutDialogProp
       {showTrigger && (
         <DialogTrigger
           render={
-            <Button variant="ghost" size="icon-sm" aria-label={tc('about')} title={tc('about')} aria-expanded={open} />
+            <Button variant="stage" size="icon-sm" aria-label={tc('about')} title={tc('about')} aria-expanded={open} />
           }
         >
           <CircleHelp />
@@ -203,7 +204,7 @@ export function AboutDialog({ open, showTrigger, onOpenChange }: AboutDialogProp
                 <span aria-hidden="true">{t('keysLabel')}</span>
                 <span className="sr-only">{t('keyboardShortcuts')}</span>
               </h2>
-              <ul className="text-3xs flex flex-1 items-center justify-between gap-2">
+              <ul className="text-3xs flex flex-1 flex-wrap items-center gap-x-5 gap-y-2">
                 {shortcuts.map(([key, action]) => (
                   <li className="flex items-center gap-1.5 whitespace-nowrap" key={key}>
                     <Kbd>{key}</Kbd>

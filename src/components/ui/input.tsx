@@ -12,13 +12,8 @@ const inputVariants = cva(
         default: 'h-9 px-3 text-sm',
         sm: 'h-8 bg-background/70 px-3 text-xs',
       },
-      variant: {
-        default: '',
-        fraction:
-          'h-3.5 w-5 select-text rounded-sm border-0 bg-transparent px-0 text-center text-3xs leading-none tabular-nums [appearance:textfield] focus-visible:ring-1 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
-      },
     },
-    defaultVariants: { size: 'default', variant: 'default' },
+    defaultVariants: { size: 'default' },
   },
 );
 
@@ -26,10 +21,9 @@ function Input({
   className,
   type,
   size,
-  variant,
   ...props
 }: Omit<ComponentProps<'input'>, 'size'> & VariantProps<typeof inputVariants>) {
-  return <input type={type} data-slot="input" className={cn(inputVariants({ size, variant }), className)} {...props} />;
+  return <input type={type} data-slot="input" className={cn(inputVariants({ size }), className)} {...props} />;
 }
 
 export { Input };

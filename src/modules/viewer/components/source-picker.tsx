@@ -54,7 +54,7 @@ export function SourcePicker({
 
   return (
     <Card
-      className="fixed top-1/2 left-1/2 z-20 w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden"
+      className="absolute top-1/2 left-1/2 z-20 w-[min(34rem,calc(100%-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-hidden"
       variant="frosted"
       size="lg"
       role="group"

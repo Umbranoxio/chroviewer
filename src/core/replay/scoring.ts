@@ -214,7 +214,7 @@ function scoreDefinition(note: ReplayNoteEvent) {
   return definitions.get((note.noteId.scoringType ?? 1) + 2) ?? defaultDefinition;
 }
 
-function upperBound<T>(values: T[], time: number, selectTime: (value: T) => number) {
+export function upperBound<T>(values: T[], time: number, selectTime: (value: T) => number) {
   let low = 0;
   let high = values.length;
   while (low < high) {

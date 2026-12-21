@@ -17,10 +17,8 @@ const popoverContentVariants = cva(
     variants: {
       size: {
         default: 'p-4',
-        xs: 'p-1',
-        sm: 'p-2',
-        md: 'p-3',
-        mixer: 'rounded-lg p-2.5',
+        compact: 'p-3',
+        menu: 'flex max-h-[70dvh] w-72 flex-col gap-3 overflow-y-auto p-3',
       },
     },
     defaultVariants: { size: 'default' },
@@ -46,6 +44,7 @@ function PopoverContent({
         align={align}
         sideOffset={sideOffset}
         alignOffset={alignOffset}
+        collisionPadding={12}
       >
         <PopoverPrimitive.Popup
           data-slot="popover-content"

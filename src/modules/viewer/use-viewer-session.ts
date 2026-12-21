@@ -5,8 +5,9 @@ import { useTranslations } from 'use-intl';
 import { secondsToSongBpmTime, songBpmTimeToSeconds } from '../../core/beatmap/bpm';
 import { difficultyRank, effectiveNoteJumpSpeed } from '../../core/beatmap/info';
 import { buildHitsoundEvents } from '../../core/clock/hitsounds';
+import { DEFAULT_COLORS } from '../../core/colors';
 import { isForcedLightshowMode, type LightshowMode } from '../../core/lighting/basic-light';
-import { applyReplayHeightEvents, buildMapRenderData } from '../../core/placement/map-render-data';
+import { applyReplayHeightEvents, buildMapRenderData, type MapRenderData } from '../../core/placement/map-render-data';
 import { hitScoreVisualizerForSettings } from '../../core/replay/replay-display';
 import type { ReplayHeightEvent, ReplayNoteEvent } from '../../core/replay/types';
 import {
@@ -17,17 +18,16 @@ import {
 } from '../../core/viewer-settings';
 import { resolveEnvironmentId } from '../../renderer/environment/environment-catalog';
 import { EnvironmentLoadAborted, type EnvironmentLoadFailure } from '../../renderer/environment/environment-error';
-import type { useSongTransport } from './use-song-transport';
+import type { HandColors } from './timeline-notes';
+import type { SongTransport } from './use-song-transport';
 import type { PendingSharedView } from './use-viewer-file-source';
 import { useViewerRenderer } from './use-viewer-renderer';
 import type { useViewerSources } from './use-viewer-sources';
 import type { ActiveSelection, DifficultyRow, ViewerPanel } from './viewer-types';
 
-type SongTransport = ReturnType<typeof useSongTransport>;
 type ViewerSources = ReturnType<typeof useViewerSources>;
 
 interface ViewerSessionOptions {
-  lightshowMode: LightshowMode;
   lightshowModeRef: RefObject<LightshowMode>;
   requestedMapRow?: DifficultyRow;
   skipInitialMenuEnvironment: boolean;
@@ -56,7 +56,6 @@ interface ViewerSessionOptions {
 }
 
 export function useViewerSession({
-  lightshowMode,
   lightshowModeRef,
   requestedMapRow,
   skipInitialMenuEnvironment,
@@ -76,7 +75,12 @@ export function useViewerSession({
   const selectionGenerationRef = useRef(0);
   const [difficultyLoading, setDifficultyLoading] = useState(false);
   const [selectedKey, setSelectedKey] = useState('');
-  const { canvasRef, environmentLoading, orthoOverlayRef, viewerReady, viewerRef } = useViewerRenderer({
+  const [mapData, setMapData] = useState<MapRenderData | null>(null);
+  const [noteColors, setNoteColors] = useState<HandColors>({
+    left: DEFAULT_COLORS.leftNote,
+    right: DEFAULT_COLORS.rightNote,
+  });
+  const { canvasRef, environmentLoading, orthoOverlaysRef, viewerReady, viewerRef } = useViewerRenderer({
     activeSelectionRef,
     clockRef: transport.clockRef,
     lightshowModeRef,
@@ -116,6 +120,14 @@ export function useViewerSession({
   }, [settings.showHitboxes]);
 
   useEffect(() => {
+    viewerRef.current?.view.setNoteScale(settings.noteScale);
+  }, [settings.noteScale]);
+
+  useEffect(() => {
+    viewerRef.current?.view.setWallVisibility(settings.wallVisibility);
+  }, [settings.wallVisibility]);
+
+  useEffect(() => {
     const mode: LightshowMode = settings.staticLights ? 'static' : 'full';
     if (isForcedLightshowMode(lightshowModeRef.current) && mode === 'full') return;
     lightshowModeRef.current = mode;
@@ -129,6 +141,8 @@ export function useViewerSession({
     settings.showHeadset,
     settings.orthoCameraEnabled,
     settings.orthoCameraView,
+    settings.secondOrthoCameraEnabled,
+    settings.secondOrthoCameraView,
     settings.replayCamera,
     settings.replayCameraSmoothing,
     settings.replayCameraSmoothingSpeed,
@@ -176,6 +190,7 @@ export function useViewerSession({
     const view = viewerRef.current?.view;
     if (active === null || view === undefined) return;
     view.refreshMapColors(colorOverride(settings, active.mapColorScheme, sources.replayRef.current?.metadata));
+    setNoteColors(view.noteColors);
   }, [
     settings.preferReplayColors,
     settings.customColors,
@@ -317,6 +332,8 @@ export function useViewerSession({
       hitScoreVisualizerForSettings(settings, sources.replayRef.current),
     );
     viewer.view.setReplayCameraSettings(settings);
+    setMapData(data);
+    setNoteColors(viewer.view.noteColors);
     setActivePanel(null);
 
     let clock = transport.clockRef.current;
@@ -352,6 +369,7 @@ export function useViewerSession({
       viewer.view.refreshMapColors(
         colorOverride(settingsRef.current, active.mapColorScheme, sources.replayRef.current?.metadata),
       );
+      setNoteColors(viewer.view.noteColors);
     }
   }
 
@@ -388,17 +406,12 @@ export function useViewerSession({
     activeSelectionRef.current = null;
     setDifficultyLoading(false);
     setSelectedKey('');
+    setMapData(null);
     viewerRef.current?.view.clear();
   }
 
   function clearMapSelection() {
     setSelectedKey('');
-  }
-
-  function cycleLights() {
-    const modes: LightshowMode[] = ['full-lightshow', 'full', 'static', 'none'];
-    const next = modes[(modes.indexOf(lightshowMode) + 1) % modes.length] ?? 'full';
-    changeLightshowMode(next);
   }
 
   function changeLightshowMode(mode: LightshowMode, updateSettings = true) {
@@ -412,13 +425,6 @@ export function useViewerSession({
 
   function applyAuthoritativeLightshowMode(mode: LightshowMode) {
     changeLightshowMode(mode, false);
-  }
-
-  function cycleCamera() {
-    if (sources.replayRef.current === null) return;
-    const modes: ViewerSettings['replayCamera'][] = ['static', 'follow', 'first-person'];
-    const next = modes[(modes.indexOf(settings.replayCamera) + 1) % modes.length] ?? 'static';
-    setSettings((current) => ({ ...current, replayCamera: next }));
   }
 
   function appendLiveReplayNoteEvents(events: ReplayNoteEvent[]) {
@@ -435,7 +441,8 @@ export function useViewerSession({
     disabled: row.difficulty === undefined || (sources.replayRef.current !== null && row.replayMatch !== true),
     difficulty: row.infoDifficulty?.difficulty ?? '',
   }));
-  const selectedInfo = sources.rows.find((row) => row.key === selectedKey)?.infoDifficulty;
+  const selectedRow = sources.rows.find((row) => row.key === selectedKey);
+  const selectedInfo = selectedRow?.infoDifficulty;
   const selectedGameMode =
     selectedInfo === undefined
       ? null
@@ -468,16 +475,17 @@ export function useViewerSession({
     changeLightshowMode,
     clearMapSelection,
     clearViewer,
-    cycleCamera,
-    cycleLights,
     difficultyOptions,
     difficultyLoading,
     environmentLoading,
     leaderboardUrl,
     leaderboardPlatform,
-    orthoOverlayRef,
+    mapData,
+    noteColors,
+    orthoOverlaysRef,
     selectDifficulty,
     selectedKey,
+    selectedRow,
     viewerReady,
     viewerRef,
   };

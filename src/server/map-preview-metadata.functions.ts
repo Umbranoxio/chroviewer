@@ -1,10 +1,11 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 
+import { isBeatSaverKey } from '../sources/beatsaver/map-key';
 import { fetchMapPreviewData } from './map-preview-data.server';
 
 export const getMapPreviewMetadata = createServerFn({ method: 'GET' })
-  .validator(z.object({ mapKey: z.string().regex(/^[0-9a-f]{1,16}$/i) }))
+  .validator(z.object({ mapKey: z.string().refine(isBeatSaverKey) }))
   .handler(async ({ data: { mapKey } }) => {
     const result = await fetchMapPreviewData(mapKey);
     if (result.isErr()) {

@@ -1,4 +1,4 @@
-import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useEffect, type Dispatch, type SetStateAction } from 'react';
 
 import { toggleFullscreen } from './fullscreen';
 import type { ViewerPanel } from './viewer-types';
@@ -6,73 +6,94 @@ import type { ViewerPanel } from './viewer-types';
 interface ViewerControlsOptions {
   activePanel: ViewerPanel;
   autoHide: boolean;
-  beatStep: number;
   playing: boolean;
-  transportReadOnly: boolean;
   setActivePanel: Dispatch<SetStateAction<ViewerPanel>>;
   setChromeVisible: Dispatch<SetStateAction<boolean>>;
-  triggerRef: RefObject<HTMLElement | null>;
-  onSeekBeats: (beats: number) => void;
+  onCloseSettings: (() => void) | undefined;
+  onSeekBeats: ((direction: -1 | 1) => void) | undefined;
   onToggleHitsounds: () => void;
-  onTogglePlay: () => boolean | undefined;
+  onToggleLoop: (() => void) | undefined;
+  onTogglePlay: (() => boolean | undefined) | undefined;
 }
+
+const editableSelector =
+  'input:not([type="range"], [type="checkbox"]), textarea, [contenteditable]:not([contenteditable="false"])';
+const openPopupSelector =
+  ':is([data-slot="select-content"], [data-slot="popover-content"], [data-slot="dialog-content"])[data-open]';
+const hoveredControlsSelector = '[data-transport-controls] :hover';
 
 export function useViewerControls({
   activePanel,
   autoHide,
-  beatStep,
   playing,
-  transportReadOnly,
   setActivePanel,
   setChromeVisible,
-  triggerRef,
+  onCloseSettings,
   onSeekBeats,
   onToggleHitsounds,
+  onToggleLoop,
   onTogglePlay,
 }: ViewerControlsOptions) {
   useEffect(() => {
-    if (activePanel === null) triggerRef.current?.focus();
-  }, [activePanel]);
+    function shortcutFor(key: string) {
+      switch (key) {
+        case ' ':
+          return (
+            onTogglePlay &&
+            (() => {
+              const nextPlaying = onTogglePlay();
+              if (nextPlaying === undefined) return;
+              setChromeVisible(!nextPlaying);
+              if (nextPlaying) setActivePanel(null);
+            })
+          );
+        case 'arrowleft':
+        case 'arrowright':
+          return (
+            onSeekBeats &&
+            (() => {
+              onSeekBeats(key === 'arrowleft' ? -1 : 1);
+            })
+          );
+        case 'l':
+          return onToggleLoop;
+        case 'm':
+          return onToggleHitsounds;
+        case 'h':
+          return () => {
+            setChromeVisible((visible) => !visible);
+          };
+        case 'f':
+          return toggleFullscreen;
+        case '?':
+          return () => {
+            setActivePanel((panel) => (panel === 'about' ? null : 'about'));
+          };
+        default:
+          return undefined;
+      }
+    }
 
-  useEffect(() => {
     function keydown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        setActivePanel(null);
+        if (activePanel !== null) {
+          event.preventDefault();
+          event.stopPropagation();
+          setActivePanel(null);
+        } else if (document.querySelector(openPopupSelector) === null) {
+          onCloseSettings?.();
+        }
         return;
       }
-      const focused = document.activeElement;
-      if (
-        focused?.matches('input[type="text"], textarea, [contenteditable]:not([contenteditable="false"])') === true &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey
-      )
-        return;
-      const key = event.key.toLowerCase();
-      const transportKey = event.code === 'Space' || event.key === 'ArrowLeft' || event.key === 'ArrowRight';
-      if (transportReadOnly && transportKey) return;
-      if (!transportKey && key !== 'm' && key !== 'h' && key !== 'f' && event.key !== '?') return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (document.activeElement?.matches(editableSelector) === true) return;
+      const shortcut = shortcutFor(event.key.toLowerCase());
+      if (shortcut === undefined) return;
       document.querySelector<HTMLElement>('[data-transport-controls] :focus')?.blur();
       event.preventDefault();
       event.stopPropagation();
-      if (event.repeat && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      if (event.code === 'Space') {
-        const nextPlaying = onTogglePlay();
-        if (nextPlaying !== undefined) {
-          setChromeVisible(!nextPlaying);
-          if (nextPlaying) setActivePanel(null);
-        }
-      } else if (event.key === 'ArrowLeft') onSeekBeats(-beatStep);
-      else if (event.key === 'ArrowRight') onSeekBeats(beatStep);
-      else if (key === 'm') onToggleHitsounds();
-      else if (key === 'h') setChromeVisible((visible) => !visible);
-      else if (key === 'f') toggleFullscreen();
-      else if (event.key === '?') {
-        triggerRef.current = null;
-        setActivePanel((panel) => (panel === 'about' ? null : 'about'));
-      }
+      if (event.repeat && !event.key.startsWith('Arrow')) return;
+      shortcut();
     }
 
     window.addEventListener('keydown', keydown, true);
@@ -88,6 +109,7 @@ export function useViewerControls({
       clearTimeout(timeout);
       if (autoHide && playing && activePanel === null) {
         timeout = window.setTimeout(() => {
+          if (document.querySelector(hoveredControlsSelector) !== null && matchMedia('(hover: hover)').matches) return;
           setChromeVisible(false);
         }, 2500);
       }

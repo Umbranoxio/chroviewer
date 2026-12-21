@@ -273,21 +273,32 @@ export function parseInfo(text: string): MapInfo {
 }
 
 export function difficultyRank(difficulty: string): DifficultyRank | -1 {
-  switch (difficulty) {
-    case 'ExpertPlus':
-    case 'Expert+':
+  switch (difficulty.toLowerCase()) {
+    case 'expertplus':
+    case 'expert+':
       return 9;
-    case 'Expert':
+    case 'expert':
       return 7;
-    case 'Hard':
+    case 'hard':
       return 5;
-    case 'Normal':
+    case 'normal':
       return 3;
-    case 'Easy':
+    case 'easy':
       return 1;
     default:
       return -1;
   }
+}
+
+export function difficultyName(difficulty: string) {
+  return difficultyRank(difficulty) === 9 ? 'Expert+' : difficulty;
+}
+
+export function matchesDifficulty(info: InfoDifficulty, target: { difficulty: number; characteristic: string }) {
+  return (
+    difficultyRank(info.difficulty) === target.difficulty &&
+    info.characteristic.toLowerCase() === target.characteristic.toLowerCase()
+  );
 }
 
 export function effectiveNoteJumpSpeed(difficulty: InfoDifficulty): number {

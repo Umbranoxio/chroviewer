@@ -1,8 +1,8 @@
 import * as z from 'zod/mini';
 
-import type { DifficultyRank } from '../../core/beatmap/info';
+import { difficultyRank, type DifficultyRank, type InfoDifficulty } from '../../core/beatmap/info';
 import { MAX_PLAYBACK_RATE, MIN_PLAYBACK_RATE } from '../../core/clock/transport';
-import type { SharedViewerSettings } from '../../core/share-link';
+import { encodeSharedSettings, type SharedViewerSettings } from '../../core/share-link';
 import { viewerSettingsPatchSchema } from '../../core/viewer-settings';
 
 export type ViewerShareSource =
@@ -10,6 +10,7 @@ export type ViewerShareSource =
   | { type: 'replay'; replayUrl: string }
   | { type: 'score'; scoreId: string }
   | { type: 'score-bl'; scoreId: string }
+  | { type: 'party'; playerId: string }
   | { type: 'live'; playerId: string; tournamentId?: string; roomId?: string; matchId?: string };
 
 const searchIdentifierSchema = z.union([z.string(), z.pipe(z.int(), z.transform(String))]);
@@ -44,6 +45,11 @@ const characteristicSchema = z.string().check(z.minLength(1), z.maxLength(128));
 const liveIdSchema = searchIdentifierSchema.check(z.minLength(1), z.maxLength(128));
 const livePlayerIdSchema = liveIdSchema.check(z.regex(/^\d+$/));
 
+const sharedSettingsSchema = z.union([
+  z.string().check(z.maxLength(2048)),
+  z.pipe(viewerSettingsPatchSchema, z.transform(encodeSharedSettings)),
+]);
+
 export const viewerSearchSchema = z.pipe(
   z.object({
     party: z.catch(z.optional(livePlayerIdSchema), undefined),
@@ -63,7 +69,7 @@ export const viewerSearchSchema = z.pipe(
     zoom: z.catch(z.optional(zoomSchema), undefined),
     autoplay: z.catch(z.optional(z.boolean()), undefined),
     lightshow: z.catch(z.optional(z.literal('full-lightshow')), undefined),
-    settings: z.catch(z.optional(viewerSettingsPatchSchema), undefined),
+    settings: z.catch(z.optional(sharedSettingsSchema), undefined),
     playerId: z.catch(z.optional(livePlayerIdSchema), undefined),
     tournamentId: z.catch(z.optional(liveIdSchema), undefined),
     roomId: z.catch(z.optional(liveIdSchema), undefined),
@@ -113,12 +119,23 @@ export function isRemoteSourceUrl(value: string) {
   return z.validate(remoteSourceUrlSchema, value);
 }
 
+export function difficultySearch({ difficulty, characteristic }: InfoDifficulty) {
+  const rank = difficultyRank(difficulty);
+  if (rank === -1) return undefined;
+  return {
+    difficulty: rank,
+    characteristic: characteristic.toLowerCase() === 'standard' ? undefined : characteristic,
+  };
+}
+
 export function viewerSearchForShare(
   source: ViewerShareSource,
   beat: number | undefined,
-  settings?: SharedViewerSettings,
+  sharedSettings?: SharedViewerSettings,
   lightshow?: 'full-lightshow',
 ): ViewerSearch {
+  if (source.type === 'party') return { party: source.playerId };
+  const settings = sharedSettings === undefined ? undefined : encodeSharedSettings(sharedSettings);
   if (source.type === 'live') {
     return {
       playerId: source.playerId,
@@ -129,7 +146,7 @@ export function viewerSearchForShare(
       lightshow,
     };
   }
-  const sharedBeat = beat !== undefined && beat > 0 ? Number(beat.toFixed(6)) : undefined;
+  const sharedBeat = beat !== undefined && beat > 0 ? Number(beat.toFixed(3)) : undefined;
   if (source.type === 'map') {
     return {
       map: source.mapKey,

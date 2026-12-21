@@ -41,7 +41,7 @@ export function useViewerRenderer({
 }: ViewerRendererOptions) {
   const t = useTranslations('viewer');
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const orthoOverlayRef = useRef<HTMLButtonElement>(null);
+  const orthoOverlaysRef = useRef<(HTMLButtonElement | null)[]>([]);
   const viewerRef = useRef<ViewerHandle | null>(null);
   const initialEnvironmentLoadedRef = useRef(false);
   const [environmentLoading, setEnvironmentLoading] = useState(true);
@@ -70,7 +70,7 @@ export function useViewerRenderer({
       const view = new MapView(
         { mirrorQuality: settings.graphicsQuality },
         finishInitialEnvironmentLoad,
-        () => orthoOverlayRef.current,
+        (index) => orthoOverlaysRef.current[index] ?? null,
       );
       lifecycle.setView(view);
       if (active === null && !skipInitialMenuEnvironment) {
@@ -84,6 +84,8 @@ export function useViewerRenderer({
       view.setPreviewHitNotes(settingsRef.current.previewHitNotes);
       view.setPreviewHitLine(settingsRef.current.previewHitLine);
       view.setShowHitboxes(settingsRef.current.showHitboxes);
+      view.setNoteScale(settingsRef.current.noteScale);
+      view.setWallVisibility(settingsRef.current.wallVisibility);
       view.setPreviewNotesLookAtPlayer(settingsRef.current.previewNotesLookAtPlayer);
       viewerRef.current = { view, lifecycle };
       setViewerReady(true);
@@ -134,5 +136,5 @@ export function useViewerRenderer({
     };
   }, [settings.graphicsQuality]);
 
-  return { canvasRef, environmentLoading, orthoOverlayRef, viewerReady, viewerRef };
+  return { canvasRef, environmentLoading, orthoOverlaysRef, viewerReady, viewerRef };
 }

@@ -22,12 +22,10 @@
   },
   "live": {
     "chat": {
-      "close": "Close chat",
       "empty": "No messages yet",
       "hint": "Enter to send, Shift+Enter for a new line, F8 to focus chat",
       "message": "Chat message",
       "newMessages": "{count, plural, one {# new message} other {# new messages}}",
-      "open": "Open chat",
       "placeholder": "Message live chat",
       "send": "Send message",
       "sendFailed": "That message was not sent. Check it and try again",
@@ -36,23 +34,15 @@
       "watch": "Watch on <scoresaber>ScoreSaber</scoresaber> to chat",
       "transcript": "Chat messages",
       "unknown": "Unknown",
-      "you": "You"
-    },
-    "playerLoading": "Finding player...",
-    "presence": {
-      "connecting": "Connecting",
-      "inMenus": "In menus",
-      "offline": "Offline",
-      "paused": "Paused",
-      "playing": "Playing"
-    },
-    "startAudio": "Enable audio"
+      "rank": "#{rank}"
+    }
   },
   "replay": {
     "countryRank": "Country rank #{rank}",
     "globalRank": "Global rank #{rank}",
     "rank": "#{rank}",
-    "unknownCountry": "Unknown country"
+    "unknownCountry": "Unknown country",
+    "countryRankShort": "{country} #{rank}"
   },
   "settings": {
     "camera": {
@@ -66,8 +56,6 @@
       "leftRight": "Left / right",
       "mode": "Mode",
       "modeLabel": "Replay camera mode",
-      "orthoCamera": "Ortho camera",
-      "orthographicView": "View",
       "orthographicViewLabel": "Ortho camera view",
       "perSecond": "{value}/s",
       "positionOffset": "Position offset",
@@ -76,12 +64,15 @@
       "rotationOffset": "Rotation offset",
       "rightView": "Right",
       "showHeadset": "Show headset",
-      "showOrthoCamera": "Show ortho camera",
       "smoothing": "Smoothing",
       "tiltLeftRight": "Tilt left / right",
       "upDown": "Up / down",
       "view": "View",
-      "showOrthoCameraDescription": "Picture-in-picture side view"
+      "orthoCameras": "Ortho cameras",
+      "orthoCamerasDescription": "Picture-in-picture side views, drag to move",
+      "firstOrthoView": "First view",
+      "secondOrthoView": "Second view",
+      "orthoPositions": "ortho camera positions"
     },
     "cosmetics": {
       "colors": "Colours",
@@ -122,7 +113,7 @@
       "hitNotes": "Hit notes",
       "hitNotesDescription": "Remove notes as they reach the hit plane",
       "hitboxes": "Note hitboxes",
-      "hitboxesDescription": "Show the game's cut colliders. The outer box only registers good cuts, the inner box also registers bad cuts",
+      "hitboxesDescription": "Outer box is good cuts only, inner box includes bad cuts",
       "hitsoundPreset": "Hitsounds",
       "interface": "Interface",
       "keepMapInfoVisible": "Keep map info visible",
@@ -131,7 +122,6 @@
       "mapCacheUnavailable": "Unavailable",
       "mapPreview": "Map preview",
       "milliseconds": "{value} ms",
-      "notes": "Notes",
       "playerFacingNotes": "Player-facing notes",
       "presetCustom": "Custom",
       "presetDefault": "Default",
@@ -144,7 +134,13 @@
       "storage": "Storage",
       "noHitsoundFile": "No file chosen",
       "chooseHitsoundFile": "Choose file",
-      "removeHitsoundFile": "Remove {file}"
+      "removeHitsoundFile": "Remove {file}",
+      "notesAndWalls": "Notes and walls",
+      "noteSize": "Note size",
+      "walls": "Walls",
+      "wallsDescription": "In lanes hides walls outside the playable area",
+      "wallsAll": "All",
+      "wallsLanes": "In lanes"
     },
     "graphics": {
       "high": "High",
@@ -184,26 +180,25 @@
       "trail": "Trails"
     },
     "resetSetting": "Reset {setting}",
-    "title": "ChroViewer settings"
+    "search": "Search settings",
+    "clearSearch": "Clear search",
+    "noResults": "No matching settings"
   },
   "share": {
-    "categoriesLabel": "Settings included in share link",
-    "copyLink": "Copy link",
-    "description": "Share the current map or score",
-    "includeSettings": "Include settings",
-    "includeTimecode": "Include timecode",
-    "localFilesUnavailable": "Local maps and replay files cannot be shared by URL",
-    "title": "Share viewer"
+    "copy": "Copy",
+    "includeSettings": "Include my settings",
+    "localFilesUnavailable": "Local files can't be shared as a link",
+    "preview": "Link preview",
+    "shareVia": "Share",
+    "startAt": "Start at {time}"
   },
   "watchParty": {
-    "actionsFor": "Actions for {name}",
     "chat": {
       "muted": "You are muted",
       "unavailable": "Chat is unavailable"
     },
     "clear": "Clear",
     "connecting": "Joining watch party...",
-    "controls": "Host controls",
     "downloadingMap": "Downloading map",
     "errors": {
       "action": "That watch-party action could not be sent",
@@ -217,7 +212,6 @@
     "leave": "Leave party",
     "mapInput": "BeatSaver ID",
     "mapInputPlaceholder": "Map key",
-    "mute": "Mute",
     "muted": "Muted",
     "muteParticipant": "Mute {name}",
     "hostedBy": "Hosted by",
@@ -227,11 +221,12 @@
     "set": "Set",
     "start": "Start",
     "stop": "Stop",
-    "transport": "Watch party",
-    "unmute": "Unmute",
     "unmuteParticipant": "Unmute {name}",
     "waitingForHostMap": "Waiting for host to set a map...",
-    "waitingForHostStart": "Waiting for host to start map..."
+    "waitingForHostStart": "Waiting for host to start map...",
+    "participants": "{count, plural, one {# person watching} other {# people watching}}",
+    "synced": "Synced",
+    "hostNeedsMap": "Set a map to start the party"
   },
   "source": {
     "about": "About",
@@ -289,14 +284,9 @@
       "sourceDisabled": "This source is not enabled on this ChroViewer deployment"
     },
     "map": {
-      "byAuthor": "by {author}",
       "copiedHash": "Copied map hash",
       "copyHash": "Copy map hash",
       "difficulty": "Difficulty",
-      "collapseInfo": "Collapse map information",
-      "expandInfo": "Expand map information",
-      "exitFullscreen": "Exit fullscreen",
-      "fullscreen": "Fullscreen",
       "mappedBy": "mapped by {mapper}",
       "openBeatSaver": "Open map on BeatSaver",
       "openScoreSaber": "Open leaderboard on ScoreSaber",
@@ -310,7 +300,8 @@
         "openAbout": "About",
         "playPause": "Play / pause",
         "seek": "Seek",
-        "toggleHitsounds": "Hitsounds"
+        "toggleHitsounds": "Hitsounds",
+        "loop": "Loop section"
       },
       "attributions": {
         "chroMapper": "ChroViewer is based on <chroMapper>ChroMapper's previewer</chroMapper>",
@@ -340,53 +331,68 @@
       "title": "About ChroViewer"
     },
     "transport": {
-      "audioVolumes": "Audio volumes",
+      "mixer": "Volume mixer",
       "beatStep": "Beat step {numerator, number, integer} over {denominator, number, integer}",
       "beatStepDenominator": "Beat step denominator",
       "beatStepNumerator": "Beat step numerator",
       "beatStepValue": "{numerator, number, integer}/{denominator, number, integer} beat",
-      "copiedShareLink": "Copied share link",
-      "copyAtBeat": "Copy share link at beat {beat}",
       "copyAtTime": "Copy share link at {time}",
       "copyShareLink": "Copy share link",
-      "decreaseDenominator": "Decrease denominator",
-      "decreaseDenominatorLabel": "Decrease beat step denominator",
-      "decreaseNumerator": "Decrease numerator",
-      "decreaseNumeratorLabel": "Decrease beat step numerator",
       "hitsoundVolume": "Hitsound volume",
-      "hitsounds": "Hitsounds",
       "muteHitsounds": "Mute hitsounds",
       "muteSong": "Mute song",
       "markerBadCut": "Bad cut",
-      "markerBookmark": "Bookmark",
-      "markerLane": "Lane {lane}",
       "markerMiss": "Miss",
       "markerPause": "Pause",
       "markerPauseLength": "Paused for {duration}",
-      "increaseDenominator": "Increase denominator",
-      "increaseDenominatorLabel": "Increase beat step denominator",
-      "increaseNumerator": "Increase numerator",
-      "increaseNumeratorLabel": "Increase beat step numerator",
       "lighting": {
-        "force": "Full (Force Lightshow)",
+        "force": "Lightshow only",
         "full": "Full",
-        "label": "Lighting mode"
+        "label": "Lighting mode",
+        "title": "Lighting"
       },
-      "localFilesUnavailable": "Local files cannot be shared",
       "masterVolume": "Master volume",
       "muteMaster": "Mute all audio",
       "playbackSpeed": "Playback speed",
       "replayCamera": "Replay camera",
       "seekBack": "Seek back {step}",
       "seekForward": "Seek forward {step}",
-      "song": "Song",
       "songPosition": "Song position",
       "songVolume": "Song volume",
       "speedValue": "{speed}x",
       "timeRange": "{current} / {duration}",
       "unmuteHitsounds": "Unmute hitsounds",
       "unmuteMaster": "Unmute all audio",
-      "unmuteSong": "Unmute song"
-    }
+      "unmuteSong": "Unmute song",
+      "label": "Playback controls",
+      "badCutCount": "{count, plural, one {# bad cut} other {# bad cuts}}",
+      "missCount": "{count, plural, one {# miss} other {# misses}}",
+      "markerCount": "{count, plural, one {# marker} other {# markers}}",
+      "markerAt": "{marker}, {time}",
+      "beatValue": "Beat {beat}",
+      "fraction": "{numerator, number, integer}/{denominator, number, integer}",
+      "beatStepTitle": "Beat step",
+      "changeBeatStep": "Change beat step",
+      "customBeatStep": "Custom",
+      "notesPerSecond": "{count, plural, one {# note/s} other {# notes/s}}",
+      "scoreAt": "{accuracy} · {combo}x",
+      "loop": "Loop section",
+      "loopHint": "Loop section (L), or Shift+drag on the timeline",
+      "clearLoop": "Stop looping (L)",
+      "speed": "Speed",
+      "playbackOptions": "Playback options",
+      "moreSettings": "More settings"
+    },
+    "viewers": "{count, plural, one {# viewer} other {# viewers}}",
+    "fullscreen": "Fullscreen",
+    "exitFullscreen": "Exit fullscreen",
+    "dock": {
+      "label": "Side panel",
+      "chat": "Chat",
+      "openChat": "Open chat",
+      "closeChat": "Close chat",
+      "unread": "{count, plural, one {Open chat, # unread message} other {Open chat, # unread messages}}"
+    },
+    "orthoCamera": "Ortho camera {number, number, integer}, drag to move"
   }
 }

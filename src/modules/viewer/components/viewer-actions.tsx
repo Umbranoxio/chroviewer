@@ -1,11 +1,10 @@
-import type { MouseEventHandler } from 'react';
+import type { ReactNode } from 'react';
 
-import { Settings, Share2 } from 'lucide-react';
+import { Maximize, MessageCircle, Minimize, Settings, Share2 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 
-import type { ShareSettingsCategory } from '../../../core/share-link';
-import { SharePanel } from '../../sharing/share-panel';
-import type { TransportTime } from '../use-song-transport';
+import { toggleFullscreen, useFullscreen } from '../fullscreen';
+import type { DockPanel, ViewerPanel } from '../viewer-types';
 import { AboutDialog } from './about-dialog';
 
 import { Button } from '@/components/ui/button';
@@ -14,95 +13,109 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils';
 
 interface ViewerActionsProps {
-  aboutOpen: boolean;
   aboutTriggerVisible: boolean;
-  chromeVisible: boolean;
-  hasMap: boolean;
-  shareEnabled?: boolean;
-  settingsOpen: boolean;
-  shareCategories: ShareSettingsCategory[];
-  shareIncludeTimecode: boolean;
-  shareOpen: boolean;
-  shareUrlAt: (seconds: number) => string | null;
-  time: TransportTime;
-  onAboutOpenChange: (open: boolean) => void;
-  onCopyShare: (url: string) => Promise<boolean>;
-  onSettingsClick: MouseEventHandler<HTMLButtonElement>;
-  onShareCategoriesChange: (categories: ShareSettingsCategory[]) => void;
-  onShareIncludeTimecodeChange: (include: boolean) => void;
-  onShareOpenChange: (open: boolean) => void;
+  dockPanel: DockPanel | null;
+  hasChat: boolean;
+  panel: ViewerPanel;
+  sharePanel: ReactNode;
+  unreadMessages: number;
+  visible: boolean;
+  onPanelChange: (panel: ViewerPanel) => void;
+  onToggleDock: (panel: DockPanel) => void;
 }
 
 export function ViewerActions({
-  aboutOpen,
   aboutTriggerVisible,
-  chromeVisible,
-  hasMap,
-  shareEnabled = true,
-  settingsOpen,
-  shareCategories,
-  shareIncludeTimecode,
-  shareOpen,
-  shareUrlAt,
-  time,
-  onAboutOpenChange,
-  onCopyShare,
-  onSettingsClick,
-  onShareCategoriesChange,
-  onShareIncludeTimecodeChange,
-  onShareOpenChange,
+  dockPanel,
+  hasChat,
+  panel,
+  sharePanel,
+  unreadMessages,
+  visible,
+  onPanelChange,
+  onToggleDock,
 }: ViewerActionsProps) {
   const t = useTranslations('viewer');
   const tc = useTranslations('common');
+  const fullscreen = useFullscreen();
+  const fullscreenLabel = t(fullscreen ? 'exitFullscreen' : 'fullscreen');
+  const chatLabel = t(dockPanel === 'chat' ? 'dock.closeChat' : 'dock.openChat');
 
   return (
     <nav
       className={cn(
-        'fixed right-3 top-3 z-30 flex gap-1 rounded-lg border border-border bg-card/88 p-1 shadow-lg backdrop-blur-xl transition duration-200 max-sm:right-0 max-sm:top-0 max-sm:rounded-none',
-        hasMap && 'max-sm:hidden',
-        !chromeVisible && 'pointer-events-none -translate-y-2 opacity-0',
+        'absolute top-4.5 right-3 z-30 flex gap-0.5 transition duration-200 @max-2xl/stage:top-safe-top @max-2xl/stage:right-1.5',
+        !visible && 'pointer-events-none -translate-y-2 opacity-0',
       )}
       aria-label={t('actions')}
     >
-      {hasMap && shareEnabled && (
-        <Popover open={shareOpen} onOpenChange={onShareOpenChange}>
+      {sharePanel !== null && (
+        <Popover
+          open={panel === 'share'}
+          onOpenChange={(open) => {
+            onPanelChange(open ? 'share' : null);
+          }}
+        >
           <PopoverTrigger
-            render={
-              <Button
-                className="max-sm:hidden"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={tc('shareLink')}
-                title={tc('shareLink')}
-              />
-            }
+            render={<Button variant="stage" size="icon-sm" aria-label={tc('shareLink')} title={tc('shareLink')} />}
           >
             <Share2 />
           </PopoverTrigger>
-          <PopoverContent>
-            <SharePanel
-              time={time}
-              urlAt={shareUrlAt}
-              categories={shareCategories}
-              includeTimecode={shareIncludeTimecode}
-              onCategoriesChange={onShareCategoriesChange}
-              onCopy={onCopyShare}
-              onIncludeTimecodeChange={onShareIncludeTimecodeChange}
-            />
+          <PopoverContent className="w-80" size="compact">
+            {sharePanel}
           </PopoverContent>
         </Popover>
       )}
+      <AboutDialog
+        open={panel === 'about'}
+        showTrigger={aboutTriggerVisible}
+        onOpenChange={(open) => {
+          onPanelChange(open ? 'about' : null);
+        }}
+      />
+      {document.fullscreenEnabled && (
+        <Button
+          variant="stage"
+          size="icon-sm"
+          aria-label={fullscreenLabel}
+          title={fullscreenLabel}
+          onClick={toggleFullscreen}
+        >
+          {fullscreen ? <Minimize /> : <Maximize />}
+        </Button>
+      )}
+      {hasChat && (
+        <Button
+          className="relative"
+          variant="stage"
+          size="icon-sm"
+          aria-label={unreadMessages > 0 ? t('dock.unread', { count: unreadMessages }) : chatLabel}
+          title={chatLabel}
+          aria-pressed={dockPanel === 'chat'}
+          onClick={() => {
+            onToggleDock('chat');
+          }}
+        >
+          <MessageCircle />
+          {unreadMessages > 0 && (
+            <span className="bg-foreground text-background text-3xs absolute -top-0.5 -right-0.5 min-w-4 rounded-full px-1 text-center leading-4 font-semibold tabular-nums">
+              {unreadMessages > 99 ? '99+' : unreadMessages}
+            </span>
+          )}
+        </Button>
+      )}
       <Button
-        variant="ghost"
+        variant="stage"
         size="icon-sm"
         aria-label={tc('settings')}
         title={tc('settings')}
-        aria-expanded={settingsOpen}
-        onClick={onSettingsClick}
+        aria-pressed={dockPanel === 'settings'}
+        onClick={() => {
+          onToggleDock('settings');
+        }}
       >
         <Settings />
       </Button>
-      <AboutDialog open={aboutOpen} showTrigger={aboutTriggerVisible} onOpenChange={onAboutOpenChange} />
     </nav>
   );
 }

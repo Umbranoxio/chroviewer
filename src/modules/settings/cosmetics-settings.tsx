@@ -9,6 +9,7 @@ import {
   FoldedSettingsGroup,
   FoldedSettingsSection,
   ResetButton,
+  SectionReset,
   SettingsRow,
   SwitchRow,
 } from './components/settings-layout';
@@ -17,7 +18,6 @@ import { SliderSetting } from './components/slider-setting';
 import { InputGroup, InputGroupTextarea } from '@/components/ui/input-group';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { TabsContent } from '@/components/ui/tabs';
 
 interface CosmeticsSettingsProps {
   settings: ViewerSettings;
@@ -94,17 +94,7 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
   }
 
   function sectionReset(title: string, keys: readonly (keyof ViewerSettings)[]) {
-    return (
-      <ResetButton
-        label={ts('resetSetting', { setting: title })}
-        disabled={keys.every((key) => settings[key] === DEFAULT_VIEWER_SETTINGS[key])}
-        onClick={() => {
-          const next = { ...settings };
-          for (const key of keys) Object.assign(next, { [key]: DEFAULT_VIEWER_SETTINGS[key] });
-          onChange(next);
-        }}
-      />
-    );
+    return <SectionReset title={title} keys={keys} settings={settings} onChange={onChange} />;
   }
 
   function slider({ key, ...options }: SaberSlider) {
@@ -182,179 +172,172 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
   ];
 
   return (
-    <TabsContent
-      value="cosmetics"
-      className="min-h-0 [scrollbar-gutter:stable_both-edges] overflow-y-auto data-hidden:hidden"
-    >
-      <div className="px-5 py-5">
-        <FoldedSettingsGroup>
-          <FoldedSettingsSection title={tc('environment')} {...sectionProps('environment')}>
-            <SwitchRow
-              id="settings-prefer-replay-environment"
-              title={tc('preferReplayEnvironment')}
-              checked={settings.preferReplayEnvironment}
-              onCheckedChange={(preferReplayEnvironment) => {
-                update('preferReplayEnvironment', preferReplayEnvironment);
-              }}
-            />
-            <SwitchRow
-              id="settings-override-environment"
-              title={tc('enableEnvironmentOverride')}
-              checked={settings.overrideEnvironment}
-              onCheckedChange={(overrideEnvironment) => {
-                update('overrideEnvironment', overrideEnvironment);
-              }}
-            />
-            {settings.overrideEnvironment && (
-              <SettingsRow
-                title={tc('stage')}
-                htmlFor="settings-environment"
-                control={
-                  <Select
-                    items={environmentItems}
-                    value={settings.environmentOverrideId}
-                    onValueChange={(environmentOverrideId) => {
-                      if (environmentOverrideId !== null) update('environmentOverrideId', environmentOverrideId);
-                    }}
-                  >
-                    <SelectTrigger id="settings-environment" className="w-44">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {environmentItems.map((environment) => (
-                          <SelectItem key={environment.value} value={environment.value}>
-                            {environment.label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                }
-              />
-            )}
-          </FoldedSettingsSection>
-          <FoldedSettingsSection
-            title={tc('colors')}
-            control={sectionReset(tc('colors'), colorSettings)}
-            {...sectionProps('colors')}
-          >
-            <SwitchRow
-              id="settings-prefer-replay-colors"
-              title={tc('preferReplayColors')}
-              checked={settings.preferReplayColors}
-              onCheckedChange={(preferReplayColors) => {
-                update('preferReplayColors', preferReplayColors);
-              }}
-            />
-            <SwitchRow
-              id="settings-custom-colors"
-              title={tc('enableColorOverrides')}
-              checked={settings.customColors}
-              onCheckedChange={(customColors) => {
-                update('customColors', customColors);
-              }}
-            />
-            {settings.customColors && colorSettings.map(color)}
-          </FoldedSettingsSection>
-          <FoldedSettingsSection title={tc('hsv')} {...sectionProps('hsv')}>
-            <SwitchRow
-              id="settings-custom-hsv"
-              title={tc('enableHsvOverride')}
-              checked={settings.overrideHsvProfile}
-              onCheckedChange={(overrideHsvProfile) => {
-                update('overrideHsvProfile', overrideHsvProfile);
-              }}
-            />
-            {settings.overrideHsvProfile && (
-              <>
-                <SwitchRow
-                  id="settings-prefer-replay-hsv"
-                  title={tc('preferReplayHsv')}
-                  description={tc('preferReplayHsvDescription')}
-                  checked={settings.preferReplayHsvProfile}
-                  onCheckedChange={(preferReplayHsvProfile) => {
-                    update('preferReplayHsvProfile', preferReplayHsvProfile);
-                  }}
-                />
-                <SettingsRow title={tc('hsvProfileInput')} htmlFor="settings-hsv-profile">
-                  <InputGroup className="h-auto min-h-20 items-stretch">
-                    <InputGroupTextarea
-                      id="settings-hsv-profile"
-                      variant="code"
-                      className="[field-sizing:fixed] max-h-40 min-h-20 overflow-auto"
-                      value={settings.hsvProfile}
-                      maxLength={MAX_HSV_PROFILE_BYTES}
-                      placeholder={tc('hsvProfilePlaceholder')}
-                      spellCheck={false}
-                      aria-invalid={hsvError !== undefined}
-                      onChange={(event) => {
-                        update('hsvProfile', event.target.value);
-                      }}
-                    />
-                  </InputGroup>
-                  {hsvError !== undefined && (
-                    <p className="text-destructive text-xs">{tc('hsvProfileInvalid', { reason: hsvError })}</p>
-                  )}
-                </SettingsRow>
-              </>
-            )}
-          </FoldedSettingsSection>
-          <FoldedSettingsSection
-            title={tc('sabers')}
+    <FoldedSettingsGroup>
+      <FoldedSettingsSection title={tc('environment')} {...sectionProps('environment')}>
+        <SwitchRow
+          id="settings-prefer-replay-environment"
+          title={tc('preferReplayEnvironment')}
+          checked={settings.preferReplayEnvironment}
+          onCheckedChange={(preferReplayEnvironment) => {
+            update('preferReplayEnvironment', preferReplayEnvironment);
+          }}
+        />
+        <SwitchRow
+          id="settings-override-environment"
+          title={tc('enableEnvironmentOverride')}
+          checked={settings.overrideEnvironment}
+          onCheckedChange={(overrideEnvironment) => {
+            update('overrideEnvironment', overrideEnvironment);
+          }}
+        />
+        {settings.overrideEnvironment && (
+          <SettingsRow
+            title={tc('stage')}
+            htmlFor="settings-environment"
             control={
-              <>
-                {sectionReset(
-                  tc('sabers'),
-                  saberSliders.map(({ key }) => key),
-                )}
-                <Switch
-                  aria-label={t('showSabers')}
-                  checked={settings.showSabers}
-                  onCheckedChange={(showSabers) => {
-                    update('showSabers', showSabers);
+              <Select
+                items={environmentItems}
+                value={settings.environmentOverrideId}
+                onValueChange={(environmentOverrideId) => {
+                  if (environmentOverrideId !== null) update('environmentOverrideId', environmentOverrideId);
+                }}
+              >
+                <SelectTrigger id="settings-environment" className="w-44">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {environmentItems.map((environment) => (
+                      <SelectItem key={environment.value} value={environment.value}>
+                        {environment.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            }
+          />
+        )}
+      </FoldedSettingsSection>
+      <FoldedSettingsSection
+        title={tc('colors')}
+        control={sectionReset(tc('colors'), colorSettings)}
+        {...sectionProps('colors')}
+      >
+        <SwitchRow
+          id="settings-prefer-replay-colors"
+          title={tc('preferReplayColors')}
+          checked={settings.preferReplayColors}
+          onCheckedChange={(preferReplayColors) => {
+            update('preferReplayColors', preferReplayColors);
+          }}
+        />
+        <SwitchRow
+          id="settings-custom-colors"
+          title={tc('enableColorOverrides')}
+          checked={settings.customColors}
+          onCheckedChange={(customColors) => {
+            update('customColors', customColors);
+          }}
+        />
+        {settings.customColors && colorSettings.map(color)}
+      </FoldedSettingsSection>
+      <FoldedSettingsSection title={tc('hsv')} {...sectionProps('hsv')}>
+        <SwitchRow
+          id="settings-custom-hsv"
+          title={tc('enableHsvOverride')}
+          checked={settings.overrideHsvProfile}
+          onCheckedChange={(overrideHsvProfile) => {
+            update('overrideHsvProfile', overrideHsvProfile);
+          }}
+        />
+        {settings.overrideHsvProfile && (
+          <>
+            <SwitchRow
+              id="settings-prefer-replay-hsv"
+              title={tc('preferReplayHsv')}
+              description={tc('preferReplayHsvDescription')}
+              checked={settings.preferReplayHsvProfile}
+              onCheckedChange={(preferReplayHsvProfile) => {
+                update('preferReplayHsvProfile', preferReplayHsvProfile);
+              }}
+            />
+            <SettingsRow title={tc('hsvProfileInput')} htmlFor="settings-hsv-profile">
+              <InputGroup className="h-auto min-h-20 items-stretch">
+                <InputGroupTextarea
+                  id="settings-hsv-profile"
+                  variant="code"
+                  className="[field-sizing:fixed] max-h-40 min-h-20 overflow-auto"
+                  value={settings.hsvProfile}
+                  maxLength={MAX_HSV_PROFILE_BYTES}
+                  placeholder={tc('hsvProfilePlaceholder')}
+                  spellCheck={false}
+                  aria-invalid={hsvError !== undefined}
+                  onChange={(event) => {
+                    update('hsvProfile', event.target.value);
                   }}
                 />
-              </>
-            }
-            {...sectionProps('sabers')}
-          >
-            {saberSliders.map(slider)}
-          </FoldedSettingsSection>
-          <FoldedSettingsSection
-            title={t('trail')}
-            control={
-              <>
-                {sectionReset(
-                  t('trail'),
-                  trailSliders.map(({ key }) => key),
-                )}
-                <Switch
-                  aria-label={t('showSaberTrails')}
-                  checked={settings.showSaberTrails}
-                  onCheckedChange={(showSaberTrails) => {
-                    update('showSaberTrails', showSaberTrails);
-                  }}
-                />
-              </>
-            }
-            {...sectionProps('trails')}
-          >
-            {trailSliders.map(slider)}
-          </FoldedSettingsSection>
-          <FoldedSettingsSection
-            title={t('alignment')}
-            control={sectionReset(
-              t('alignment'),
-              alignmentSliders.map(({ key }) => key),
+              </InputGroup>
+              {hsvError !== undefined && (
+                <p className="text-destructive text-xs">{tc('hsvProfileInvalid', { reason: hsvError })}</p>
+              )}
+            </SettingsRow>
+          </>
+        )}
+      </FoldedSettingsSection>
+      <FoldedSettingsSection
+        title={tc('sabers')}
+        control={
+          <>
+            {sectionReset(
+              tc('sabers'),
+              saberSliders.map(({ key }) => key),
             )}
-            {...sectionProps('alignment')}
-          >
-            {alignmentSliders.map(slider)}
-          </FoldedSettingsSection>
-        </FoldedSettingsGroup>
-      </div>
-    </TabsContent>
+            <Switch
+              aria-label={t('showSabers')}
+              checked={settings.showSabers}
+              onCheckedChange={(showSabers) => {
+                update('showSabers', showSabers);
+              }}
+            />
+          </>
+        }
+        {...sectionProps('sabers')}
+      >
+        {saberSliders.map(slider)}
+      </FoldedSettingsSection>
+      <FoldedSettingsSection
+        title={t('trail')}
+        control={
+          <>
+            {sectionReset(
+              t('trail'),
+              trailSliders.map(({ key }) => key),
+            )}
+            <Switch
+              aria-label={t('showSaberTrails')}
+              checked={settings.showSaberTrails}
+              onCheckedChange={(showSaberTrails) => {
+                update('showSaberTrails', showSaberTrails);
+              }}
+            />
+          </>
+        }
+        {...sectionProps('trails')}
+      >
+        {trailSliders.map(slider)}
+      </FoldedSettingsSection>
+      <FoldedSettingsSection
+        title={t('alignment')}
+        control={sectionReset(
+          t('alignment'),
+          alignmentSliders.map(({ key }) => key),
+        )}
+        {...sectionProps('alignment')}
+      >
+        {alignmentSliders.map(slider)}
+      </FoldedSettingsSection>
+    </FoldedSettingsGroup>
   );
 }
 

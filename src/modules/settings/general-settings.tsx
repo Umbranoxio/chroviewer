@@ -8,13 +8,12 @@ import {
   type ViewerSettings,
 } from '../../core/viewer-settings';
 import { AudioOffsetCalibration } from './audio-offset-calibration';
-import { SettingsRow, SettingsSection, SwitchRow } from './components/settings-layout';
+import { SegmentedControl, SettingsRow, SettingsSection, SwitchRow } from './components/settings-layout';
 import { SliderSetting } from './components/slider-setting';
 import { HitsoundFileRow } from './hitsound-file-row';
 import { MapCacheSetting } from './map-cache-setting';
 
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { TabsContent } from '@/components/ui/tabs';
 
 interface GeneralSettingsProps {
   active: boolean;
@@ -26,6 +25,7 @@ interface GeneralSettingsProps {
 export function GeneralSettings({ active, settings, isMapPreview, onChange }: GeneralSettingsProps) {
   const format = useFormatter();
   const t = useTranslations('settings.general');
+  const tc = useTranslations('common');
 
   function update<K extends keyof ViewerSettings>(key: K, value: ViewerSettings[K]) {
     onChange({ ...settings, [key]: value });
@@ -42,156 +42,182 @@ export function GeneralSettings({ active, settings, isMapPreview, onChange }: Ge
   ];
 
   return (
-    <TabsContent
-      value="general"
-      className="min-h-0 [scrollbar-gutter:stable_both-edges] overflow-y-auto data-hidden:hidden"
-    >
-      <div className="flex flex-col gap-6 px-5 py-5">
-        {isMapPreview && (
-          <SettingsSection title={t('mapPreview')}>
-            <SwitchRow
-              id="settings-preview-hit-notes"
-              title={t('hitNotes')}
-              description={t('hitNotesDescription')}
-              checked={settings.previewHitNotes}
-              onCheckedChange={(previewHitNotes) => {
-                update('previewHitNotes', previewHitNotes);
+    <div className="flex flex-col gap-6">
+      {isMapPreview && (
+        <SettingsSection title={t('mapPreview')}>
+          <SwitchRow
+            id="settings-preview-hit-notes"
+            title={t('hitNotes')}
+            description={t('hitNotesDescription')}
+            checked={settings.previewHitNotes}
+            onCheckedChange={(previewHitNotes) => {
+              update('previewHitNotes', previewHitNotes);
+            }}
+          />
+          <SwitchRow
+            id="settings-preview-hit-line"
+            title={t('hitLine')}
+            checked={settings.previewHitLine}
+            onCheckedChange={(previewHitLine) => {
+              update('previewHitLine', previewHitLine);
+            }}
+          />
+          <SwitchRow
+            id="settings-preview-player-facing-notes"
+            title={t('playerFacingNotes')}
+            checked={settings.previewNotesLookAtPlayer}
+            onCheckedChange={(previewNotesLookAtPlayer) => {
+              update('previewNotesLookAtPlayer', previewNotesLookAtPlayer);
+            }}
+          />
+        </SettingsSection>
+      )}
+      <SettingsSection title={t('notesAndWalls')}>
+        <SliderSetting
+          defaultValue={DEFAULT_VIEWER_SETTINGS.noteScale}
+          id="settings-note-scale"
+          label={t('noteSize')}
+          value={settings.noteScale}
+          minimum={0.25}
+          maximum={1}
+          step={0.05}
+          display={(value) => format.number(value, 'percent', { maximumFractionDigits: 0 })}
+          onChange={(noteScale) => {
+            update('noteScale', noteScale);
+          }}
+        />
+        <SettingsRow
+          title={t('walls')}
+          description={t('wallsDescription')}
+          control={
+            <SegmentedControl
+              label={t('walls')}
+              value={settings.wallVisibility}
+              options={[
+                { value: 'all', label: t('wallsAll') },
+                { value: 'lanes', label: t('wallsLanes') },
+                { value: 'none', label: tc('off') },
+              ]}
+              onValueChange={(wallVisibility) => {
+                update('wallVisibility', wallVisibility);
               }}
             />
-            <SwitchRow
-              id="settings-preview-hit-line"
-              title={t('hitLine')}
-              checked={settings.previewHitLine}
-              onCheckedChange={(previewHitLine) => {
-                update('previewHitLine', previewHitLine);
+          }
+        />
+        <SwitchRow
+          id="settings-hitboxes"
+          title={t('hitboxes')}
+          description={t('hitboxesDescription')}
+          checked={settings.showHitboxes}
+          onCheckedChange={(showHitboxes) => {
+            update('showHitboxes', showHitboxes);
+          }}
+        />
+      </SettingsSection>
+      <SettingsSection title={t('interface')}>
+        <SwitchRow
+          id="settings-auto-hide"
+          title={t('autoHideControls')}
+          checked={settings.autoHide}
+          onCheckedChange={(autoHide) => {
+            update('autoHide', autoHide);
+          }}
+        />
+        <SwitchRow
+          id="settings-keep-map-info"
+          title={t('keepMapInfoVisible')}
+          checked={settings.keepMapInfoVisible}
+          onCheckedChange={(keepMapInfoVisible) => {
+            update('keepMapInfoVisible', keepMapInfoVisible);
+          }}
+        />
+        <SwitchRow
+          id="settings-bookmarks"
+          title={t('timelineBookmarks')}
+          checked={settings.showBookmarks}
+          onCheckedChange={(showBookmarks) => {
+            update('showBookmarks', showBookmarks);
+          }}
+        />
+        <SwitchRow
+          id="settings-reverse-timeline-scroll"
+          title={t('reverseTimelineScroll')}
+          checked={settings.reverseTimelineScroll}
+          onCheckedChange={(reverseTimelineScroll) => {
+            update('reverseTimelineScroll', reverseTimelineScroll);
+          }}
+        />
+      </SettingsSection>
+      <SettingsSection title={t('audio')}>
+        <SettingsRow
+          title={t('hitsoundPreset')}
+          htmlFor="settings-hitsound-preset"
+          control={
+            <Select
+              items={hitsoundPresets}
+              value={settings.hitsoundPreset}
+              onValueChange={(value) => {
+                if (value !== null) update('hitsoundPreset', value);
+              }}
+            >
+              <SelectTrigger id="settings-hitsound-preset" className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {hitsoundPresets.map((preset) => (
+                    <SelectItem key={preset.value} value={preset.value}>
+                      {preset.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          }
+        />
+        {settings.hitsoundPreset === 'custom' && (
+          <>
+            <HitsoundFileRow
+              kind="good"
+              title={t('customGoodHitsound')}
+              value={settings.customGoodHitsound}
+              onChange={(customGoodHitsound) => {
+                update('customGoodHitsound', customGoodHitsound);
               }}
             />
-            <SwitchRow
-              id="settings-preview-player-facing-notes"
-              title={t('playerFacingNotes')}
-              checked={settings.previewNotesLookAtPlayer}
-              onCheckedChange={(previewNotesLookAtPlayer) => {
-                update('previewNotesLookAtPlayer', previewNotesLookAtPlayer);
+            <HitsoundFileRow
+              kind="bad"
+              title={t('customBadHitsound')}
+              value={settings.customBadHitsound}
+              onChange={(customBadHitsound) => {
+                update('customBadHitsound', customBadHitsound);
               }}
             />
-          </SettingsSection>
+          </>
         )}
-        <SettingsSection title={t('notes')}>
-          <SwitchRow
-            id="settings-hitboxes"
-            title={t('hitboxes')}
-            description={t('hitboxesDescription')}
-            checked={settings.showHitboxes}
-            onCheckedChange={(showHitboxes) => {
-              update('showHitboxes', showHitboxes);
-            }}
-          />
-        </SettingsSection>
-        <SettingsSection title={t('interface')}>
-          <SwitchRow
-            id="settings-auto-hide"
-            title={t('autoHideControls')}
-            checked={settings.autoHide}
-            onCheckedChange={(autoHide) => {
-              update('autoHide', autoHide);
-            }}
-          />
-          <SwitchRow
-            id="settings-keep-map-info"
-            title={t('keepMapInfoVisible')}
-            checked={settings.keepMapInfoVisible}
-            onCheckedChange={(keepMapInfoVisible) => {
-              update('keepMapInfoVisible', keepMapInfoVisible);
-            }}
-          />
-          <SwitchRow
-            id="settings-bookmarks"
-            title={t('timelineBookmarks')}
-            checked={settings.showBookmarks}
-            onCheckedChange={(showBookmarks) => {
-              update('showBookmarks', showBookmarks);
-            }}
-          />
-          <SwitchRow
-            id="settings-reverse-timeline-scroll"
-            title={t('reverseTimelineScroll')}
-            checked={settings.reverseTimelineScroll}
-            onCheckedChange={(reverseTimelineScroll) => {
-              update('reverseTimelineScroll', reverseTimelineScroll);
-            }}
-          />
-        </SettingsSection>
-        <SettingsSection title={t('audio')}>
-          <SettingsRow
-            title={t('hitsoundPreset')}
-            htmlFor="settings-hitsound-preset"
-            control={
-              <Select
-                items={hitsoundPresets}
-                value={settings.hitsoundPreset}
-                onValueChange={(value) => {
-                  if (value !== null) update('hitsoundPreset', value);
-                }}
-              >
-                <SelectTrigger id="settings-hitsound-preset" className="w-40">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {hitsoundPresets.map((preset) => (
-                      <SelectItem key={preset.value} value={preset.value}>
-                        {preset.label}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            }
-          />
-          {settings.hitsoundPreset === 'custom' && (
-            <>
-              <HitsoundFileRow
-                kind="good"
-                title={t('customGoodHitsound')}
-                value={settings.customGoodHitsound}
-                onChange={(customGoodHitsound) => {
-                  update('customGoodHitsound', customGoodHitsound);
-                }}
-              />
-              <HitsoundFileRow
-                kind="bad"
-                title={t('customBadHitsound')}
-                value={settings.customBadHitsound}
-                onChange={(customBadHitsound) => {
-                  update('customBadHitsound', customBadHitsound);
-                }}
-              />
-            </>
-          )}
-          <SliderSetting
-            defaultValue={DEFAULT_VIEWER_SETTINGS.audioOffsetMs}
-            id="settings-audio-offset"
-            label={t('audioOffset')}
-            description={t('audioOffsetDescription')}
-            value={settings.audioOffsetMs}
-            minimum={MIN_AUDIO_OFFSET_MS}
-            maximum={MAX_AUDIO_OFFSET_MS}
-            step={10}
-            display={(value) =>
-              t('milliseconds', {
-                value: format.number(value, { maximumFractionDigits: 0, signDisplay: 'exceptZero' }),
-              })
-            }
-            onChange={(audioOffsetMs) => {
-              update('audioOffsetMs', audioOffsetMs);
-            }}
-          />
-          <AudioOffsetCalibration active={active} audioOffsetMs={settings.audioOffsetMs} />
-        </SettingsSection>
-        <SettingsSection title={t('storage')}>
-          <MapCacheSetting active={active} />
-        </SettingsSection>
-      </div>
-    </TabsContent>
+        <SliderSetting
+          defaultValue={DEFAULT_VIEWER_SETTINGS.audioOffsetMs}
+          id="settings-audio-offset"
+          label={t('audioOffset')}
+          description={t('audioOffsetDescription')}
+          value={settings.audioOffsetMs}
+          minimum={MIN_AUDIO_OFFSET_MS}
+          maximum={MAX_AUDIO_OFFSET_MS}
+          step={10}
+          display={(value) =>
+            t('milliseconds', {
+              value: format.number(value, { maximumFractionDigits: 0, signDisplay: 'exceptZero' }),
+            })
+          }
+          onChange={(audioOffsetMs) => {
+            update('audioOffsetMs', audioOffsetMs);
+          }}
+        />
+        <AudioOffsetCalibration active={active} audioOffsetMs={settings.audioOffsetMs} />
+      </SettingsSection>
+      <SettingsSection title={t('storage')}>
+        <MapCacheSetting active={active} />
+      </SettingsSection>
+    </div>
   );
 }

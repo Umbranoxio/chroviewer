@@ -41,6 +41,10 @@ export interface ActiveSelection {
   mapColorScheme?: InfoColorScheme;
 }
 
-export type ViewerPanel = 'about' | 'share' | 'speed' | 'lights' | 'camera' | 'volume' | null;
+export type TransportPanel = 'beat' | 'camera' | 'lights' | 'options' | 'speed' | 'volume';
+
+export type ViewerPanel = 'about' | 'share' | TransportPanel | null;
+
+export type DockPanel = 'chat' | 'settings';
 
 export type ViewerSource = ConfigurableViewerSource | 'link';

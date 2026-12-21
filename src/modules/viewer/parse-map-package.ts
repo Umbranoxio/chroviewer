@@ -1,6 +1,7 @@
 import {
   colorSchemeForDifficulty,
-  difficultyRank,
+  difficultyName,
+  matchesDifficulty,
   environmentNameForDifficulty,
   type InfoDifficulty,
   type MapInfo,
@@ -45,7 +46,7 @@ function coverMimeType(name: string) {
 function difficultyLabel(difficulty: InfoDifficulty) {
   const customLabel = difficulty.customLabel.trim();
   if (customLabel !== '') return customLabel;
-  return difficulty.difficulty === 'ExpertPlus' ? 'Expert+' : difficulty.difficulty;
+  return difficultyName(difficulty.difficulty);
 }
 
 export async function parseMapPackage(
@@ -77,14 +78,12 @@ export async function parseMapPackage(
   };
 
   const fileNames = new Set(files.map((file) => file.name.toLowerCase()));
-  const replayDifficulty = replay?.metadata.difficulty;
-  const replayCharacteristic = replay?.metadata.characteristic.toLowerCase();
   const replayTextFiles = new Set<string>();
   for (const set of info.difficultySets) {
     for (const difficulty of set.difficulties) {
       if (
-        difficultyRank(difficulty.difficulty) !== replayDifficulty ||
-        set.characteristic.toLowerCase() !== replayCharacteristic ||
+        replay === null ||
+        !matchesDifficulty(difficulty, replay.metadata) ||
         !/\.(dat|json)$/i.test(difficulty.beatmapFilename) ||
         !fileNames.has(difficulty.beatmapFilename.toLowerCase())
       )
@@ -123,10 +122,7 @@ export async function parseMapPackage(
         const label = difficultyLabel(infoDifficulty);
         const key = `${set.characteristic}/${infoDifficulty.difficulty}/${infoDifficulty.beatmapFilename}`;
         const text = texts.get(infoDifficulty.beatmapFilename.toLowerCase());
-        const replayMatch =
-          replay !== null &&
-          replay.metadata.difficulty === difficultyRank(infoDifficulty.difficulty) &&
-          replay.metadata.characteristic.toLowerCase() === set.characteristic.toLowerCase();
+        const replayMatch = replay !== null && matchesDifficulty(infoDifficulty, replay.metadata);
         if (hasPlayableReplayDifficulty && !replayMatch) return { key, label, infoDifficulty, replayMatch };
         if (text === undefined) return { key, label };
         const difficulty = await parser.parseDifficulty(text, info.beatsPerMinute, {
