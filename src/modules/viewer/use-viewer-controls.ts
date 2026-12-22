@@ -9,11 +9,13 @@ interface ViewerControlsOptions {
   playing: boolean;
   setActivePanel: Dispatch<SetStateAction<ViewerPanel>>;
   setChromeVisible: Dispatch<SetStateAction<boolean>>;
-  onCloseSettings: (() => void) | undefined;
+  onEscape: (() => void) | undefined;
   onSeekBeats: ((direction: -1 | 1) => void) | undefined;
+  onToggleClip: (() => void) | undefined;
   onToggleHitsounds: () => void;
   onToggleLoop: (() => void) | undefined;
   onTogglePlay: (() => boolean | undefined) | undefined;
+  onTrim: ((edge: 'start' | 'end') => void) | undefined;
 }
 
 const editableSelector =
@@ -28,11 +30,13 @@ export function useViewerControls({
   playing,
   setActivePanel,
   setChromeVisible,
-  onCloseSettings,
+  onEscape,
   onSeekBeats,
+  onToggleClip,
   onToggleHitsounds,
   onToggleLoop,
   onTogglePlay,
+  onTrim,
 }: ViewerControlsOptions) {
   useEffect(() => {
     function shortcutFor(key: string) {
@@ -53,6 +57,16 @@ export function useViewerControls({
             onSeekBeats &&
             (() => {
               onSeekBeats(key === 'arrowleft' ? -1 : 1);
+            })
+          );
+        case 'c':
+          return onToggleClip;
+        case 'i':
+        case 'o':
+          return (
+            onTrim &&
+            (() => {
+              onTrim(key === 'i' ? 'start' : 'end');
             })
           );
         case 'l':
@@ -81,7 +95,7 @@ export function useViewerControls({
           event.stopPropagation();
           setActivePanel(null);
         } else if (document.querySelector(openPopupSelector) === null) {
-          onCloseSettings?.();
+          onEscape?.();
         }
         return;
       }

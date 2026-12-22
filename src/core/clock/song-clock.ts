@@ -22,6 +22,7 @@ export function loopWindow(center: number, length: number, duration: number): Lo
 
 export interface SongClock {
   duration: number;
+  audio: AudioBuffer | null;
   audioBlocked(): boolean;
   isPlaying(): boolean;
   getRate(): number;
@@ -40,6 +41,7 @@ export interface SongClock {
 }
 
 export interface ClockDriver {
+  audio?: AudioBuffer;
   now(): number;
   start?(songTime: number, rate: number, audioOffset: number): void;
   stop?(): void;
@@ -82,6 +84,7 @@ export function createClock(duration: number, songBpm: number, driver: ClockDriv
 
   return {
     duration,
+    audio: driver.audio ?? null,
     audioBlocked: () => driver.audioBlocked?.() ?? false,
     isPlaying: () => {
       syncEnd();
@@ -188,6 +191,7 @@ export async function createAudioClock({ audioData, songBpm, volume = 1, context
   }
 
   const driver: ClockDriver = {
+    audio: buffer,
     now: () => performance.now() / 1000,
     audioBlocked: () => output !== 'parked' && ctx.state !== 'running',
     start: (songTime, rate, audioOffset) => {

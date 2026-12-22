@@ -1,10 +1,12 @@
 import { WebGLRenderer } from 'three';
 
+import { fixRenderClock } from './render-clock';
 import { nextRenderDeadline } from './render-frame-pacing';
 import { effectivePixelRatio } from './render-scale';
+import { YuvReadback } from './yuv-readback';
 
 export interface RenderView {
-  render(renderer: WebGLRenderer): void;
+  render(renderer: WebGLRenderer, beat?: number): void;
   setSize(width: number, height: number): void;
   contextRestored(): void;
 }
@@ -19,6 +21,7 @@ export class RendererLifecycle {
   private width = -1;
   private height = -1;
   private contextLost = false;
+  private capturing = false;
   private renderScale = 1;
 
   attach(canvas: HTMLCanvasElement) {
@@ -58,21 +61,52 @@ export class RendererLifecycle {
     this.resize();
   }
 
-  renderNow() {
+  renderNow(beat?: number) {
     if (this.renderer === null || this.view === null || this.contextLost) return false;
-    this.view.render(this.renderer);
+    this.view.render(this.renderer, beat);
     return true;
+  }
+
+  beginCapture(width: number, height: number) {
+    if (this.renderer === null || this.view === null || this.contextLost) return false;
+    this.capturing = true;
+    this.stopLoop();
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(width, height, false);
+    this.view.setSize(width, height);
+    return true;
+  }
+
+  captureAt(milliseconds: number) {
+    fixRenderClock(milliseconds);
+    const rendered = this.renderNow();
+    fixRenderClock(null);
+    return rendered;
+  }
+
+  openReadback(width: number, height: number) {
+    if (this.renderer === null) throw new Error('renderer is unavailable');
+    return new YuvReadback(this.renderer, width, height);
+  }
+
+  endCapture() {
+    this.capturing = false;
+    this.width = -1;
+    this.height = -1;
+    this.applyPixelRatio();
+    this.resize();
+    this.startLoop();
   }
 
   private applyPixelRatio() {
     const renderer = this.renderer;
-    if (renderer === null) return;
+    if (renderer === null || this.capturing) return;
     const pixelRatio = effectivePixelRatio(devicePixelRatio, this.renderScale);
     if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
   }
 
   private resize() {
-    if (!this.renderer || !this.canvas) return;
+    if (!this.renderer || !this.canvas || this.capturing) return;
     const parent = this.canvas.parentElement;
     const width = parent?.clientWidth ?? innerWidth;
     const height = parent?.clientHeight ?? innerHeight;
@@ -106,7 +140,7 @@ export class RendererLifecycle {
   };
 
   private get paused() {
-    return this.contextLost || document.hidden;
+    return this.contextLost || this.capturing || document.hidden;
   }
 
   private startLoop() {

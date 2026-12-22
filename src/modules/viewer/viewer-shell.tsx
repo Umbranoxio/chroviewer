@@ -23,11 +23,15 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 
+import { songBpmTimeToSeconds } from '../../core/beatmap/bpm';
 import { isForcedLightshowMode, type LightshowMode } from '../../core/lighting/basic-light';
 import { closestCut, cutAngleTolerance, cutSlice } from '../../core/replay/cut-slice';
 import { buildReplayScoreTimeline } from '../../core/replay/scoring';
 import { loadViewerSettings, orthoCameraPatch, orthoCameras, type ViewerSettings } from '../../core/viewer-settings';
 import { environmentCatalog } from '../../renderer/environment/environment-catalog';
+import { ClipPanel } from '../clip/clip-panel';
+import { ClipHeader, ClipStage } from '../clip/clip-stage';
+import { useClip } from '../clip/use-clip';
 import { ChatPopups } from '../live/chat-popups';
 import { LudusPlayState } from '../live/generated/proto/scoresaber/live/v1/common_pb';
 import { WatchPartyPlaybackState } from '../live/generated/proto/scoresaber/live/v1/watch_party_pb';
@@ -328,7 +332,24 @@ export function ViewerShell() {
     party.start();
   }
 
-  const seekable = !remoteActive && !embedded;
+  const clip = useClip({
+    canvasRef: session.canvasRef,
+    fileName: clipFileName(sources.replayPlayer?.name, sources.mapMeta?.title, session.selectedRow?.label),
+    settings,
+    songBpm: sources.songBpm,
+    transport,
+    viewerRef: session.viewerRef,
+    onError: () => {
+      setError(t('clip.failed'));
+    },
+  });
+  const seekable = !remoteActive && !embedded && (!clip.active || clip.editing);
+  function seekBeats(beats: number) {
+    const clock = transport.clockRef.current;
+    if (clip.active && clock !== null) {
+      clip.seek(clock.currentTime() + songBpmTimeToSeconds(beats, sources.songBpm));
+    } else transport.seekBeats(beats, sources.songBpm);
+  }
   const [playbackFlash, setPlaybackFlash] = useState<{ id: number; playing: boolean } | null>(null);
   function togglePlayWithFlash() {
     const playing = transport.togglePlay();
@@ -337,28 +358,32 @@ export function ViewerShell() {
   }
   useViewerControls({
     activePanel,
-    autoHide: settings.autoHide && !settingsOpen,
+    autoHide: settings.autoHide && !settingsOpen && !clip.active,
     playing: transport.playing,
     setActivePanel,
     setChromeVisible,
-    onCloseSettings: settingsOpen
+    onEscape: settingsOpen
       ? () => {
           setSettingsOpen(false);
         }
-      : undefined,
+      : clip.active
+        ? clip.back
+        : undefined,
     onSeekBeats: seekable
       ? (direction) => {
-          transport.seekBeats(direction * transport.beatStep, sources.songBpm);
+          seekBeats(direction * transport.beatStep);
         }
       : undefined,
+    onToggleClip: seekable && session.selectedKey !== '' ? (clip.active ? clip.exit : enterClip) : undefined,
     onToggleHitsounds: () => {
       updateSettings({ hitsounds: !settingsRef.current.hitsounds });
     },
-    onToggleLoop: seekable
-      ? () => {
-          transport.toggleLoop(sources.songBpm);
-        }
-      : undefined,
+    onToggleLoop:
+      seekable && !clip.active
+        ? () => {
+            transport.toggleLoop(sources.songBpm);
+          }
+        : undefined,
     onTogglePlay: seekable
       ? togglePlayWithFlash
       : partyHostReady
@@ -367,14 +392,22 @@ export function ViewerShell() {
             return undefined;
           }
         : undefined,
+    onTrim: clip.editing
+      ? (edge) => {
+          clip.trim(edge, transport.clockRef.current?.currentTime() ?? 0);
+        }
+      : undefined,
   });
+
+  function enterClip() {
+    setActivePanel(null);
+    setChromeVisible(true);
+    clip.enter();
+  }
 
   function seekByWheel(event: ReactWheelEvent) {
     if (!seekable || session.selectedKey === '' || event.deltaY === 0 || event.ctrlKey || event.metaKey) return;
-    transport.seekBeats(
-      Math.sign(event.deltaY) * transport.beatStep * (settings.reverseTimelineScroll ? -1 : 1),
-      sources.songBpm,
-    );
+    seekBeats(Math.sign(event.deltaY) * transport.beatStep * (settings.reverseTimelineScroll ? -1 : 1));
   }
   const selectedDifficulty = session.selectedRow?.difficulty ?? null;
   const replay = sources.replayRef.current;
@@ -558,61 +591,65 @@ export function ViewerShell() {
       }}
       onDrop={(event) => {
         event.preventDefault();
-        if (!remoteActive) void sources.loadFiles([...event.dataTransfer.files]);
+        if (!remoteActive && !clip.active) void sources.loadFiles([...event.dataTransfer.files]);
       }}
     >
       <div
         className={cn(
           '@container/stage relative min-h-0 min-w-0 flex-1 overflow-hidden',
           !chromeVisible && 'cursor-none',
+          clip.active && 'flex flex-col',
         )}
       >
-        <canvas
-          ref={session.canvasRef}
-          className={cn(
-            'absolute inset-0 size-full transition-filter-transform duration-500',
-            sourcePickerVisible && 'scale-[1.01] blur-2xs',
-            !partyIsHost && !partyMapVisible && 'invisible',
-          )}
-          onPointerDown={pressStage}
-          onPointerUp={releaseStage}
-          onDoubleClick={toggleFullscreen}
-          onWheel={seekByWheel}
-        />
-        {markedCut !== undefined && session.selectedKey !== '' && (
-          <CutMarker
-            clockRef={transport.clockRef}
-            cut={markedCut}
-            markerRef={cutMarkerRef}
-            reach={markReach}
-            slice={cutSliceOverlay}
-            viewerRef={session.viewerRef}
+        {clip.active && <ClipHeader title={sources.mapMeta?.title ?? ''} onClose={clip.exit} />}
+        <ClipStage clip={clip}>
+          <canvas
+            ref={session.canvasRef}
+            className={cn(
+              'absolute inset-0 size-full transition-filter-transform duration-500',
+              sourcePickerVisible && 'scale-[1.01] blur-2xs',
+              !partyIsHost && !partyMapVisible && 'invisible',
+            )}
+            onPointerDown={pressStage}
+            onPointerUp={releaseStage}
+            onDoubleClick={toggleFullscreen}
+            onWheel={seekByWheel}
           />
-        )}
-
-        {replay !== null &&
-          session.selectedKey !== '' &&
-          !isForcedLightshowMode(lightshowMode) &&
-          partyMapVisible &&
-          orthoCameras(settings).map((camera, index) => (
-            <ReplayOrthoOverlay
-              key={index}
-              camera={camera}
-              label={t('orthoCamera', { number: index + 1 })}
-              overlayRef={(element) => {
-                session.orthoOverlaysRef.current[index] = element;
-              }}
-              onChange={(next) => {
-                updateSettings(orthoCameraPatch(index, next));
-              }}
+          {markedCut !== undefined && session.selectedKey !== '' && (
+            <CutMarker
+              clockRef={transport.clockRef}
+              cut={markedCut}
+              markerRef={cutMarkerRef}
+              reach={markReach}
+              slice={cutSliceOverlay}
+              viewerRef={session.viewerRef}
             />
-          ))}
+          )}
+
+          {replay !== null &&
+            session.selectedKey !== '' &&
+            !isForcedLightshowMode(lightshowMode) &&
+            partyMapVisible &&
+            orthoCameras(settings).map((camera, index) => (
+              <ReplayOrthoOverlay
+                key={index}
+                camera={camera}
+                label={t('orthoCamera', { number: index + 1 })}
+                overlayRef={(element) => {
+                  session.orthoOverlaysRef.current[index] = element;
+                }}
+                onChange={(next) => {
+                  updateSettings(orthoCameraPatch(index, next));
+                }}
+              />
+            ))}
+        </ClipStage>
 
         {liveActive && liveInterruption !== null && <ViewerOverlay {...liveInterruption} />}
         {partyInterruption !== null && (
           <ViewerOverlay {...partyInterruption} className={partyAwaitingStart ? 'bg-black' : undefined} />
         )}
-        {playbackOverlay !== null && <ViewerOverlay {...playbackOverlay} />}
+        {playbackOverlay !== null && !clip.active && <ViewerOverlay {...playbackOverlay} />}
         {playbackFlash !== null && <PlaybackFlash key={playbackFlash.id} playing={playbackFlash.playing} />}
 
         <input
@@ -646,7 +683,7 @@ export function ViewerShell() {
           }}
         />
 
-        {!embedded && (showMapCard || player) && (
+        {!embedded && !clip.active && (showMapCard || player) && (
           <StageHeader
             compactOnMobile={dockPanel !== null}
             coverUrl={sources.coverUrl}
@@ -680,7 +717,7 @@ export function ViewerShell() {
           />
         )}
 
-        {!embedded && (
+        {!embedded && (!clip.active || clip.editing) && (
           <ViewerActions
             aboutTriggerVisible={!sourcePickerVisible}
             dockPanel={dockPanel}
@@ -692,13 +729,25 @@ export function ViewerShell() {
               ) : null
             }
             unreadMessages={hiddenMessages.length}
-            visible={chromeVisible}
+            visible={chromeVisible || clip.active}
             onPanelChange={setActivePanel}
             onToggleDock={toggleDockPanel}
           />
         )}
 
-        {transportVisible && (
+        {clip.window !== null && (
+          <ClipPanel
+            clip={clip}
+            colors={session.noteColors}
+            markers={timelineMarkers}
+            notes={timelineNotes}
+            songBpm={sources.songBpm}
+            transport={transport}
+            window={clip.window}
+          />
+        )}
+
+        {transportVisible && !clip.active && (
           <TransportControls
             colors={session.noteColors}
             hasReplay={replay !== null}
@@ -726,6 +775,7 @@ export function ViewerShell() {
             timelineShareEnabled={share.supportsTime}
             transport={transport}
             visible={chromeVisible}
+            onClip={enterClip}
             onCopyTimeline={share.copyTimeline}
             onLightshowModeChange={session.changeLightshowMode}
             onOpenSettings={openSettingsTab}
@@ -802,7 +852,7 @@ export function ViewerShell() {
               />
             ) : null
           }
-          panel={dockPanel}
+          panel={clip.exporting ? null : dockPanel}
           settings={
             <SettingsPanel
               defaultJumpDistance={session.defaultJumpDistance}
@@ -826,6 +876,11 @@ export function ViewerShell() {
       )}
     </main>
   );
+}
+
+function clipFileName(player: string | undefined, title: string | undefined, difficulty: string | undefined) {
+  const name = [player, title, difficulty].filter((part) => part !== undefined && part !== '').join(' - ');
+  return name.replaceAll(/[\\/:*?"<>|]/g, '').trim() || 'ChroViewer clip';
 }
 
 function songAudible(settings: ViewerSettings) {

@@ -7,19 +7,13 @@ import type { CutSlice } from '../../core/replay/cut-slice';
 import type { ReplayNoteEvent } from '../../core/replay/types';
 import { env } from '../../env';
 import { cutMarkerArrow, drawCutSlice, isCutMarkerVisible, isCutSliceVisible } from './components/cut-marker';
+import { nextTask, renderSettled } from './render-settled';
 import type { ViewerHandle } from './use-viewer-renderer';
 import { loopbackHostnames } from './viewer-search';
 
 const maxLongSide = 960;
 const maxFps = 30;
 const maxFrames = 300;
-const textSyncWaits = 200;
-
-function nextTask() {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, 0);
-  });
-}
 
 const captureRequestSchema = z.object({
   type: z.literal('chroviewer:capture-loop'),
@@ -169,11 +163,7 @@ export function useLoopCapture({
       for (let index = 0; index < total && rendered; index++) {
         const time = loop.start + (index * rate) / fps;
         clock.seek(time);
-        rendered = viewer.lifecycle.renderNow();
-        for (let wait = 0; rendered && viewer.view.textSyncing && wait < textSyncWaits; wait++) {
-          await nextTask();
-        }
-        rendered &&= viewer.lifecycle.renderNow();
+        rendered = await renderSettled(viewer.view, () => viewer.lifecycle.renderNow());
         if (rendered) context.drawImage(canvas, 0, 0, width, height);
         if (slice !== null && isCutSliceVisible(time, slice)) {
           drawCutSlice(context, viewer.view, slice, width, height, scale);

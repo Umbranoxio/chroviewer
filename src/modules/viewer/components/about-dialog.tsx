@@ -47,6 +47,7 @@ export function AboutDialog({ open, showTrigger, onOpenChange }: AboutDialogProp
   const shortcuts = [
     [t('keys.space'), t('actions.playPause')],
     [t('keys.leftRight'), t('actions.seek')],
+    ['C', t('actions.clip')],
     ['F', t('actions.fullscreen')],
     ['H', t('actions.hideControls')],
     ['L', t('actions.loop')],

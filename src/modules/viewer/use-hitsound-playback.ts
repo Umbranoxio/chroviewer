@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 
 import { Result } from 'better-result';
 
-import { firstHitsoundAfter, HitsoundPlayer, type HitsoundEvent } from '../../core/clock/hitsounds';
+import { firstHitsoundAfter, HitsoundPlayer, mixHitsounds, type HitsoundEvent } from '../../core/clock/hitsounds';
 import type { SongClock } from '../../core/clock/song-clock';
 import { loadCustomHitsound } from '../../core/hitsound-storage';
 import { isForcedLightshowMode, type LightshowMode } from '../../core/lighting/basic-light';
@@ -170,6 +170,14 @@ export function useHitsoundPlayback({
     indexRef.current = firstHitsoundAfter(events, -audioOffset * rate);
   }
 
+  async function mixInto(target: AudioBuffer, options: { start: number; rate: number; volume: number }) {
+    const [good, bad] = await Promise.all([
+      player.renderHit(true, target.sampleRate),
+      player.renderHit(false, target.sampleRate),
+    ]);
+    mixHitsounds(target, eventsRef.current, { good, bad }, options);
+  }
+
   function resume() {
     player.resume();
   }
@@ -187,6 +195,7 @@ export function useHitsoundPlayback({
   return {
     clear,
     load,
+    mixInto,
     resume,
     seek,
     suspend,

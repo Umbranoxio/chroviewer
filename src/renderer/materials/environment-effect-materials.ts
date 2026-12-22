@@ -2,6 +2,7 @@ import { ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
 
 import type { Rgb } from '../../core/colors';
 import type { FogUniforms } from '../bloomfog/pipeline';
+import { renderClockMs } from '../render-clock';
 import { OBJECT_VERT } from '../shaders/chunks';
 import {
   CLOUDS_FRAG,
@@ -189,7 +190,7 @@ export function createFakeGlowMaterial(
   });
   if (worldNoise !== undefined) {
     material.onBeforeRender = () => {
-      time.value = performance.now() * 0.001;
+      time.value = renderClockMs() * 0.001;
     };
   }
   return material;
@@ -287,7 +288,7 @@ export function createCustomParticlesMaterial(
   });
   if (settings.customTime === 'continuous') {
     material.onBeforeRender = () => {
-      elapsed.value = performance.now() * 0.001;
+      elapsed.value = renderClockMs() * 0.001;
     };
   }
   return material;
@@ -330,7 +331,7 @@ export function createRainMaterial(
     },
   });
   material.onBeforeRender = () => {
-    time.value = performance.now() * 0.001;
+    time.value = renderClockMs() * 0.001;
   };
   return material;
 }
@@ -366,7 +367,7 @@ export function createLightningMaterial(
     },
   });
   material.onBeforeRender = () => {
-    time.value = performance.now() * 0.001;
+    time.value = renderClockMs() * 0.001;
   };
   return material;
 }
@@ -406,7 +407,7 @@ export function createOpaqueCloudMaterial(
     },
   });
   material.onBeforeRender = () => {
-    time.value = performance.now() * 0.001;
+    time.value = renderClockMs() * 0.001;
   };
   return material;
 }

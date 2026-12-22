@@ -2,6 +2,7 @@ import { Euler, Quaternion, Vector3, type Object3D, type PerspectiveCamera } fro
 
 import { DEFAULT_REPLAY_CAMERA_SETTINGS, type ReplayCameraSettings } from '../../core/viewer-settings';
 import { fixedCameraPosition, GAMEPLAY_CAMERA_FAR } from '../camera';
+import { renderClockMs } from '../render-clock';
 
 const degToRad = Math.PI / 180;
 const maxPortraitFov = 120;
@@ -49,7 +50,7 @@ export class ReplayCameraController {
   private hasMapNotes = false;
   private poseReady = false;
   private replayTime = Number.NEGATIVE_INFINITY;
-  private updatedAt = performance.now();
+  private updatedAt = renderClockMs();
 
   constructor(private readonly camera: PerspectiveCamera) {
     this.camera.far = GAMEPLAY_CAMERA_FAR;
@@ -63,7 +64,7 @@ export class ReplayCameraController {
   reset() {
     this.poseReady = false;
     this.replayTime = Number.NEGATIVE_INFINITY;
-    this.updatedAt = performance.now();
+    this.updatedAt = renderClockMs();
   }
 
   setMode(mode: ReplayCameraMode) {
@@ -146,7 +147,7 @@ export class ReplayCameraController {
   private updateFirstPerson(head: Object3D, time: number) {
     const settings = this.settings;
     const discontinuous = time < this.replayTime || time - this.replayTime > 0.25;
-    const now = performance.now();
+    const now = renderClockMs();
     const smoothing = settings.replayCameraSmoothing
       ? Math.min(((now - this.updatedAt) / 1000) * settings.replayCameraSmoothingSpeed, 1)
       : 1;

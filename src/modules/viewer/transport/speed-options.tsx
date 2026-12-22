@@ -5,7 +5,7 @@ import { MAX_PLAYBACK_RATE, MIN_PLAYBACK_RATE } from '../../../core/clock/transp
 import { Slider } from '@/components/ui/slider';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
-const presets = [0.25, 0.5, 0.75, 1, 1.5];
+export const speedPresets = [0.25, 0.5, 0.75, 1, 1.5];
 
 interface SpeedOptionsProps {
   rate: number;
@@ -46,7 +46,7 @@ export function SpeedOptions({ rate, onRateChange }: SpeedOptionsProps) {
           if (value !== undefined) onRateChange(Number(value));
         }}
       >
-        {presets.map((preset) => (
+        {speedPresets.map((preset) => (
           <ToggleGroupItem key={preset} value={String(preset)}>
             {t('speedValue', { speed: format.number(preset, 'decimal') })}
           </ToggleGroupItem>

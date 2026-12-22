@@ -1,4 +1,5 @@
 import { songBpmTimeToSeconds } from '../../core/beatmap/bpm';
+import type { LoopWindow } from '../../core/clock/song-clock';
 import type { Rgb } from '../../core/colors';
 import type { MapRenderData, NoteInstance } from '../../core/placement/map-render-data';
 import { upperBound } from '../../core/replay/scoring';
@@ -44,12 +45,20 @@ export function notesPerSecondAt(notes: TimelineNote[], time: number) {
   return notesBetween(notes, time - densityWindowSeconds / 2, time + densityWindowSeconds / 2).length;
 }
 
-export function densityPaths(notes: TimelineNote[], duration: number, width: number, height: number, barWidth: number) {
+export function densityPaths(
+  notes: TimelineNote[],
+  range: LoopWindow,
+  width: number,
+  height: number,
+  barWidth: number,
+  windowSeconds = barWindowSeconds,
+) {
+  const duration = range.end - range.start;
   const bars = Math.floor(width / barWidth);
   if (bars <= 0 || duration <= 0) return { left: '', right: '' };
-  const reach = Math.max(barWindowSeconds, duration / bars) / 2;
+  const reach = Math.max(windowSeconds, duration / bars) / 2;
   const counts = Array.from({ length: bars }, (_, index) => {
-    const center = ((index + 0.5) / bars) * duration;
+    const center = range.start + ((index + 0.5) / bars) * duration;
     const near = notesBetween(notes, center - reach, center + reach);
     const left = near.filter((note) => note.colorIndex === 0).length;
     return { left, right: near.length - left };

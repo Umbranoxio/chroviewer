@@ -3,6 +3,7 @@ import { ShaderMaterial, Vector2, Vector3, Vector4, type CubeTexture } from 'thr
 import type { Rgb } from '../../core/colors';
 import type { FogUniforms } from '../bloomfog/pipeline';
 import type { EnvironmentBakedReflectionProbe } from '../environment/environment-runtime';
+import { renderClockMs } from '../render-clock';
 import { ENVIRONMENT_LIT_FRAG, ENVIRONMENT_LIT_VERT, WATER_LIT_FRAG } from '../shaders/environment-surface-shaders';
 import {
   linearColor,
@@ -158,7 +159,7 @@ export function createWaterLitMaterial(
     },
   });
   material.onBeforeRender = () => {
-    elapsed.value = performance.now() * 0.001;
+    elapsed.value = renderClockMs() * 0.001;
   };
   return material;
 }
@@ -319,7 +320,7 @@ export function createEnvironmentLitMaterial(
   });
   if (settings.customTime === 'continuous') {
     material.onBeforeRender = () => {
-      elapsed.value = performance.now() * 0.001;
+      elapsed.value = renderClockMs() * 0.001;
     };
   }
   return material;

@@ -24,6 +24,8 @@ interface LoadSongOptions {
 }
 
 const defaultLoopBeats = 16;
+const mixSampleRate = 48_000;
+const mixFadeSeconds = 0.01;
 
 function createTransportTime() {
   let time = 0;
@@ -327,6 +329,30 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     seek(clock.currentTime() + songBpmTimeToSeconds(beats, songBpm));
   }
 
+  async function renderAudio({ start, end }: LoopWindow, sounds: ('song' | 'hitsounds')[]) {
+    const clock = clockRef.current;
+    if (clock === null || sounds.length === 0) return null;
+    const rate = clock.getRate();
+    const seconds = (end - start) / rate;
+    const context = new OfflineAudioContext(2, Math.ceil(seconds * mixSampleRate), mixSampleRate);
+    if (clock.audio !== null && sounds.includes('song')) {
+      const source = context.createBufferSource();
+      const gain = context.createGain();
+      const fade = Math.min(mixFadeSeconds, seconds / 2);
+      source.buffer = clock.audio;
+      source.playbackRate.value = rate;
+      gain.gain.setValueAtTime(0, 0);
+      gain.gain.linearRampToValueAtTime(settings.songVolume, fade);
+      gain.gain.setValueAtTime(settings.songVolume, seconds - fade);
+      gain.gain.linearRampToValueAtTime(0, seconds);
+      source.connect(gain).connect(context.destination);
+      source.start(0, start);
+    }
+    const mix = await context.startRendering();
+    if (sounds.includes('hitsounds')) await hitsounds.mixInto(mix, { start, rate, volume: settings.hitsoundVolume });
+    return mix;
+  }
+
   function setHitsoundEvents(events: HitsoundEvent[]) {
     hitsounds.load(events);
     hitsounds.seek(clockRef.current?.currentTime() ?? 0);
@@ -359,6 +385,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     play,
     playing,
     release,
+    renderAudio,
     seek,
     seekBeats,
     setBeatStepDenominator,

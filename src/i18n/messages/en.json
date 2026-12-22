@@ -300,7 +300,8 @@
         "playPause": "Play / pause",
         "seek": "Seek",
         "toggleHitsounds": "Hitsounds",
-        "loop": "Loop section"
+        "loop": "Loop section",
+        "clip": "Make a clip"
       },
       "attributions": {
         "chroMapper": "ChroViewer is based on <chroMapper>ChroMapper's previewer</chroMapper>",
@@ -380,7 +381,9 @@
       "clearLoop": "Stop looping (L)",
       "speed": "Speed",
       "playbackOptions": "Playback options",
-      "moreSettings": "More settings"
+      "moreSettings": "More settings",
+      "clip": "Make a clip",
+      "clipHint": "Make a clip (C)"
     },
     "viewers": "{count, plural, one {# viewer} other {# viewers}}",
     "fullscreen": "Fullscreen",
@@ -392,6 +395,50 @@
       "closeChat": "Close chat",
       "unread": "{count, plural, one {Open chat, # unread message} other {Open chat, # unread messages}}"
     },
-    "orthoCamera": "Ortho camera {number, number, integer}, drag to move"
+    "orthoCamera": "Ortho camera {number, number, integer}, drag to move",
+    "clip": {
+      "label": "Clip editor",
+      "title": "New clip",
+      "close": "Close clip editor (Esc)",
+      "failed": "That clip could not be exported",
+      "trimStart": "Clip start",
+      "trimEnd": "Clip end",
+      "trimStartHint": "Drag to trim, or press I to start at the playhead",
+      "trimEndHint": "Drag to trim, or press O to end at the playhead",
+      "wholeSong": "Whole song",
+      "shape": "Shape",
+      "aspect": {
+        "16:9": "Wide 16:9",
+        "1:1": "Square 1:1",
+        "9:16": "Tall 9:16"
+      },
+      "format": "Format",
+      "noMp4": "This browser cannot encode video",
+      "size": "Resolution",
+      "resolution": "{height}p",
+      "smoothness": "Frame rate",
+      "frameRate": "{rate, number, integer} fps",
+      "quality": {
+        "label": "Quality",
+        "fit": "Under {size}",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "max": "Max"
+      },
+      "fitted": "{size}, {rate}",
+      "sound": "Sound",
+      "song": "Include song",
+      "hitsounds": "Include hitsounds",
+      "estimate": "~{size}",
+      "estimating": "Estimating",
+      "export": "Export",
+      "exporting": "Exporting {progress}",
+      "timeLeft": "{time} left",
+      "cancel": "Cancel",
+      "edit": "Edit clip",
+      "share": "Share",
+      "download": "Download"
+    }
   }
 }

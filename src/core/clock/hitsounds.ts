@@ -50,6 +50,7 @@ export function firstHitsoundAfter(events: HitsoundEvent[], time: number) {
 }
 
 const SILENCE_THRESHOLD = 0.001;
+const defaultHitsoundSeconds = 0.1;
 
 type HitsoundAudioState =
   | { kind: 'idle' }
@@ -137,25 +138,8 @@ export class HitsoundPlayer {
     if (this.state.kind !== 'active' || this.volume === 0) return;
 
     const { context, sounds, goodBuffer, badBuffer } = this.state;
-    const buffer = good ? goodBuffer : badBuffer;
     const start = context.currentTime + Math.max(delay, 0);
-    const gain = context.createGain();
-    gain.gain.setValueAtTime((good ? 1 : 0.67) * this.volume, start);
-
-    let source: AudioScheduledSourceNode;
-    let stopAt: number | undefined;
-    if (buffer !== null) {
-      const bufferSource = context.createBufferSource();
-      bufferSource.buffer = buffer;
-      source = bufferSource;
-    } else {
-      const oscillator = context.createOscillator();
-      oscillator.type = good ? 'sine' : 'square';
-      oscillator.frequency.setValueAtTime(good ? 880 : 180, start);
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + (good ? 0.035 : 0.07));
-      source = oscillator;
-      stopAt = start + (good ? 0.04 : 0.075);
-    }
+    const { source, gain } = startHitsound(context, good ? goodBuffer : badBuffer, good, this.volume, start);
 
     sounds.set(source, gain);
     source.onended = () => {
@@ -163,10 +147,16 @@ export class HitsoundPlayer {
       gain.disconnect();
       sounds.delete(source);
     };
-    source.connect(gain);
-    gain.connect(context.destination);
-    source.start(start);
-    if (stopAt !== undefined) source.stop(stopAt);
+  }
+
+  async renderHit(good: boolean, sampleRate: number) {
+    const data = good ? this.customGoodCutArrayBuffer : this.customBadCutArrayBuffer;
+    const decoded = data === null ? null : await decodeHitsoundBuffer(new OfflineAudioContext(2, 1, sampleRate), data);
+    const buffer = decoded?.unwrapOr(null) ?? null;
+    const length = Math.ceil((buffer?.duration ?? defaultHitsoundSeconds) * sampleRate);
+    const context = new OfflineAudioContext(2, length, sampleRate);
+    startHitsound(context, buffer, good, 1, 0);
+    return context.startRendering();
   }
 
   stop() {
@@ -192,7 +182,60 @@ export class HitsoundPlayer {
   }
 }
 
-function decodeHitsoundBuffer(context: AudioContext, arrayBuffer: ArrayBuffer) {
+function startHitsound(
+  context: BaseAudioContext,
+  buffer: AudioBuffer | null,
+  good: boolean,
+  volume: number,
+  start: number,
+) {
+  const gain = context.createGain();
+  gain.gain.setValueAtTime((good ? 1 : 0.67) * volume, start);
+  gain.connect(context.destination);
+
+  let source: AudioScheduledSourceNode;
+  if (buffer !== null) {
+    const bufferSource = context.createBufferSource();
+    bufferSource.buffer = buffer;
+    source = bufferSource;
+  } else {
+    const oscillator = context.createOscillator();
+    oscillator.type = good ? 'sine' : 'square';
+    oscillator.frequency.setValueAtTime(good ? 880 : 180, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + (good ? 0.035 : 0.07));
+    source = oscillator;
+  }
+  source.connect(gain);
+  source.start(start);
+  if (buffer === null) source.stop(start + (good ? 0.04 : 0.075));
+  return { source, gain };
+}
+
+export function mixHitsounds(
+  target: AudioBuffer,
+  events: HitsoundEvent[],
+  hits: { good: AudioBuffer; bad: AudioBuffer },
+  { start, rate, volume }: { start: number; rate: number; volume: number },
+) {
+  for (let channel = 0; channel < target.numberOfChannels; channel++) {
+    const output = target.getChannelData(channel);
+    const good = hits.good.getChannelData(channel);
+    const bad = hits.bad.getChannelData(channel);
+    for (let index = firstHitsoundAfter(events, start - 1e-6); index < events.length; index++) {
+      const event = events[index];
+      if (event === undefined) break;
+      const offset = Math.round(((event.time - start) / rate) * target.sampleRate);
+      if (offset >= output.length) break;
+      const hit = event.good ? good : bad;
+      const length = Math.min(hit.length, output.length - offset);
+      for (let sample = 0; sample < length; sample++) {
+        output[offset + sample] = (output[offset + sample] ?? 0) + (hit[sample] ?? 0) * volume;
+      }
+    }
+  }
+}
+
+function decodeHitsoundBuffer(context: BaseAudioContext, arrayBuffer: ArrayBuffer) {
   return Result.tryPromise({
     try: async () => {
       const decoded = await context.decodeAudioData(arrayBuffer.slice(0));
@@ -202,7 +245,7 @@ function decodeHitsoundBuffer(context: AudioContext, arrayBuffer: ArrayBuffer) {
   });
 }
 
-function trimLeadingSilence(buffer: AudioBuffer, context: AudioContext): AudioBuffer {
+function trimLeadingSilence(buffer: AudioBuffer, context: BaseAudioContext): AudioBuffer {
   const { numberOfChannels, sampleRate, length } = buffer;
   let startSample = 0;
   outer: for (let i = 0; i < length; i++) {

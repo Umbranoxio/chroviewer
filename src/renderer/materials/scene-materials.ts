@@ -2,6 +2,7 @@ import { DoubleSide, ShaderMaterial, Vector2, Vector4, type Texture } from 'thre
 
 import type { Rgb } from '../../core/colors';
 import type { FogUniforms } from '../bloomfog/pipeline';
+import { renderClockMs } from '../render-clock';
 import { OBJECT_VERT } from '../shaders/chunks';
 import { BACKGROUND_GRADIENT_FRAG, MIRROR_FRAG, SKYBOX_FRAG, SKYBOX_VERT } from '../shaders/scene-shaders';
 import { linearColor, materialFogUniforms } from './shared';
@@ -59,7 +60,7 @@ export function createMirrorMaterial(
   });
   if (normal !== undefined) {
     material.onBeforeRender = () => {
-      elapsed.value = performance.now() * 0.001;
+      elapsed.value = renderClockMs() * 0.001;
     };
   }
   return material;

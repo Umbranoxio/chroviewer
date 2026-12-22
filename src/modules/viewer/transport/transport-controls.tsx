@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode, type WheelEvent } from 'react';
 
-import { Camera, Lightbulb, Pause, Play, Repeat, RotateCcw, SlidersHorizontal, Square } from 'lucide-react';
+import { Camera, Lightbulb, Pause, Play, Repeat, RotateCcw, Scissors, SlidersHorizontal, Square } from 'lucide-react';
 import { useFormatter, useLocale, useTranslations } from 'use-intl';
 
 import type { LightshowMode } from '../../../core/lighting/basic-light';
@@ -51,6 +51,7 @@ interface TransportControlsProps {
   timelineShareEnabled: boolean;
   transport: SongTransport;
   visible: boolean;
+  onClip: () => void;
   onCopyTimeline: () => void;
   onLightshowModeChange: (mode: LightshowMode) => void;
   onOpenSettings: (tab: SettingsTab) => void;
@@ -76,6 +77,7 @@ export function TransportControls({
   timelineShareEnabled,
   transport,
   visible,
+  onClip,
   onCopyTimeline,
   onLightshowModeChange,
   onOpenSettings,
@@ -187,6 +189,9 @@ export function TransportControls({
                 >
                   <Repeat />
                 </Button>
+                <Button variant="stage" size="icon" aria-label={t('clip')} title={t('clipHint')} onClick={onClip}>
+                  <Scissors />
+                </Button>
                 <TransportMenu
                   {...menu('speed')}
                   label={t('playbackSpeed')}
@@ -246,7 +251,7 @@ interface PlaybackButtonsProps {
   transport: SongTransport;
 }
 
-function PlaybackButtons({ hostPlayback, mode, transport }: PlaybackButtonsProps) {
+export function PlaybackButtons({ hostPlayback, mode, transport }: PlaybackButtonsProps) {
   const t = useTranslations('common');
   const partyT = useTranslations('watchParty');
 

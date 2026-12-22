@@ -11,7 +11,6 @@ import {
 import { CircleOff, Pause, X } from 'lucide-react';
 import { useLocale, useTranslations } from 'use-intl';
 
-import { songBpmTimeToSeconds } from '../../../core/beatmap/bpm';
 import type { LoopWindow } from '../../../core/clock/song-clock';
 import type { ReplayScoreTimeline } from '../../../core/replay/scoring';
 import { formatDuration } from '../../../i18n/formats';
@@ -22,17 +21,17 @@ import {
   type BookmarkMarker,
   type TimelineMarker,
 } from '../timeline-markers';
-import { densityPaths, rgbCss, type HandColors, type TimelineNote } from '../timeline-notes';
+import type { HandColors, TimelineNote } from '../timeline-notes';
 import { useTransportTime, type SongTransport, type TransportTime } from '../use-song-transport';
-import { quantizedBeatAt } from '../viewer-timeline';
+import { snapToBeat } from '../viewer-timeline';
 import { TimelinePreview } from './timeline-preview';
+import { useWaveform } from './use-waveform';
 
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 
 import type { CssVars } from '@/lib/utils';
 
-const barWidth = 4;
 const waveHeight = 48;
 const markerWidth = 18;
 const previewHalfWidth = 104;
@@ -74,15 +73,7 @@ export function Timeline({
       ),
     [duration, markers, width],
   );
-  const waveform = useMemo(() => {
-    const paths = densityPaths(notes, duration, width, waveHeight, barWidth);
-    return (
-      <svg className="absolute inset-0" width={width} height={waveHeight} aria-hidden="true">
-        <path d={paths.left} fill={rgbCss(colors.left)} />
-        <path d={paths.right} fill={rgbCss(colors.right)} />
-      </svg>
-    );
-  }, [colors, duration, notes, width]);
+  const waveform = useWaveform({ colors, end: duration, height: waveHeight, notes, start: 0, width });
   const visibleLoop = draftLoop ?? loop;
 
   const hoverX = hover === null ? 0 : (percentOf(hover.time, duration) / 100) * width;
@@ -96,10 +87,6 @@ export function Timeline({
     return Math.min(Math.max((event.clientX - bounds.left) / bounds.width, 0), 1) * duration;
   }
 
-  function snapToBeat(seconds: number) {
-    return Math.min(songBpmTimeToSeconds(quantizedBeatAt(seconds, songBpm, beatStep), songBpm), duration);
-  }
-
   function beginLoopEdit(event: ReactPointerEvent<HTMLElement>) {
     if (!interactive || event.button !== 0) return;
     const edge =
@@ -110,7 +97,11 @@ export function Timeline({
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
     loopAnchorRef.current =
-      loop !== null && edge !== undefined ? (edge === 'start' ? loop.end : loop.start) : snapToBeat(timeAt(event));
+      loop !== null && edge !== undefined
+        ? edge === 'start'
+          ? loop.end
+          : loop.start
+        : snapToBeat(timeAt(event), songBpm, beatStep, duration);
   }
 
   function commitLoopEdit() {
@@ -136,7 +127,7 @@ export function Timeline({
         const seconds = timeAt(event);
         const anchor = loopAnchorRef.current;
         if (anchor !== null) {
-          const edge = snapToBeat(seconds);
+          const edge = snapToBeat(seconds, songBpm, beatStep, duration);
           setDraftLoop({ start: Math.min(anchor, edge), end: Math.max(anchor, edge) });
         }
         setHover({ time: seconds, markers: [] });
@@ -219,11 +210,11 @@ export function Timeline({
   );
 }
 
-function percentOf(seconds: number, duration: number) {
+export function percentOf(seconds: number, duration: number) {
   return duration <= 0 ? 0 : Math.min(Math.max(seconds / duration, 0), 1) * 100;
 }
 
-function useElementWidth() {
+export function useElementWidth() {
   const [width, setWidth] = useState(0);
   const ref = useCallback((element: HTMLDivElement) => {
     const observer = new ResizeObserver(([entry]) => {

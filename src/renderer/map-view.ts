@@ -447,8 +447,8 @@ export class MapView implements RenderView {
     this.mapObjects.update(now, this.replayView, this.baseProviders);
   }
 
-  render(renderer: WebGLRenderer) {
-    const now = this.environment === null && this.data === null ? 0 : this.beatSource();
+  render(renderer: WebGLRenderer, beat = this.beatSource()) {
+    const now = this.environment === null && this.data === null ? 0 : beat;
     this.update(now);
     this.scene.updateMatrixWorld();
     if (this.environment?.applyConstraints() === true) this.scene.updateMatrixWorld();
