@@ -113,7 +113,7 @@ export function resolveClipOptions(options: ClipOptions, seconds: number, canExp
     const size = frameSize(options[options.format].aspect, height);
     return fitBitrate(seconds) / (size.width * size.height * frameRate) >= minimumFitBitsPerPixel;
   });
-  return { ...options, mp4: { ...(fitted ?? smallestFitSize), quality: 'fit', aspect: '16:9' } };
+  return { ...options, mp4: { ...(fitted ?? smallestFitSize), quality: 'fit', aspect: options.mp4.aspect } };
 }
 
 export function videoBitrate({ mp4 }: ClipOptions, seconds: number) {
