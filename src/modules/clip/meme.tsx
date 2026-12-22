@@ -1,81 +1,63 @@
 import { useEffect, useRef } from 'react';
 
-import type { ClipOptions } from './clip-options';
-import type { Clip } from './use-clip';
+import { memePreset, type ClipOptions } from './clip-options';
 
-function drawText(
-  context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
-  text: string,
-  width: number,
-  height: number,
-  textBaseline: CanvasTextBaseline,
-) {
-  const initialFontSize = 28;
-  let fontSize = initialFontSize;
-  const upperText = text.toUpperCase();
+const size = memePreset.height;
+const initialFontSize = 28;
+
+export async function renderClipText({ topText, bottomText }: ClipOptions['texts']) {
+  await document.fonts.load(`700 ${initialFontSize}pt Oswald`).catch(() => undefined);
+  const canvas = new OffscreenCanvas(size, size);
+  const context = canvas.getContext('2d');
+  if (context === null) throw new Error('2d canvas is unavailable');
   context.fillStyle = 'white';
-  context.font = `700 ${fontSize}pt Oswald`;
-  let measure = context.measureText(upperText);
   context.strokeStyle = 'black';
-  context.textBaseline = textBaseline;
   context.textAlign = 'center';
 
-  while (measure.width > width - 10) {
-    fontSize -= 1;
+  const drawText = (text: string, y: number, baseline: CanvasTextBaseline) => {
+    const caption = text.toUpperCase();
+    const maxWidth = size - 10;
+    let fontSize = initialFontSize;
     context.font = `700 ${fontSize}pt Oswald`;
-    measure = context.measureText(upperText);
-  }
+    while (fontSize > 1 && context.measureText(caption).width > maxWidth) {
+      fontSize -= 1;
+      context.font = `700 ${fontSize}pt Oswald`;
+    }
+    context.textBaseline = baseline;
+    context.lineWidth = (2 * fontSize) / initialFontSize;
+    context.strokeText(caption, size / 2, y, maxWidth);
+    context.fillText(caption, size / 2, y, maxWidth);
+  };
 
-  const sizeScale = fontSize / initialFontSize;
-  context.lineWidth = 2 * sizeScale;
-
-  context.strokeText(upperText, width / 2, height);
-  context.fillText(upperText, width / 2, height);
+  drawText(topText, 15, 'top');
+  drawText(bottomText, size - 5, 'bottom');
+  return canvas;
 }
 
-export function drawClipText(
-  context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D,
-  options: ClipOptions,
-  width: number,
-  height: number,
-) {
-  drawText(context, options.texts.topText, width, 15, 'top');
-  drawText(context, options.texts.bottomText, width, height - 5, 'bottom');
-}
-
-interface ClipTextOverlayProps {
-  clip: Clip;
-}
-
-export function ClipTextOverlay({ clip }: ClipTextOverlayProps) {
-  const gifCanvasRef = useRef<HTMLCanvasElement>(null);
-  let frame = 0;
+export function ClipTextOverlay({ texts }: { texts: ClipOptions['texts'] }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    const canvas = gifCanvasRef.current;
-    const context = canvas?.getContext('2d') ?? null;
-    if (canvas == null || context == null) return;
-
-    const update = () => {
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      drawClipText(context, clip.options, canvas.width, canvas.height);
-      frame = requestAnimationFrame(update);
-    };
-    frame = requestAnimationFrame(update);
+    let cancelled = false;
+    void renderClipText(texts).then((overlay) => {
+      if (cancelled) return;
+      const context = canvasRef.current?.getContext('2d');
+      if (!context) return;
+      context.clearRect(0, 0, size, size);
+      context.drawImage(overlay, 0, 0);
+    });
     return () => {
-      cancelAnimationFrame(frame);
+      cancelled = true;
     };
-  });
+  }, [texts]);
 
   return (
-    <>
-      <canvas
-        width={240}
-        height={240}
-        ref={gifCanvasRef}
-        className="transition-filter-transform absolute inset-0 z-2 size-full scale-[1.01] duration-500"
-        aria-hidden="true"
-      />
-    </>
+    <canvas
+      ref={canvasRef}
+      width={size}
+      height={size}
+      className="pointer-events-none absolute inset-0 z-2 size-full"
+      aria-hidden="true"
+    />
   );
 }

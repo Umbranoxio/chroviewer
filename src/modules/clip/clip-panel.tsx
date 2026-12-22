@@ -29,6 +29,8 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 import type { CssVars } from '@/lib/utils';
 
+const captionFields: (keyof ClipOptions['texts'])[] = ['topText', 'bottomText'];
+
 const aspectIcons = {
   '16:9': <RectangleHorizontal />,
   '1:1': <Square />,
@@ -104,14 +106,14 @@ function ClipControls({ clip, transport }: Pick<ClipPanelProps, 'clip' | 'transp
       </div>
 
       <div className="ml-auto flex flex-wrap items-center gap-2 @max-2xl/stage:ml-0">
-        {options.format != 'meme' && (
-          <ToggleGroup<ClipOptions['mp4']['aspect']>
+        {options.format !== 'meme' && (
+          <ToggleGroup<ClipOptions['aspect']>
             variant="segmented"
             size="xs"
-            value={[options[options.format].aspect]}
+            value={[options.aspect]}
             aria-label={t('shape')}
             onValueChange={([aspect]) => {
-              if (aspect !== undefined) setOptions({ [options.format]: { ...options[options.format], aspect } });
+              if (aspect !== undefined) setOptions({ aspect });
             }}
           >
             {clipAspects.map((aspect) => (
@@ -134,9 +136,7 @@ function ClipControls({ clip, transport }: Pick<ClipPanelProps, 'clip' | 'transp
           value={[options.format]}
           aria-label={t('format')}
           onValueChange={([next]) => {
-            if (next !== undefined) {
-              setOptions({ format: next });
-            }
+            if (next !== undefined) setOptions({ format: next });
           }}
         >
           <ToggleGroupItem value="mp4" disabled={!clip.canExportMp4} title={clip.canExportMp4 ? undefined : t('noMp4')}>
@@ -180,29 +180,28 @@ function ClipControls({ clip, transport }: Pick<ClipPanelProps, 'clip' | 'transp
               </ToggleGroupItem>
             </ToggleGroup>
           </>
+        ) : options.format === 'gif' ? (
+          <FormatOptions
+            choices={clipChoices.gif}
+            settings={options.gif}
+            onChange={(gif) => {
+              setOptions({ gif });
+            }}
+          />
         ) : (
-          <>
-            {options.format == 'gif' && (
-              <FormatOptions
-                choices={clipChoices.gif}
-                settings={options.gif}
-                onChange={(gif) => {
-                  setOptions({ gif });
-                }}
-              />
-            )}
-
-            {options.format == 'meme' && (
-              <>
-                <TextsOptions
-                  settings={options.texts}
-                  onChange={(texts) => {
-                    setOptions({ texts });
-                  }}
-                ></TextsOptions>
-              </>
-            )}
-          </>
+          captionFields.map((key) => (
+            <Input
+              key={key}
+              size="sm"
+              className="w-36"
+              aria-label={t(`${key}.label`)}
+              placeholder={t(`${key}.placeholder`)}
+              value={options.texts[key]}
+              onChange={(event) => {
+                setOptions({ texts: { ...options.texts, [key]: event.currentTarget.value } });
+              }}
+            />
+          ))
         )}
       </div>
 
@@ -239,45 +238,9 @@ function ClipControls({ clip, transport }: Pick<ClipPanelProps, 'clip' | 'transp
   );
 }
 
-interface TextsOptionsProps {
-  settings: { topText: string; bottomText: string };
-  onChange: (settings: TextsOptionsProps['settings']) => void;
-}
-
-function TextsOptions({ settings, onChange }: TextsOptionsProps) {
-  const t = useTranslations('viewer.clip');
-
-  return (
-    <>
-      <Input
-        type="text"
-        size={'sm'}
-        aria-label={t('topText.label')}
-        placeholder={t('topText.placeholder')}
-        style={{ maxWidth: '34%', display: 'inline' }}
-        value={settings.topText}
-        onChange={(elm) => {
-          onChange({ ...settings, topText: elm.currentTarget.value });
-        }}
-      ></Input>
-      <Input
-        type="text"
-        size={'sm'}
-        aria-label={t('bottomText.label')}
-        placeholder={t('bottomText.placeholder')}
-        style={{ maxWidth: '34%', display: 'inline' }}
-        value={settings.bottomText}
-        onChange={(elm) => {
-          onChange({ ...settings, bottomText: elm.currentTarget.value });
-        }}
-      ></Input>
-    </>
-  );
-}
-
 interface FormatOptionsProps<Quality extends ClipOptions['mp4']['quality']> {
   choices: { heights: number[]; frameRates: number[]; qualities: Quality[] };
-  settings: { height: number; frameRate: number; quality: Quality; aspect: ClipOptions['mp4']['aspect'] };
+  settings: { height: number; frameRate: number; quality: Quality };
   onChange: (settings: FormatOptionsProps<Quality>['settings']) => void;
 }
 

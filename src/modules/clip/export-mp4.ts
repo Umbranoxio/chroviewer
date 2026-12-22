@@ -16,7 +16,7 @@ import {
 
 import { HAS_SLOW_CANVAS_FRAMES } from '../../renderer/platform';
 import { nextTask } from '../viewer/render-settled';
-import { audioBitrate, clipFrameCount, clipSize, fitBytes, fitHeadroom, videoBitrate } from './clip-options';
+import { audioBitrate, fitBytes, fitHeadroom, videoBitrate } from './clip-options';
 import { renderClip, type ClipJob } from './render-clip';
 
 const audioFrameSamples = 1024;
@@ -32,9 +32,7 @@ export async function exportMp4(job: ClipJob, audio: AudioBuffer | null) {
 }
 
 async function encodeMp4(job: ClipJob, audio: AudioBuffer | null, bitrate: number) {
-  const { options, seconds } = job;
-  const { frameRate } = options.mp4;
-  const size = clipSize(options);
+  const { size, frameRate, frameCount } = job.output;
   const quality = new Quality({ bitrate });
   const codec = await getFirstEncodableVideoCodec(['avc', 'hevc', 'av1', 'vp9'], { ...size, quality });
   if (codec === null) throw new Error('this browser has no video encoder for that size');
@@ -42,12 +40,9 @@ async function encodeMp4(job: ClipJob, audio: AudioBuffer | null, bitrate: numbe
   const storage = await openStorage();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: 'reserve' }), target: storage.target });
   const video = HAS_SLOW_CANVAS_FRAMES
-    ? openReadbackSource(job, size, { codec, quality })
+    ? openReadbackSource(job, { codec, quality })
     : openCanvasSource(job, { codec, quality });
-  output.addVideoTrack(video.source, {
-    frameRate,
-    maximumPacketCount: clipFrameCount(options, seconds),
-  });
+  output.addVideoTrack(video.source, { frameRate, maximumPacketCount: frameCount });
   const sound = audio === null ? null : await openAudio(output, audio);
 
   try {
@@ -74,11 +69,8 @@ function openCanvasSource({ canvas }: ClipJob, config: VideoEncodingConfig) {
   };
 }
 
-function openReadbackSource(
-  { viewer }: ClipJob,
-  { width, height }: { width: number; height: number },
-  config: VideoEncodingConfig,
-) {
+function openReadbackSource({ viewer, output }: ClipJob, config: VideoEncodingConfig) {
+  const { width, height } = output.size;
   const source = new VideoSampleSource(config);
   const readback = viewer.lifecycle.openReadback(width, height);
   const pending: (() => Promise<void>)[] = [];

@@ -1,7 +1,7 @@
 import { secondsToSongBpmTime } from '../../core/beatmap/bpm';
-import { clipFrameCount, clipSize, gifQualitySettings } from './clip-options';
+import { gifQualitySettings, memePreset } from './clip-options';
 import type { GifJob } from './gif-worker';
-import { drawClipText } from './meme';
+import { renderClipText } from './meme';
 import { renderClip, type ClipJob, type ClipSource } from './render-clip';
 
 const gifTrailer = Uint8Array.of(0x3b);
@@ -13,11 +13,10 @@ const probePositions = [0.1, 0.5, 0.9];
 const probeFrames = 3;
 
 export async function exportGif(job: ClipJob) {
-  const { options, seconds } = job;
-  const { width, height } = clipSize(options);
-  const total = clipFrameCount(options, seconds);
+  const { size, frameRate, frameCount } = job.output;
+  const { width, height } = size;
   const scale = Math.min(supersampling, maximumRenderSide / Math.max(width, height));
-  const encoder = createGifEncoder(job, maximumWorkers);
+  const encoder = await createGifEncoder(job, maximumWorkers);
   const chunks: Promise<Uint8Array<ArrayBuffer>>[] = [];
   let previous: ImageBitmap | null = null;
   let frames: ImageBitmap[] = [];
@@ -25,10 +24,10 @@ export async function exportGif(job: ClipJob) {
   try {
     await renderClip(job, { width: Math.round(width * scale), height: Math.round(height * scale) }, (index) => {
       frames.push(encoder.snapshot());
-      const last = index + 1 === total;
+      const last = index + 1 === frameCount;
       if (frames.length < chunkFrames && !last) return undefined;
       const first = index + 1 - frames.length;
-      const delays = frames.map((_, offset) => frameDelay(first + offset, options.gif.frameRate));
+      const delays = frames.map((_, offset) => frameDelay(first + offset, frameRate));
       chunks.push(encoder.encode(previous, frames, delays));
       frames = [];
       previous = last ? null : encoder.snapshot();
@@ -41,9 +40,9 @@ export async function exportGif(job: ClipJob) {
 }
 
 export async function estimateGifBytes(source: ClipSource, songBpm: number) {
-  const { clock, options, seconds, signal, viewer, window } = source;
-  const step = clock.getRate() / options.gif.frameRate;
-  const encoder = createGifEncoder(source, 1);
+  const { clock, output, signal, viewer, window } = source;
+  const step = clock.getRate() / output.frameRate;
+  const encoder = await createGifEncoder(source, 1);
   let bytes = 0;
   try {
     for (const position of probePositions) {
@@ -60,16 +59,19 @@ export async function estimateGifBytes(source: ClipSource, songBpm: number) {
   } finally {
     encoder.dispose();
   }
-  return (bytes / probePositions.length) * clipFrameCount(options, seconds);
+  return (bytes / probePositions.length) * output.frameCount;
 }
 
 function frameDelay(index: number, frameRate: number) {
   return (Math.round(((index + 1) * 100) / frameRate) - Math.round((index * 100) / frameRate)) * 10;
 }
 
-function createGifEncoder({ canvas, options }: ClipSource, limit: number) {
-  const { width, height } = clipSize(options);
-  const quality = gifQualitySettings[options.gif.quality];
+async function createGifEncoder({ canvas, options, output, signal }: ClipSource, limit: number) {
+  const { width, height } = output.size;
+  const meme = options.format === 'meme';
+  const quality = meme ? memePreset.quality : gifQualitySettings[options.gif.quality];
+  const overlay = meme ? await renderClipText(options.texts) : null;
+  signal.throwIfAborted();
   const surface = new OffscreenCanvas(width, height);
   const context = surface.getContext('2d', { alpha: false });
   if (context === null) throw new Error('2d canvas is unavailable');
@@ -88,9 +90,7 @@ function createGifEncoder({ canvas, options }: ClipSource, limit: number) {
   return {
     snapshot: () => {
       context.drawImage(canvas, 0, 0, width, height);
-
-      if (options.format == 'meme') drawClipText(context, options, width, height);
-
+      if (overlay !== null) context.drawImage(overlay, 0, 0);
       return surface.transferToImageBitmap();
     },
     encode: (previous: ImageBitmap | null, frames: ImageBitmap[], delays: number[]) => {

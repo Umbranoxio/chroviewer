@@ -9,6 +9,7 @@ import type { ViewerHandle } from '../viewer/use-viewer-renderer';
 import { snapToBeat } from '../viewer/viewer-timeline';
 import {
   canFit,
+  clipOutput,
   estimateMp4Bytes,
   loadClipOptions,
   resolveClipOptions,
@@ -56,7 +57,8 @@ export function useClip({ canvasRef, fileName, settings, songBpm, transport, vie
   const effective = resolveClipOptions(options, seconds, canExportMp4);
   const wholeSong = window !== null && window.start === 0 && window.end >= transport.duration;
   const editing = active && phase.kind === 'edit';
-  const estimatingGif = editing && (effective.format === 'gif' || effective.format === 'meme');
+  const fileFormat = effective.format === 'meme' ? 'gif' : effective.format;
+  const estimatingGif = editing && fileFormat === 'gif';
   const url = phase.kind === 'done' ? phase.url : null;
 
   useEffect(() => {
@@ -102,14 +104,15 @@ export function useClip({ canvasRef, fileName, settings, songBpm, transport, vie
       globalThis.clearTimeout(timeout);
       controller.abort();
     };
-  }, [estimatingGif, options, options.gif, rate, settings, songBpm, window?.end, window?.start]);
+  }, [estimatingGif, options, rate, settings, songBpm, window?.end, window?.start]);
 
   function clipSource(signal: AbortSignal): ClipSource | null {
     const canvas = canvasRef.current;
     const clock = transport.clockRef.current;
     const viewer = viewerRef.current;
     if (canvas === null || clock === null || viewer === null || window === null) return null;
-    return { canvas, clock, options: effective, seconds, signal, viewer, window };
+    const output = clipOutput(effective, seconds);
+    return { canvas, clock, options: effective, output, seconds, signal, viewer, window };
   }
 
   function enter() {
@@ -222,7 +225,7 @@ export function useClip({ canvasRef, fileName, settings, songBpm, transport, vie
       },
     };
     const run = Result.tryPromise(async () => {
-      if (effective.format === 'gif' || effective.format === 'meme') {
+      if (fileFormat === 'gif') {
         const { exportGif } = await import('./export-gif');
         return exportGif(job);
       }
@@ -239,8 +242,7 @@ export function useClip({ canvasRef, fileName, settings, songBpm, transport, vie
       setPhase({ kind: 'edit' });
       return;
     }
-    const fileFormat = effective.format === 'meme' ? 'gif' : effective.format;
-    const type = effective.format === 'gif' || effective.format == 'meme' ? 'image/gif' : 'video/mp4';
+    const type = fileFormat === 'gif' ? 'image/gif' : 'video/mp4';
     const file = new File([exported.value], `${fileName}.${fileFormat}`, { type });
     setPhase({ kind: 'done', file, url: URL.createObjectURL(file) });
   }
@@ -249,7 +251,7 @@ export function useClip({ canvasRef, fileName, settings, songBpm, transport, vie
     active,
     back,
     canExportMp4,
-    bytes: effective.format === 'gif' || effective.format == 'meme' ? gifBytes : estimateMp4Bytes(effective, seconds),
+    bytes: fileFormat === 'gif' ? gifBytes : estimateMp4Bytes(effective, seconds),
     edit,
     editing,
     exporting,
