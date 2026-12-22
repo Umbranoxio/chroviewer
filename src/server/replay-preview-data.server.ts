@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { env } from '../env';
 import { requestJson } from '../sources/http';
 import type { ScoreControllerGetScoreData } from '../sources/scoresaber/generated/api-contracts';
+import { PPV3_REALM_ID } from '../sources/scoresaber/provider';
 import type { SourceError } from '../sources/source-error';
 import type { SourceResult } from '../sources/source-types';
 import { TtlLruCache } from './preview-cache.server';
@@ -59,7 +60,7 @@ const scoreCache = new TtlLruCache<ReplayPreviewScore, SourceError>(128, 5 * 60 
 export function fetchReplayPreviewScore(scoreId: string): Promise<SourceResult<ReplayPreviewScore>> {
   return scoreCache.getOrLoad(scoreId, () =>
     requestJson(
-      `${env.VITE_SCORESABER_API_URL}/api/v2/scores/${scoreId}?includeScoreStats=false`,
+      `${env.VITE_SCORESABER_API_URL}/api/v2/scores/${scoreId}?includeScoreStats=false&realmId=${PPV3_REALM_ID}`,
       replayPreviewScoreSchema,
       {
         source: 'scoresaber',

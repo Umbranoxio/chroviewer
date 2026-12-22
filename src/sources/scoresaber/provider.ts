@@ -21,6 +21,8 @@ import type {
   ScoreControllerGetScoreData,
 } from './generated/api-contracts';
 
+export const PPV3_REALM_ID = '2';
+
 interface ResolveOptions {
   onProgress?: DownloadProgressHandler;
   request?: FetchRequest;
@@ -222,12 +224,16 @@ export async function fetchScoreSaberPlayer(
       }),
     );
   }
-  const player = await requestJson(`${env.VITE_SCORESABER_API_URL}/api/v2/players/${playerId}`, playerSchema, {
-    ...options,
-    source: 'scoresaber',
-    label: `ScoreSaber player ${playerId}`,
-    operation: 'load-player',
-  });
+  const player = await requestJson(
+    `${env.VITE_SCORESABER_API_URL}/api/v2/players/${playerId}?realmId=${PPV3_REALM_ID}`,
+    playerSchema,
+    {
+      ...options,
+      source: 'scoresaber',
+      label: `ScoreSaber player ${playerId}`,
+      operation: 'load-player',
+    },
+  );
   return player.map((value) => replayPlayer(value, { id: playerId, name: 'Player', avatar: '', country: '' }));
 }
 
@@ -241,12 +247,16 @@ export async function fetchScoreSaberReplay(
     const metadata = yield* Result.await(metadataPromise);
     const [replay, player] = await Promise.all([
       metadata.scoreId === scoreId ? replayPromise : fetchScoreSaberReplayFile(metadata.scoreId, options),
-      requestJson(`${env.VITE_SCORESABER_API_URL}/api/v2/players/${metadata.playerId}`, playerSchema, {
-        ...options,
-        source: 'scoresaber',
-        label: `ScoreSaber player ${metadata.playerId}`,
-        operation: 'load-player',
-      }),
+      requestJson(
+        `${env.VITE_SCORESABER_API_URL}/api/v2/players/${metadata.playerId}?realmId=${PPV3_REALM_ID}`,
+        playerSchema,
+        {
+          ...options,
+          source: 'scoresaber',
+          label: `ScoreSaber player ${metadata.playerId}`,
+          operation: 'load-player',
+        },
+      ),
     ]);
     if (replay.isErr()) return replay;
     return Result.ok({
