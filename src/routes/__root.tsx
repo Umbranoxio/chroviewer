@@ -72,13 +72,6 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         type: 'font/woff2',
         crossOrigin: 'anonymous',
       },
-      {
-        rel: 'preload',
-        href: '/fonts/oswald-regular.woff2',
-        as: 'font',
-        type: 'font/woff2',
-        crossOrigin: 'anonymous',
-      },
     ],
   }),
   component: RootComponent,
