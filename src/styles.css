@@ -57,6 +57,14 @@
   src: url('/fonts/GeistPixel-Square.woff2') format('woff2');
 }
 
+@font-face {
+  font-display: swap;
+  font-family: 'Oswald';
+  font-style: normal;
+  font-weight: 700;
+  src: url('/fonts/oswald-700.woff2') format('woff2');
+}
+
 :root {
   color-scheme: dark;
   --font-sans:

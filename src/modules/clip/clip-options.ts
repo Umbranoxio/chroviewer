@@ -113,7 +113,7 @@ export function estimateMp4Bytes(options: ClipOptions, seconds: number) {
 }
 
 export const gifQualitySettings = {
-  low: { colors: 48, tolerance: 8 },
+  low: { colors: 25, tolerance: 8 },
   medium: { colors: 128, tolerance: 5 },
   high: { colors: 255, tolerance: 2 },
 };
