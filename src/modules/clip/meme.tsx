@@ -43,11 +43,11 @@ export function drawClipText(
   drawText(context, options.texts.bottomText, width, height - 5, 'bottom');
 }
 
-interface MemeTextPreviewProps {
+interface ClipTextOverlayProps {
   clip: Clip;
 }
 
-export function MemeTextPreview({ clip }: MemeTextPreviewProps) {
+export function ClipTextOverlay({ clip }: ClipTextOverlayProps) {
   const gifCanvasRef = useRef<HTMLCanvasElement>(null);
   let frame = 0;
 
