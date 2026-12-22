@@ -25,7 +25,8 @@ export function ClipHeader({ title, onClose }: { title: string; onClose: () => v
 
 export function ClipStage({ children, clip }: { children: ReactNode; clip: Clip }) {
   const { active, options, phase } = clip;
-  const style: CssVars<'--clip-aspect'> = { '--clip-aspect': String(aspectRatios[options.aspect]) };
+
+  const style: CssVars<'--clip-aspect'> = { '--clip-aspect': String(aspectRatios[options[options.format].aspect]) };
   return (
     <div
       className={cn(

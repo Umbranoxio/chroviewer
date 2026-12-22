@@ -1,6 +1,7 @@
 import { secondsToSongBpmTime } from '../../core/beatmap/bpm';
 import { clipFrameCount, clipSize, gifQualitySettings } from './clip-options';
 import type { GifJob } from './gif-worker';
+import { drawClipText } from './meme';
 import { renderClip, type ClipJob, type ClipSource } from './render-clip';
 
 const gifTrailer = Uint8Array.of(0x3b);
@@ -66,22 +67,6 @@ function frameDelay(index: number, frameRate: number) {
   return (Math.round(((index + 1) * 100) / frameRate) - Math.round((index * 100) / frameRate)) * 10;
 }
 
-function drawGifText(
-  context: OffscreenCanvasRenderingContext2D,
-  text: string,
-  width: number,
-  height: number,
-  fontSize: number,
-) {
-  context.fillStyle = 'white';
-  context.font = `700 ${fontSize}pt Oswald`;
-  const textWidth = context.measureText(text).width;
-  context.strokeStyle = 'black';
-  context.lineWidth = 5;
-  context.strokeText(text, width / 2 - textWidth / 2, height - 20);
-  context.fillText(text, width / 2 - textWidth / 2, height - 20);
-}
-
 function createGifEncoder({ canvas, options }: ClipSource, limit: number) {
   const { width, height } = clipSize(options);
   const quality = gifQualitySettings[options.gif.quality];
@@ -103,7 +88,9 @@ function createGifEncoder({ canvas, options }: ClipSource, limit: number) {
   return {
     snapshot: () => {
       context.drawImage(canvas, 0, 0, width, height);
-      drawGifText(context, 'PPV3', width, height, 28);
+
+      if (options.format == 'meme') drawClipText(context, options, width, height);
+
       return surface.transferToImageBitmap();
     },
     encode: (previous: ImageBitmap | null, frames: ImageBitmap[], delays: number[]) => {

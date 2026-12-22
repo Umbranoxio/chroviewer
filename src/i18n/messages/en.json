@@ -397,6 +397,14 @@
     },
     "orthoCamera": "Ortho camera {number, number, integer}, drag to move",
     "clip": {
+      "topText": {
+        "label": "Top text",
+        "placeholder": "Enter top text"
+      },
+      "bottomText": {
+        "label": "Bottom text",
+        "placeholder": "Enter bottom text"
+      },
       "label": "Clip editor",
       "title": "New clip",
       "close": "Close clip editor (Esc)",

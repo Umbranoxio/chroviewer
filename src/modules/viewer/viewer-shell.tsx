@@ -31,6 +31,7 @@ import { loadViewerSettings, orthoCameraPatch, orthoCameras, type ViewerSettings
 import { environmentCatalog } from '../../renderer/environment/environment-catalog';
 import { ClipPanel } from '../clip/clip-panel';
 import { ClipHeader, ClipStage } from '../clip/clip-stage';
+import { MemeTextPreview } from '../clip/meme';
 import { useClip } from '../clip/use-clip';
 import { ChatPopups } from '../live/chat-popups';
 import { LudusPlayState } from '../live/generated/proto/scoresaber/live/v1/common_pb';
@@ -603,6 +604,8 @@ export function ViewerShell() {
       >
         {clip.active && <ClipHeader title={sources.mapMeta?.title ?? ''} onClose={clip.exit} />}
         <ClipStage clip={clip}>
+          {clip.active && clip.options.format == 'meme' && <MemeTextPreview clip={clip}></MemeTextPreview>}
+
           <canvas
             ref={session.canvasRef}
             className={cn(
