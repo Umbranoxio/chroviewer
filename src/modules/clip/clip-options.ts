@@ -12,7 +12,7 @@ export const clipChoices = {
 };
 
 const clipOptionsSchema = z.object({
-  format: z.catch(z.enum(['mp4', 'gif']), 'mp4'),
+  format: z.catch(z.enum(['mp4', 'gif', 'meme']), 'mp4'),
   aspect: z.catch(aspectSchema, '16:9'),
   mp4: z.catch(
     z.object({
@@ -30,6 +30,7 @@ const clipOptionsSchema = z.object({
     }),
     { height: 360, frameRate: 25, quality: 'medium' },
   ),
+  texts: z.catch(z.object({ topText: z.string(), bottomText: z.string() }), { topText: 'sample', bottomText: 'text' }),
   sounds: z.catch(z.array(z.enum(['song', 'hitsounds'])), ['song', 'hitsounds']),
 });
 
@@ -55,12 +56,15 @@ function frameSize(aspect: ClipOptions['aspect'], shortSide: number) {
   return ratio >= 1 ? { width: longSide, height: shortSide } : { width: shortSide, height: longSide };
 }
 
-export function clipSize({ aspect, format, ...options }: ClipOptions) {
-  return frameSize(aspect, options[format].height);
-}
+export const memePreset = { height: 240, frameRate: 20, quality: { colors: 22, tolerance: 12 } };
 
-export function clipFrameCount(options: ClipOptions, seconds: number) {
-  return Math.max(1, Math.round(seconds * options[options.format].frameRate));
+export function clipOutput(options: ClipOptions, seconds: number) {
+  const { height, frameRate } = options.format === 'meme' ? memePreset : options[options.format];
+  return {
+    size: frameSize(options.aspect, height),
+    frameRate,
+    frameCount: Math.max(1, Math.round(seconds * frameRate)),
+  };
 }
 
 export const audioBitrate = 160_000;
@@ -87,6 +91,8 @@ export function canFit(seconds: number) {
 }
 
 export function resolveClipOptions(options: ClipOptions, seconds: number, canExportMp4: boolean): ClipOptions {
+  if (options.format === 'meme') return { ...options, aspect: '1:1' };
+  if (options.format === 'gif') return options;
   if (!canExportMp4) return { ...options, format: 'gif' };
   if (options.mp4.quality !== 'fit') return options;
   if (!canFit(seconds)) return { ...options, mp4: { ...options.mp4, quality: 'medium' } };

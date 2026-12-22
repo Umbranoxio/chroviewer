@@ -23,10 +23,13 @@ import { ClipTrimmer } from './clip-trimmer';
 import type { Clip } from './use-clip';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 
 import type { CssVars } from '@/lib/utils';
+
+const captionFields: (keyof ClipOptions['texts'])[] = ['topText', 'bottomText'];
 
 const aspectIcons = {
   '16:9': <RectangleHorizontal />,
@@ -103,27 +106,30 @@ function ClipControls({ clip, transport }: Pick<ClipPanelProps, 'clip' | 'transp
       </div>
 
       <div className="ml-auto flex flex-wrap items-center gap-2 @max-2xl/stage:ml-0">
-        <ToggleGroup<ClipOptions['aspect']>
-          variant="segmented"
-          size="xs"
-          value={[options.aspect]}
-          aria-label={t('shape')}
-          onValueChange={([aspect]) => {
-            if (aspect !== undefined) setOptions({ aspect });
-          }}
-        >
-          {clipAspects.map((aspect) => (
-            <ToggleGroupItem
-              key={aspect}
-              className="w-8 [&_svg]:size-4"
-              value={aspect}
-              aria-label={t(`aspect.${aspect}`)}
-              title={t(`aspect.${aspect}`)}
-            >
-              {aspectIcons[aspect]}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        {options.format !== 'meme' && (
+          <ToggleGroup<ClipOptions['aspect']>
+            variant="segmented"
+            size="xs"
+            value={[options.aspect]}
+            aria-label={t('shape')}
+            onValueChange={([aspect]) => {
+              if (aspect !== undefined) setOptions({ aspect });
+            }}
+          >
+            {clipAspects.map((aspect) => (
+              <ToggleGroupItem
+                key={aspect}
+                className="w-8 [&_svg]:size-4"
+                value={aspect}
+                aria-label={t(`aspect.${aspect}`)}
+                title={t(`aspect.${aspect}`)}
+              >
+                {aspectIcons[aspect]}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        )}
+
         <ToggleGroup<ClipOptions['format']>
           variant="segmented"
           size="sm"
@@ -137,6 +143,7 @@ function ClipControls({ clip, transport }: Pick<ClipPanelProps, 'clip' | 'transp
             MP4
           </ToggleGroupItem>
           <ToggleGroupItem value="gif">GIF</ToggleGroupItem>
+          <ToggleGroupItem value="meme">MEME</ToggleGroupItem>
         </ToggleGroup>
         {options.format === 'mp4' ? (
           <>
@@ -173,7 +180,7 @@ function ClipControls({ clip, transport }: Pick<ClipPanelProps, 'clip' | 'transp
               </ToggleGroupItem>
             </ToggleGroup>
           </>
-        ) : (
+        ) : options.format === 'gif' ? (
           <FormatOptions
             choices={clipChoices.gif}
             settings={options.gif}
@@ -181,6 +188,20 @@ function ClipControls({ clip, transport }: Pick<ClipPanelProps, 'clip' | 'transp
               setOptions({ gif });
             }}
           />
+        ) : (
+          captionFields.map((key) => (
+            <Input
+              key={key}
+              size="sm"
+              className="w-36"
+              aria-label={t(`${key}.label`)}
+              placeholder={t(`${key}.placeholder`)}
+              value={options.texts[key]}
+              onChange={(event) => {
+                setOptions({ texts: { ...options.texts, [key]: event.currentTarget.value } });
+              }}
+            />
+          ))
         )}
       </div>
 

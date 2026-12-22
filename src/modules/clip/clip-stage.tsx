@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 
 import { aspectRatios } from './clip-options';
+import { ClipTextOverlay } from './meme';
 import type { Clip } from './use-clip';
 
 import { Button } from '@/components/ui/button';
@@ -41,6 +42,7 @@ export function ClipStage({ children, clip }: { children: ReactNode; clip: Clip 
         style={style}
       >
         {children}
+        {active && phase.kind !== 'done' && options.format === 'meme' && <ClipTextOverlay texts={options.texts} />}
         {active && phase.kind === 'done' && <ClipPreview file={phase.file} url={phase.url} />}
       </div>
     </div>
