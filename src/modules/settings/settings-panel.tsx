@@ -18,6 +18,7 @@ export type SettingsTab = 'general' | 'graphics' | 'camera' | 'cosmetics';
 const settingsTabs: SettingsTab[] = ['general', 'graphics', 'camera', 'cosmetics'];
 
 interface SettingsPanelProps {
+  defaultJumpDistance?: number;
   environments: readonly { id: string; title: string }[];
   hasReplay: boolean;
   isMapPreview: boolean;
@@ -28,6 +29,7 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({
+  defaultJumpDistance,
   environments,
   hasReplay,
   isMapPreview,
@@ -45,6 +47,7 @@ export function SettingsPanel({
     general: (
       <GeneralSettings
         active={searching || tab === 'general'}
+        defaultJumpDistance={defaultJumpDistance}
         settings={settings}
         isMapPreview={isMapPreview}
         onChange={onChange}

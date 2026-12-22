@@ -3,13 +3,15 @@ import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetSta
 import { useTranslations } from 'use-intl';
 
 import { secondsToSongBpmTime, songBpmTimeToSeconds } from '../../core/beatmap/bpm';
-import { difficultyRank, effectiveNoteJumpSpeed } from '../../core/beatmap/info';
+import { difficultyRank, effectiveNoteJumpSpeed, type InfoDifficulty } from '../../core/beatmap/info';
+import type { Difficulty } from '../../core/beatmap/types';
 import { buildHitsoundEvents } from '../../core/clock/hitsounds';
 import { DEFAULT_COLORS } from '../../core/colors';
 import { isForcedLightshowMode, type LightshowMode } from '../../core/lighting/basic-light';
 import { applyReplayHeightEvents, buildMapRenderData, type MapRenderData } from '../../core/placement/map-render-data';
 import { hitScoreVisualizerForSettings } from '../../core/replay/replay-display';
 import type { ReplayHeightEvent, ReplayNoteEvent } from '../../core/replay/types';
+import { createSpawnProvider } from '../../core/spawn/variable-njs';
 import {
   colorOverride,
   environmentForSettings,
@@ -18,6 +20,7 @@ import {
 } from '../../core/viewer-settings';
 import { resolveEnvironmentId } from '../../renderer/environment/environment-catalog';
 import { EnvironmentLoadAborted, type EnvironmentLoadFailure } from '../../renderer/environment/environment-error';
+import { selectDifficultyRow } from './difficulty-rows';
 import type { HandColors } from './timeline-notes';
 import type { SongTransport } from './use-song-transport';
 import type { PendingSharedView } from './use-viewer-file-source';
@@ -234,6 +237,28 @@ export function useViewerSession({
     setError(`${t('errors.failedEnvironment')}: ${error.message}`);
   }
 
+  function buildRowData(
+    difficulty: Difficulty,
+    infoDifficulty: InfoDifficulty,
+    jumpDistance: number,
+    legacyNoodleV2Semantics?: boolean,
+  ) {
+    const replay = sources.replayRef.current;
+    return buildMapRenderData(difficulty, {
+      noteJumpSpeed: effectiveNoteJumpSpeed(infoDifficulty),
+      noteStartBeatOffset: infoDifficulty.noteStartBeatOffset,
+      songBpm: sources.songBpm,
+      legacyNoodleV2Semantics,
+      recordedJumpDistance: jumpDistance > 0 ? jumpDistance : replay?.metadata.jumpDistance,
+      leftHanded: replay?.metadata.leftHanded,
+      replayNotes: replay?.notes,
+      initialPlayerHeight: replay?.metadata.initialHeight,
+      replayHeights: replay?.heights,
+      environmentRemoval: infoDifficulty.environmentRemoval,
+      modifiers: replay?.metadata.modifiers,
+    });
+  }
+
   async function selectDifficulty(row: DifficultyRow, initialBeat = 0) {
     const requestId = ++selectionRequestRef.current;
     setDifficultyLoading(false);
@@ -266,22 +291,8 @@ export function useViewerSession({
     });
     if (requestId !== selectionRequestRef.current) return;
 
-    const data = buildMapRenderData(row.difficulty, {
-      noteJumpSpeed: effectiveNoteJumpSpeed(row.infoDifficulty),
-      noteStartBeatOffset: row.infoDifficulty.noteStartBeatOffset,
-      songBpm: sources.songBpm,
-      legacyNoodleV2Semantics: row.legacyNoodleV2Semantics,
-      recordedJumpDistance:
-        sources.replayRef.current?.metadata.hasPlaySettings === true
-          ? sources.replayRef.current.metadata.jumpDistance
-          : undefined,
-      leftHanded: sources.replayRef.current?.metadata.leftHanded,
-      replayNotes: sources.replayRef.current?.notes,
-      initialPlayerHeight: sources.replayRef.current?.metadata.initialHeight,
-      replayHeights: sources.replayRef.current?.heights,
-      environmentRemoval: row.infoDifficulty.environmentRemoval,
-      modifiers: sources.replayRef.current?.metadata.modifiers,
-    });
+    const { jumpDistance } = settingsRef.current;
+    const data = buildRowData(row.difficulty, row.infoDifficulty, jumpDistance, row.legacyNoodleV2Semantics);
     const hitsoundEvents = buildHitsoundEvents([...data.notes, ...data.chainLinks], sources.songBpm);
     const replayEnd = sources.replayRef.current?.poses.at(-1)?.time ?? 0;
     const fallbackDuration = Math.max(songBpmTimeToSeconds(data.endBeat, sources.songBpm) + 1, replayEnd);
@@ -316,6 +327,7 @@ export function useViewerSession({
 
     activeSelectionRef.current = {
       data,
+      jumpDistance,
       environmentId,
       mapEnvironmentId,
       replayEnvironmentId: row.replayEnvironmentId,
@@ -373,7 +385,7 @@ export function useViewerSession({
     }
   }
 
-  async function applyPendingView(row: DifficultyRow, pending: PendingSharedView) {
+  async function openDifficulty(row: DifficultyRow, pending: PendingSharedView = {}) {
     const time = pending.time ?? songBpmTimeToSeconds(pending.beat ?? 0, sources.songBpm);
     await selectDifficulty(row, secondsToSongBpmTime(time, sources.songBpm));
     if (transport.clockRef.current === null) return;
@@ -395,11 +407,39 @@ export function useViewerSession({
     const row =
       requestedMapRow ??
       sources.rows.find((candidate) => sources.replayRef.current !== null && candidate.replayMatch === true) ??
-      sources.rows.find((candidate) => candidate.difficulty !== undefined);
+      selectDifficultyRow(sources.rows);
     if (row === undefined) return;
     sources.pendingSharedViewRef.current = null;
-    void applyPendingView(row, pending ?? {});
+    void openDifficulty(row, pending ?? undefined);
   }, [requestedMapRow, sources.rows, sources.songBpm, viewerReady]);
+
+  const selectedRow = sources.rows.find((row) => row.key === selectedKey);
+  const selectedInfo = selectedRow?.infoDifficulty;
+
+  useEffect(() => {
+    const active = activeSelectionRef.current;
+    const difficulty = selectedRow?.difficulty;
+    const { jumpDistance } = settings;
+    if (
+      active === null ||
+      active.jumpDistance === jumpDistance ||
+      difficulty === undefined ||
+      selectedInfo === undefined
+    )
+      return;
+    const timeout = window.setTimeout(() => {
+      const view = viewerRef.current?.view;
+      if (view === undefined || activeSelectionRef.current !== active) return;
+      const data = buildRowData(difficulty, selectedInfo, jumpDistance, selectedRow?.legacyNoodleV2Semantics);
+      active.data = data;
+      active.jumpDistance = jumpDistance;
+      view.setMap(data, colorOverride(settingsRef.current, active.mapColorScheme, sources.replayRef.current?.metadata));
+      setMapData(data);
+    }, 100);
+    return () => {
+      window.clearTimeout(timeout);
+    };
+  }, [settings.jumpDistance, selectedRow]);
 
   function clearViewer() {
     selectionGenerationRef.current = ++selectionRequestRef.current;
@@ -441,8 +481,16 @@ export function useViewerSession({
     disabled: row.difficulty === undefined || (sources.replayRef.current !== null && row.replayMatch !== true),
     difficulty: row.infoDifficulty?.difficulty ?? '',
   }));
-  const selectedRow = sources.rows.find((row) => row.key === selectedKey);
-  const selectedInfo = selectedRow?.infoDifficulty;
+  const defaultJumpDistance =
+    selectedInfo === undefined
+      ? undefined
+      : createSpawnProvider(
+          [],
+          effectiveNoteJumpSpeed(selectedInfo),
+          selectedInfo.noteStartBeatOffset,
+          sources.songBpm,
+          sources.replayRef.current?.metadata.jumpDistance,
+        ).stateAt(0).jumpDistance;
   const selectedGameMode =
     selectedInfo === undefined
       ? null
@@ -475,6 +523,7 @@ export function useViewerSession({
     changeLightshowMode,
     clearMapSelection,
     clearViewer,
+    defaultJumpDistance,
     difficultyOptions,
     difficultyLoading,
     environmentLoading,
@@ -482,6 +531,7 @@ export function useViewerSession({
     leaderboardPlatform,
     mapData,
     noteColors,
+    openDifficulty,
     orthoOverlaysRef,
     selectDifficulty,
     selectedKey,

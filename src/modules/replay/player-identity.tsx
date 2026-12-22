@@ -25,7 +25,7 @@ export function PlayerIdentity({ label, platform = 'scoresaber', player }: Playe
   const countryRank = profile.countryRank === undefined ? undefined : format.number(profile.countryRank, 'integer');
 
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className={cn('flex min-w-0 items-center', label === undefined ? 'gap-4 @max-2xl/stage:gap-3' : 'gap-2')}>
       <Avatar>
         <AvatarImage src={profile.avatar} alt="" />
         <AvatarFallback>{profile.name.slice(0, 1).toUpperCase()}</AvatarFallback>

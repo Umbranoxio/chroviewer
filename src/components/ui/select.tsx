@@ -37,7 +37,7 @@ const selectTriggerVariants = cva(
         default: 'h-9 text-sm',
         sm: 'h-8 bg-background/70 text-xs',
         difficulty:
-          'h-7 w-auto max-w-56 gap-1.5 border-transparent bg-difficulty-fill px-2.5 text-xs font-semibold text-foreground hover:bg-difficulty-fill-hover data-popup-open:bg-difficulty-fill-hover disabled:opacity-100 disabled:[&_[data-slot=select-icon]]:hidden [&_svg:not([class*=size-])]:size-3.5',
+          'h-5 w-auto max-w-56 gap-1 rounded-sm border-transparent bg-difficulty-fill/40 px-1.5 text-2xs font-semibold text-difficulty-text hover:bg-difficulty-fill/65 data-popup-open:bg-difficulty-fill/65 disabled:opacity-100 disabled:[&_[data-slot=select-icon]]:hidden [&_svg:not([class*=size-])]:size-3',
       },
     },
     defaultVariants: { size: 'default' },

@@ -26,6 +26,7 @@ const sharedCategories: SharedCategory[] = [
       ['previewHitLine', 'hl'],
       ['showHitboxes', 'hb'],
       ['noteScale', 'ns'],
+      ['jumpDistance', 'jd'],
       ['wallVisibility', 'wv'],
       ['previewNotesLookAtPlayer', 'lp'],
     ],

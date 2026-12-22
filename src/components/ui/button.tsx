@@ -14,6 +14,7 @@ const buttonVariants = cva(
         ghost: 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
         stage:
           'text-foreground/85 tabular-nums hover:bg-foreground/15 hover:text-foreground aria-pressed:bg-foreground/15 aria-pressed:text-foreground data-popup-open:bg-foreground/15',
+        'stage-quiet': 'text-foreground opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100',
         marker: 'bg-background/80 text-foreground hover:z-20 hover:bg-foreground hover:text-background',
         'marker-cluster': 'bg-foreground text-background hover:z-20',
         destructive: 'bg-destructive text-white hover:bg-destructive/85',

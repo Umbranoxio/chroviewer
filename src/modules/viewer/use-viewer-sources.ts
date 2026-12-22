@@ -1,5 +1,6 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
+import { useNavigate } from '@tanstack/react-router';
 import { Result } from 'better-result';
 
 import type { Replay } from '../../core/replay/types';
@@ -18,6 +19,7 @@ interface UseViewerSourcesOptions {
 }
 
 export function useViewerSources({ setError, setSettings, onClearViewer, onMapLoaded }: UseViewerSourcesOptions) {
+  const navigate = useNavigate({ from: '/' });
   const [sourceChoices, setSourceChoices] = useState<MapLookup[]>([]);
   const [liveDownloadProgress, setLiveDownloadProgress] = useState<DownloadProgress>(null);
   const liveMapCache = useRef(new LiveMapCache());
@@ -73,6 +75,7 @@ export function useViewerSources({ setError, setSettings, onClearViewer, onMapLo
       return liveMapCache.current.has(hash);
     },
     loadFiles(selectedFiles: File[]) {
+      void navigate({ to: '/', search: {}, replace: true });
       return files.loadFiles(selectedFiles, remote.resolveReplayMap);
     },
     loadLookup: remote.loadLookup,

@@ -34,6 +34,7 @@ export interface ViewerSourceLink {
 
 export interface ActiveSelection {
   data: MapRenderData;
+  jumpDistance: number;
   environmentId: string;
   mapEnvironmentId: string;
   replayEnvironmentId?: string;

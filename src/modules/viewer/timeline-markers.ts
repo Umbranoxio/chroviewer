@@ -54,7 +54,7 @@ export function buildTimelineMarkers(
     markers.push({
       id: `note-${String(index)}`,
       kind: note.eventType === 2 ? 'bad-cut' : 'miss',
-      time: note.time,
+      time: note.noteId.time,
     });
   }
   for (const [index, pause] of (replay?.pauses ?? []).entries()) {

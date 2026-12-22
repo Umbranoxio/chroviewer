@@ -292,7 +292,7 @@ export function useViewerFileSource({
         identity = { key: source.key, hash: source.hash };
       }
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-      if (replay !== null) pendingSharedViewRef.current = {};
+      pendingSharedViewRef.current = {};
       yield* Result.await(loadSourceFiles(requestId, sourceFiles, replay, { identity }));
       return Result.ok(undefined);
     });

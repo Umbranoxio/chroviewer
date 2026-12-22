@@ -14,6 +14,7 @@ export interface ViewerSettings {
   previewHitLine: boolean;
   showHitboxes: boolean;
   noteScale: number;
+  jumpDistance: number;
   wallVisibility: WallVisibility;
   previewNotesLookAtPlayer: boolean;
   renderScale: number;
@@ -212,6 +213,7 @@ export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
   previewHitLine: false,
   showHitboxes: false,
   noteScale: 1,
+  jumpDistance: 0,
   wallVisibility: 'all',
   previewNotesLookAtPlayer: false,
   renderScale: 1,
@@ -301,7 +303,8 @@ const viewerSettingsObjectSchema = z.object({
   previewHitNotes: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.previewHitNotes),
   previewHitLine: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.previewHitLine),
   showHitboxes: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.showHitboxes),
-  noteScale: numberSetting(DEFAULT_VIEWER_SETTINGS.noteScale, 0.25, 1),
+  noteScale: numberSetting(DEFAULT_VIEWER_SETTINGS.noteScale, 0.25, 2),
+  jumpDistance: numberSetting(DEFAULT_VIEWER_SETTINGS.jumpDistance, 0, 100),
   wallVisibility: z.catch(z.enum(['all', 'lanes', 'none']), DEFAULT_VIEWER_SETTINGS.wallVisibility),
   previewNotesLookAtPlayer: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.previewNotesLookAtPlayer),
   renderScale: numberSetting(DEFAULT_VIEWER_SETTINGS.renderScale, 0.5, 1.5),

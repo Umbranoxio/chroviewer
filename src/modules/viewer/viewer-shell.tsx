@@ -667,7 +667,12 @@ export function ViewerShell() {
               setError(t('errors.copyMapInfo'));
             }}
             onSelectDifficulty={(key) => {
-              const infoDifficulty = sources.rows.find((row) => row.key === key)?.infoDifficulty;
+              const row = sources.rows.find((candidate) => candidate.key === key);
+              if (row !== undefined && search.map === undefined) {
+                void session.openDifficulty(row);
+                return;
+              }
+              const infoDifficulty = row?.infoDifficulty;
               const selection = infoDifficulty === undefined ? undefined : difficultySearch(infoDifficulty);
               if (selection === undefined) return;
               void router.navigate({ to: '/', search: { ...search, ...selection }, resetScroll: false });
@@ -800,6 +805,7 @@ export function ViewerShell() {
           panel={dockPanel}
           settings={
             <SettingsPanel
+              defaultJumpDistance={session.defaultJumpDistance}
               environments={environmentCatalog}
               hasReplay={replay !== null}
               isMapPreview={session.selectedKey !== '' && replay === null}

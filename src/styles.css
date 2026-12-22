@@ -121,7 +121,7 @@
   --color-difficulty-expert: var(--difficulty-expert);
   --color-difficulty-expert-plus: var(--difficulty-expert-plus);
   --color-difficulty-fill: oklch(from var(--difficulty) 0.53 c h);
-  --color-difficulty-fill-hover: oklch(from var(--difficulty) 0.6 c h);
+  --color-difficulty-text: oklch(from var(--difficulty) 0.88 calc(c * 0.45) h);
   --color-swatch: var(--swatch-color);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);

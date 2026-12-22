@@ -17,12 +17,19 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 
 interface GeneralSettingsProps {
   active: boolean;
+  defaultJumpDistance?: number;
   settings: ViewerSettings;
   isMapPreview: boolean;
   onChange: (settings: ViewerSettings) => void;
 }
 
-export function GeneralSettings({ active, settings, isMapPreview, onChange }: GeneralSettingsProps) {
+export function GeneralSettings({
+  active,
+  defaultJumpDistance,
+  settings,
+  isMapPreview,
+  onChange,
+}: GeneralSettingsProps) {
   const format = useFormatter();
   const t = useTranslations('settings.general');
   const tc = useTranslations('common');
@@ -79,16 +86,37 @@ export function GeneralSettings({ active, settings, isMapPreview, onChange }: Ge
           label={t('noteSize')}
           value={settings.noteScale}
           minimum={0.25}
-          maximum={1}
+          maximum={2}
           step={0.05}
           display={(value) => format.number(value, 'percent', { maximumFractionDigits: 0 })}
           onChange={(noteScale) => {
             update('noteScale', noteScale);
           }}
         />
+        {defaultJumpDistance !== undefined && (
+          <SliderSetting
+            defaultValue={defaultJumpDistance}
+            id="settings-jump-distance"
+            label={t('jumpDistance')}
+            value={settings.jumpDistance > 0 ? settings.jumpDistance : defaultJumpDistance}
+            minimum={Math.min(8, Math.floor(defaultJumpDistance))}
+            maximum={Math.max(40, Math.ceil(defaultJumpDistance))}
+            step={0.1}
+            display={(value) =>
+              format.number(value, {
+                style: 'unit',
+                unit: 'meter',
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+              })
+            }
+            onChange={(jumpDistance) => {
+              update('jumpDistance', jumpDistance === defaultJumpDistance ? 0 : jumpDistance);
+            }}
+          />
+        )}
         <SettingsRow
           title={t('walls')}
-          description={t('wallsDescription')}
           control={
             <SegmentedControl
               label={t('walls')}
@@ -107,7 +135,6 @@ export function GeneralSettings({ active, settings, isMapPreview, onChange }: Ge
         <SwitchRow
           id="settings-hitboxes"
           title={t('hitboxes')}
-          description={t('hitboxesDescription')}
           checked={settings.showHitboxes}
           onCheckedChange={(showHitboxes) => {
             update('showHitboxes', showHitboxes);

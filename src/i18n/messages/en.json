@@ -113,7 +113,6 @@
       "hitNotes": "Hit notes",
       "hitNotesDescription": "Remove notes as they reach the hit plane",
       "hitboxes": "Note hitboxes",
-      "hitboxesDescription": "Outer box is good cuts only, inner box includes bad cuts",
       "hitsoundPreset": "Hitsounds",
       "interface": "Interface",
       "keepMapInfoVisible": "Keep map info visible",
@@ -137,8 +136,8 @@
       "removeHitsoundFile": "Remove {file}",
       "notesAndWalls": "Notes and walls",
       "noteSize": "Note size",
+      "jumpDistance": "Jump distance",
       "walls": "Walls",
-      "wallsDescription": "In lanes hides walls outside the playable area",
       "wallsAll": "All",
       "wallsLanes": "In lanes"
     },
