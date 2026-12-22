@@ -128,7 +128,9 @@ export function Timeline({
       onPointerDown={(event) => {
         const seconds = timeAt(event);
         setHover({ time: seconds, markers: [] });
-        if (interactive && event.button === 0) seek(seconds);
+        if (!interactive || event.button !== 0) return;
+        transport.hold();
+        seek(seconds);
       }}
       onPointerMove={(event) => {
         const seconds = timeAt(event);
@@ -141,11 +143,13 @@ export function Timeline({
       }}
       onPointerUp={(event) => {
         commitLoopEdit();
+        transport.release();
         if (event.pointerType !== 'mouse') setHover(null);
       }}
       onPointerCancel={() => {
         loopAnchorRef.current = null;
         setDraftLoop(null);
+        transport.release();
         setHover(null);
       }}
       onPointerLeave={() => {

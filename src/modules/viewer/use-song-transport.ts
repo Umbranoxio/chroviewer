@@ -59,6 +59,7 @@ interface UseSongTransportOptions {
 export function useSongTransport({ lightshowModeRef, settings, settingsRef }: UseSongTransportOptions) {
   const clockRef = useRef<SongClock | null>(null);
   const autoplayRef = useRef(false);
+  const heldRef = useRef(false);
   const loadGenerationRef = useRef(0);
   const [duration, setDuration] = useState(0);
   const [time] = useState(createTransportTime);
@@ -100,7 +101,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
       if (clock === null) return;
       const currentSettings = settingsRef.current;
       time.set(clock.currentTime());
-      setPlaying(clock.isPlaying());
+      setPlaying(heldRef.current || clock.isPlaying());
       setAudioBlocked(
         autoplayRef.current &&
           !currentSettings.masterMuted &&
@@ -151,6 +152,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
 
   function resetPlayback(nextDuration: number) {
     autoplayRef.current = false;
+    heldRef.current = false;
     setLoop(null);
     setLooping(false);
     setDuration(nextDuration);
@@ -195,6 +197,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     const clock = clockRef.current;
     if (clock === null) return undefined;
     autoplayRef.current = autoplay;
+    heldRef.current = false;
     if (clock.isPlaying()) return true;
     if (clock.currentTime() >= clock.duration) {
       clock.seek(0);
@@ -256,6 +259,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     if (clock.isPlaying()) clock.pause();
     hitsounds.suspend();
     autoplayRef.current = false;
+    heldRef.current = false;
     setAudioBlocked(false);
     setPlaying(false);
     return false;
@@ -274,7 +278,20 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
   function togglePlay() {
     const clock = clockRef.current;
     if (clock === null) return undefined;
-    return clock.isPlaying() ? pause() : play();
+    return heldRef.current || clock.isPlaying() ? pause() : play();
+  }
+
+  function hold() {
+    const clock = clockRef.current;
+    if (clock?.isPlaying() !== true) return;
+    clock.pause();
+    heldRef.current = true;
+  }
+
+  function release() {
+    if (!heldRef.current) return;
+    heldRef.current = false;
+    clockRef.current?.play();
   }
 
   function unlockHitsounds() {
@@ -333,6 +350,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     clockRef,
     duration,
     ended,
+    hold,
     load,
     loop,
     looping,
@@ -340,6 +358,7 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
     pause,
     play,
     playing,
+    release,
     seek,
     seekBeats,
     setBeatStepDenominator,
