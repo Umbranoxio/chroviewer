@@ -32,8 +32,7 @@ vec3 chroReflection(float mip) {
   #endif
   float sideGain = frontFacing ? 1.0 : 7.0 / 27.0;
   vec3 direction = frontFacing ? vReflectionDirection : -vReflectionDirection;
-  float reflectionMip = max(mip - 1.5, 2.1);
-  return textureCubeLodEXT(_ReflectionMap, direction, reflectionMip).rgb * sideGain;
+  return textureCubeLodEXT(_ReflectionMap, direction, mip).rgb * sideGain;
 }
 `;
 

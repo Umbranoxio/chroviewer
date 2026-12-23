@@ -176,7 +176,7 @@ void main() {
   #ifdef REFLECTIVE_SURFACE
   vec3 viewDirection = normalize(cameraPosition - vWorldPos);
   vec3 reflectionDirection = reflect(-viewDirection, vWorldNormal);
-  vReflectionDirection = vec3(-reflectionDirection.x, reflectionDirection.y, -reflectionDirection.z);
+  vReflectionDirection = vec3(reflectionDirection.xy, -reflectionDirection.z);
   vCameraDistance = distance(vWorldPos, cameraPosition);
   #ifdef REFLECTION_RIM
   vReflectionEdge = clamp(

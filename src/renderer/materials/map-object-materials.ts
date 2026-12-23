@@ -59,7 +59,7 @@ export function createNoteMaterial(fog: FogUniforms, color: Rgb, reflection: Tex
       }),
       _ReflectionMap: { value: reflection },
       _Color: { value: linearColor(color) },
-      _SurfaceGain: { value: 0.92 },
+      _SurfaceGain: { value: 1 },
       _EdgeStrength: { value: 2 },
       _EdgeBias: { value: -0.1 },
       _EdgeDistanceStart: { value: 5 },
