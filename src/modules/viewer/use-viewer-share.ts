@@ -20,6 +20,7 @@ interface UseViewerShareOptions {
   liveTarget?: LiveTarget;
   mapIdentity: MapIdentity | null;
   partyPlayerId?: string;
+  playbackRate: number;
   scoreId: string | null;
   scoreIdBL: string | null;
   selectedDifficulty?: InfoDifficulty;
@@ -36,6 +37,7 @@ export function useViewerShare({
   liveTarget,
   mapIdentity,
   partyPlayerId,
+  playbackRate,
   scoreId,
   scoreIdBL,
   selectedDifficulty,
@@ -49,6 +51,7 @@ export function useViewerShare({
   const timeline = useClipboardCopy(onCopyError);
   const [categories, setCategories] = useState<ShareSettingsCategory[]>([]);
   const [includeTimecode, setIncludeTimecode] = useState(true);
+  const [includeSpeed, setIncludeSpeed] = useState(true);
   const mapSelection = selectedDifficulty === undefined ? undefined : difficultySearch(selectedDifficulty);
   const source: ViewerShareSource | null =
     partyPlayerId !== undefined
@@ -80,6 +83,7 @@ export function useViewerShare({
       search: viewerSearchForShare(
         source,
         includeBeat ? quantizedBeatAt(seconds, songBpm, beatStep) : undefined,
+        includeSpeed && playbackRate !== 1 ? playbackRate : undefined,
         settingsForShareCategories(settings, selectedCategories),
         isForcedLightshowMode(lightshowMode) ? lightshowMode : undefined,
       ),
@@ -95,9 +99,12 @@ export function useViewerShare({
       const url = shareUrlFor([], true, time.get());
       if (url !== null) void timeline.copy(url);
     },
+    includeSpeed,
     includeTimecode,
+    playbackRate,
     previewUrl: source === null ? null : previewUrlFor(source),
     setCategories,
+    setIncludeSpeed,
     setIncludeTimecode,
     supportsSettings: source !== null && source.type !== 'party',
     supportsTime,

@@ -131,6 +131,7 @@ export function difficultySearch({ difficulty, characteristic }: InfoDifficulty)
 export function viewerSearchForShare(
   source: ViewerShareSource,
   beat: number | undefined,
+  speed: number | undefined,
   sharedSettings?: SharedViewerSettings,
   lightshow?: 'full-lightshow',
 ): ViewerSearch {
@@ -153,11 +154,12 @@ export function viewerSearchForShare(
       difficulty: source.difficulty,
       characteristic: source.characteristic,
       beat: sharedBeat,
+      speed,
       settings,
       lightshow,
     };
   }
-  if (source.type === 'replay') return { replayUrl: source.replayUrl, beat: sharedBeat, settings, lightshow };
-  if (source.type === 'score') return { scoreId: source.scoreId, beat: sharedBeat, settings, lightshow };
-  return { scoreIdBL: source.scoreId, beat: sharedBeat, settings, lightshow };
+  if (source.type === 'replay') return { replayUrl: source.replayUrl, beat: sharedBeat, speed, settings, lightshow };
+  if (source.type === 'score') return { scoreId: source.scoreId, beat: sharedBeat, speed, settings, lightshow };
+  return { scoreIdBL: source.scoreId, beat: sharedBeat, speed, settings, lightshow };
 }

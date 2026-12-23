@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { Result } from 'better-result';
 import { Check, Copy, Share2 } from 'lucide-react';
-import { useLocale, useTranslations } from 'use-intl';
+import { useFormatter, useLocale, useTranslations } from 'use-intl';
 
 import type { ShareSettingsCategory } from '../../core/share-link';
 import { formatDuration } from '../../i18n/formats';
@@ -26,6 +26,7 @@ interface SharePanelProps {
 export function SharePanel({ share, time, onCopyError }: SharePanelProps) {
   const [seconds] = useState(time.get);
   const { copied, copy } = useClipboardCopy(onCopyError);
+  const format = useFormatter();
   const locale = useLocale();
   const t = useTranslations('share');
   const tc = useTranslations('common');
@@ -74,6 +75,12 @@ export function SharePanel({ share, time, onCopyError }: SharePanelProps) {
         <label className="flex items-center justify-between gap-3 text-sm">
           {t('startAt', { time: formatDuration(seconds, locale) })}
           <Switch checked={share.includeTimecode} onCheckedChange={share.setIncludeTimecode} />
+        </label>
+      )}
+      {share.supportsTime && share.playbackRate !== 1 && (
+        <label className="flex items-center justify-between gap-3 text-sm">
+          {t('playAt', { speed: format.number(share.playbackRate, 'decimal') })}
+          <Switch checked={share.includeSpeed} onCheckedChange={share.setIncludeSpeed} />
         </label>
       )}
       {share.supportsSettings && (

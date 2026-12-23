@@ -188,6 +188,7 @@
     "copy": "Copy",
     "includeSettings": "Include my settings",
     "localFilesUnavailable": "Local files can't be shared as a link",
+    "playAt": "Play at {speed}x",
     "preview": "Link preview",
     "shareVia": "Share",
     "startAt": "Start at {time}"

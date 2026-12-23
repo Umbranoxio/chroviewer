@@ -474,6 +474,7 @@ export function ViewerShell() {
     liveTarget: liveTarget ?? undefined,
     mapIdentity: sources.mapIdentity,
     partyPlayerId: search.party,
+    playbackRate: transport.playbackRate,
     scoreId: sources.shareScoreId,
     scoreIdBL: sources.shareScoreIdBL,
     selectedDifficulty: mapSelectionRow?.infoDifficulty ?? session.selectedRow?.infoDifficulty,
