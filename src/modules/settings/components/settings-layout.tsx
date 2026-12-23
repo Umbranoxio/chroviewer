@@ -44,13 +44,7 @@ export function SettingsSection({ title, action, children }: SettingsSectionProp
 
 export function FoldedSettingsGroup({ children }: { children: ReactNode }) {
   return (
-    <div
-      className={cn(
-        'bg-card/40 border-border/60 min-w-0 overflow-clip rounded-xl border',
-        rowDividers,
-        hideWithoutRows,
-      )}
-    >
+    <div className={cn('bg-card/40 border-border/60 min-w-0 overflow-clip rounded-xl border', rowDividers)}>
       {children}
     </div>
   );
