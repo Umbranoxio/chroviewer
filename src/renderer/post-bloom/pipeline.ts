@@ -19,6 +19,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 
+import { ScreenGrab } from '../custom-sabers/screen-grab';
 import { AFTER_SCREEN_DISPLACEMENT_LAYER, SCREEN_DISPLACEMENT_LAYER } from '../mirror/planar-mirror';
 import { MULTISAMPLE_DEPTH_STENCIL_RESOLVE_OPTIONS } from '../platform';
 import { blueNoiseData } from './blue-noise';
@@ -97,6 +98,7 @@ export class PostBloomPipeline {
   private noiseFrame = 0;
   private screenDisplacementEnabled = true;
 
+  readonly screenGrab = new ScreenGrab();
   readonly screenDisplacementTexture = { value: this.screenDisplacementTarget.texture };
 
   private readonly prefilterUniforms = {
@@ -162,6 +164,7 @@ export class PostBloomPipeline {
     scene: Scene,
     camera: Camera,
     displacementRegion: { minX: number; minY: number; maxX: number; maxY: number } | null,
+    grabsScreen: boolean,
   ) {
     renderer.getDrawingBufferSize(this.drawingBufferSize);
     const width = Math.max(1, Math.floor(this.drawingBufferSize.x));
@@ -187,12 +190,15 @@ export class PostBloomPipeline {
       camera.layers.disable(AFTER_SCREEN_DISPLACEMENT_LAYER);
       renderer.setRenderTarget(target);
       renderer.clear(true, true, true);
+      if (grabsScreen) this.screenGrab.arm(width, height);
       renderer.render(scene, camera);
+      this.screenGrab.finishCapture();
       camera.layers.mask = layerMask;
     }
     renderer.setRenderTarget(this.sceneTarget);
     renderer.clear(true, true, true);
     renderer.render(scene, camera);
+    this.screenGrab.release();
 
     let source = this.sceneTarget;
     for (let index = 0; index < this.layout.levels.length; index++) {
@@ -240,6 +246,7 @@ export class PostBloomPipeline {
   dispose() {
     this.sceneTarget.dispose();
     this.screenDisplacementTarget.dispose();
+    this.screenGrab.dispose();
     for (const target of [...this.downs, ...this.ups]) target.dispose();
     this.noiseTexture.dispose();
     this.prefilterMaterial.dispose();

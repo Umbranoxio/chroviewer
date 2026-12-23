@@ -593,6 +593,9 @@ function applyExtensionPayload(
       break;
     case 'scoresaber.hsv-config':
       replay.hsvConfig = reader.raw(length);
+      break;
+    case 'scoresaber.custom-saber':
+      replay.customSaber = new TextDecoder().decode(reader.raw(length));
   }
 }
 

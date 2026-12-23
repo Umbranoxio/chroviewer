@@ -8,6 +8,7 @@ import { isBeatLeaderReplay } from '../../core/replay/parse-beatleader';
 import { applyLegacyScoreSaberMetadata, isScoreSaberReplay } from '../../core/replay/parse-scoresaber';
 import { replayMapHash, type Replay } from '../../core/replay/types';
 import { extractMapArchive } from '../../sources/archive';
+import type { ReplaySaber } from '../../sources/scoresaber/replay-saber';
 import { isViewerSourceEnabled } from '../../sources/source-config';
 import { SourceError, sourceError } from '../../sources/source-error';
 import type {
@@ -29,6 +30,7 @@ export interface LoadedSourceContext {
   scoreIdBL?: string;
   sourceLink?: ViewerSourceLink;
   player?: ScoreSaberReplayPlayer;
+  saber?: ReplaySaber | null;
 }
 
 interface UseViewerFileSourceOptions {
@@ -76,6 +78,7 @@ export function useViewerFileSource({
   const [shareScoreIdBL, setShareScoreIdBL] = useState<string | null>(null);
   const [sourceLink, setSourceLink] = useState<ViewerSourceLink | null>(null);
   const [replayPlayer, setReplayPlayer] = useState<ScoreSaberReplayPlayer | null>(null);
+  const [replaySaber, setReplaySaber] = useState<ReplaySaber | null>(null);
 
   function clearCover() {
     if (coverUrlRef.current !== null) URL.revokeObjectURL(coverUrlRef.current);
@@ -160,6 +163,7 @@ export function useViewerFileSource({
       ? { id: replay.metadata.player.id, name: replay.metadata.player.name, avatar: '', country: '' }
       : null;
     setReplayPlayer(context.player ?? fallbackPlayer);
+    setReplaySaber(context.saber ?? null);
     setMapIdentity(null);
     onClearViewer();
     clearCover();
@@ -215,6 +219,7 @@ export function useViewerFileSource({
     setShareScoreIdBL(null);
     setSourceLink(null);
     setReplayPlayer(null);
+    setReplaySaber(null);
     onClearViewer();
   }
 
@@ -320,6 +325,7 @@ export function useViewerFileSource({
     parseReplay,
     pendingSharedViewRef,
     replayPlayer,
+    replaySaber,
     replayRef,
     rows,
     shareScoreId,

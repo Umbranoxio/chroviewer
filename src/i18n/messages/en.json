@@ -182,7 +182,34 @@
     "resetSetting": "Reset {setting}",
     "search": "Search settings",
     "clearSearch": "Clear search",
-    "noResults": "No matching settings"
+    "noResults": "No matching settings",
+    "customSabers": {
+      "browse": "Browse ModelSaber",
+      "browserHint": "Pick a saber to use it here",
+      "browserTitle": "ModelSaber",
+      "defaultSaber": "Default",
+      "delete": "Delete {name}",
+      "loading": "Loading sabers...",
+      "next": "Next",
+      "noResults": "No sabers found",
+      "openWatch": "Saved in this browser. <link>Open ScoreSaber Watch</link> to use the sabers on your account",
+      "otherSaber": "Custom saber",
+      "page": "{page} of {pages}",
+      "playerSaber": "Player's saber",
+      "previous": "Previous",
+      "search": "Search sabers or creators",
+      "shown": "Saber shown",
+      "shownDescription": "Only changes what you see",
+      "signIn": "Saved in this browser. <link>Sign in to ScoreSaber</link> to use the sabers on your account",
+      "states": {
+        "CONVERTING": "Converting...",
+        "FAILED": "Couldn't convert this saber",
+        "QUEUED": "Waiting to convert..."
+      },
+      "tooLarge": "Sabers must be 30 MB or smaller",
+      "upload": "Upload .saber",
+      "uploading": "Adding saber..."
+    }
   },
   "share": {
     "copy": "Copy",
@@ -282,7 +309,8 @@
       "replayMapMismatch": "ScoreSaber replay map hash does not match its score metadata",
       "replayMissingHash": "ScoreSaber replay is missing a custom map hash",
       "selectReplayDifficulty": "Select the difficulty and characteristic recorded by the replay",
-      "sourceDisabled": "This source is not enabled on this ChroViewer deployment"
+      "sourceDisabled": "This source is not enabled on this ChroViewer deployment",
+      "customSaber": "Could not load the custom saber"
     },
     "map": {
       "copiedHash": "Copied map hash",

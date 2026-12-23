@@ -37,6 +37,7 @@ export interface ViewerSettings {
   overrideHsvProfile: boolean;
   preferReplayHsvProfile: boolean;
   hsvProfile: string;
+  customSaberId: string;
   showSabers: boolean;
   saberScale: number;
   saberBladeLength: number;
@@ -237,6 +238,7 @@ export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
   overrideHsvProfile: false,
   preferReplayHsvProfile: true,
   hsvProfile: '',
+  customSaberId: '',
   ...DEFAULT_REPLAY_SABER_SETTINGS,
   hitsounds: true,
   hitsoundPreset: 'default',
@@ -329,6 +331,7 @@ const viewerSettingsObjectSchema = z.object({
   overrideHsvProfile: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.overrideHsvProfile),
   preferReplayHsvProfile: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.preferReplayHsvProfile),
   hsvProfile: z.catch(z.string().check(z.maxLength(MAX_HSV_PROFILE_BYTES)), DEFAULT_VIEWER_SETTINGS.hsvProfile),
+  customSaberId: z.catch(z.union([z.enum(['', 'default']), z.uuid()]), ''),
   showSabers: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.showSabers),
   saberScale: numberSetting(DEFAULT_VIEWER_SETTINGS.saberScale, 0.25, 3),
   saberBladeLength: numberSetting(DEFAULT_VIEWER_SETTINGS.saberBladeLength, 0.1, 2),

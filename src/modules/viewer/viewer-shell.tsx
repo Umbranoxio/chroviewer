@@ -186,7 +186,7 @@ export function ViewerShell() {
       setLiveReplayRevision((revision) => revision + 1);
     },
     hasLiveMap: (hash) => sources.hasLiveMap(hash),
-    loadLiveReplay: (hash, replay) => sources.loadLiveReplay(hash, replay),
+    loadLiveReplay: (hash, replay, playerId) => sources.loadLiveReplay(hash, replay, playerId),
     selectedKey: session.selectedKey,
     target: liveTarget,
     transport,

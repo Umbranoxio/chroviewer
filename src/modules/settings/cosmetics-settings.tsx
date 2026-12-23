@@ -4,6 +4,7 @@ import { useFormatter, useTranslations } from 'use-intl';
 
 import { MAX_HSV_PROFILE_BYTES, parseHitScoreVisualizerProfile } from '../../core/replay/hit-score-visualizer-profile';
 import { DEFAULT_VIEWER_SETTINGS, type ReplaySaberSettings, type ViewerSettings } from '../../core/viewer-settings';
+import { CustomSaberSettings } from '../custom-sabers/custom-saber-settings';
 import { ColorPicker } from './components/color-picker';
 import {
   FoldedSettingsGroup,
@@ -148,6 +149,7 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
   const percent = (value: number) => format.number(value, 'percent', { maximumFractionDigits: 0 });
   const ofBlade = (value: number) => t('ofBlade', { value: percent(value) });
 
+  const usesDefaultSaber = settings.customSaberId === 'default';
   const saberSliders: SaberSlider[] = [
     { key: 'saberScale', minimum: 0.25, maximum: 3, step: 0.01, display: percent },
     { key: 'saberBladeLength', minimum: 0.1, maximum: 2, step: 0.01, display: centimeters },
@@ -289,10 +291,11 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
         title={tc('sabers')}
         control={
           <>
-            {sectionReset(
-              tc('sabers'),
-              saberSliders.map(({ key }) => key),
-            )}
+            {usesDefaultSaber &&
+              sectionReset(
+                tc('sabers'),
+                saberSliders.map(({ key }) => key),
+              )}
             <Switch
               aria-label={t('showSabers')}
               checked={settings.showSabers}
@@ -304,29 +307,48 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
         }
         {...sectionProps('sabers')}
       >
-        {saberSliders.map(slider)}
+        <CustomSaberSettings
+          value={settings.customSaberId}
+          onChange={(customSaberId) => {
+            update('customSaberId', customSaberId);
+          }}
+        />
+        {usesDefaultSaber ? (
+          saberSliders.map(slider)
+        ) : (
+          <SwitchRow
+            id="settings-saber-trails"
+            title={t('showSaberTrails')}
+            checked={settings.showSaberTrails}
+            onCheckedChange={(showSaberTrails) => {
+              update('showSaberTrails', showSaberTrails);
+            }}
+          />
+        )}
       </FoldedSettingsSection>
-      <FoldedSettingsSection
-        title={t('trail')}
-        control={
-          <>
-            {sectionReset(
-              t('trail'),
-              trailSliders.map(({ key }) => key),
-            )}
-            <Switch
-              aria-label={t('showSaberTrails')}
-              checked={settings.showSaberTrails}
-              onCheckedChange={(showSaberTrails) => {
-                update('showSaberTrails', showSaberTrails);
-              }}
-            />
-          </>
-        }
-        {...sectionProps('trails')}
-      >
-        {trailSliders.map(slider)}
-      </FoldedSettingsSection>
+      {usesDefaultSaber && (
+        <FoldedSettingsSection
+          title={t('trail')}
+          control={
+            <>
+              {sectionReset(
+                t('trail'),
+                trailSliders.map(({ key }) => key),
+              )}
+              <Switch
+                aria-label={t('showSaberTrails')}
+                checked={settings.showSaberTrails}
+                onCheckedChange={(showSaberTrails) => {
+                  update('showSaberTrails', showSaberTrails);
+                }}
+              />
+            </>
+          }
+          {...sectionProps('trails')}
+        >
+          {trailSliders.map(slider)}
+        </FoldedSettingsSection>
+      )}
       <FoldedSettingsSection
         title={t('alignment')}
         control={sectionReset(

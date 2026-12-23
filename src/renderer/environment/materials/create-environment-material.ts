@@ -1,28 +1,12 @@
 import {
   AddEquation,
-  AlwaysStencilFunc,
   BackSide,
   CustomBlending,
-  DecrementStencilOp,
-  DecrementWrapStencilOp,
   DoubleSide,
-  EqualStencilFunc,
   FrontSide,
-  GreaterEqualStencilFunc,
-  GreaterStencilFunc,
-  IncrementStencilOp,
-  IncrementWrapStencilOp,
-  InvertStencilOp,
-  KeepStencilOp,
-  LessEqualStencilFunc,
-  LessStencilFunc,
   MaxEquation,
   MeshBasicMaterial,
-  NeverStencilFunc,
-  NotEqualStencilFunc,
-  ReplaceStencilOp,
   ShaderMaterial,
-  ZeroStencilOp,
   type Material,
 } from 'three';
 
@@ -33,6 +17,7 @@ import {
   createRainMaterial,
 } from '../../materials/environment-effect-materials';
 import { createMirrorMaterial } from '../../materials/scene-materials';
+import { unityStencilFunc, unityStencilOp } from '../../materials/unity-stencil';
 import type { EnvironmentMaterialData } from '../types';
 import { createLightEnvironmentMaterial } from './light-environment-material';
 import { createLitEnvironmentMaterial } from './lit-environment-material';
@@ -234,46 +219,4 @@ export function createEnvironmentMaterial(
   }
   environmentMaterialFamilies.set(material, data.family);
   return { material, shader };
-}
-
-function unityStencilFunc(value: number) {
-  switch (value) {
-    case 1:
-      return NeverStencilFunc;
-    case 2:
-      return LessStencilFunc;
-    case 3:
-      return EqualStencilFunc;
-    case 4:
-      return LessEqualStencilFunc;
-    case 5:
-      return GreaterStencilFunc;
-    case 6:
-      return NotEqualStencilFunc;
-    case 7:
-      return GreaterEqualStencilFunc;
-    default:
-      return AlwaysStencilFunc;
-  }
-}
-
-function unityStencilOp(value: number) {
-  switch (value) {
-    case 1:
-      return ZeroStencilOp;
-    case 2:
-      return ReplaceStencilOp;
-    case 3:
-      return IncrementStencilOp;
-    case 4:
-      return DecrementStencilOp;
-    case 5:
-      return InvertStencilOp;
-    case 6:
-      return IncrementWrapStencilOp;
-    case 7:
-      return DecrementWrapStencilOp;
-    default:
-      return KeepStencilOp;
-  }
 }

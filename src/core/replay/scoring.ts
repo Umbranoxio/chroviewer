@@ -148,15 +148,27 @@ export function replayCutScore(note: ReplayNoteEvent): CutScore | undefined {
 }
 
 export function firstComboBreakTime(replay: Replay) {
-  let time: number | null = null;
-  for (const note of replay.notes) {
-    if (note.eventType !== 2 && note.eventType !== 3 && note.eventType !== 4) continue;
-    if (time === null || note.time < time) time = note.time;
-  }
-  for (const wall of replay.walls) {
-    if (time === null || wall.time < time) time = wall.time;
-  }
-  return time;
+  return comboBreakTimes(replay)[0] ?? null;
+}
+
+export function replaySaberEvents(replay: Replay, saberType: 0 | 1) {
+  return {
+    slice: replay.notes
+      .filter((note) => note.eventType === 1 && note.saberType === saberType)
+      .map((note) => note.time)
+      .sort((left, right) => left - right),
+    comboBreak: comboBreakTimes(replay),
+    multiplierUp: replay.multipliers
+      .filter((event, index) => event.multiplier > (replay.multipliers[index - 1]?.multiplier ?? 1))
+      .map((event) => event.time),
+  };
+}
+
+function comboBreakTimes(replay: Replay) {
+  return [
+    ...replay.notes.filter((note) => note.eventType >= 2 && note.eventType <= 4).map((note) => note.time),
+    ...replay.walls.map((wall) => wall.time),
+  ].sort((left, right) => left - right);
 }
 
 function buildReplayStateIndex(replay: Replay): ReplayStateIndex {

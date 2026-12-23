@@ -186,6 +186,7 @@ export interface Replay {
   pauses: ReplayPauseEvent[];
   walls: ReplayWallEvent[];
   hsvConfig?: Uint8Array;
+  customSaber?: string;
   legacyScoreSaber?: LegacyScoreSaberData;
 }
 

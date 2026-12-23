@@ -213,6 +213,7 @@ export function useViewerRemoteSource({
           identity: { key: map.key, hash: map.hash },
           scoreId: source.scoreId,
           player: source.player,
+          saber: source.saber,
         }),
       );
       return Result.ok(undefined);

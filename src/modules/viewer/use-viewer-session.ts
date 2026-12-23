@@ -46,6 +46,7 @@ interface ViewerSessionOptions {
     | 'audioDataRef'
     | 'pendingSharedViewRef'
     | 'replayRef'
+    | 'replaySaber'
     | 'rows'
     | 'scoreSaberLeaderboards'
     | 'beatLeaderLeaderboards'
@@ -88,6 +89,7 @@ export function useViewerSession({
     clockRef: transport.clockRef,
     lightshowModeRef,
     replayRef: sources.replayRef,
+    replaySaber: sources.replaySaber,
     settings,
     settingsRef,
     skipInitialMenuEnvironment,

@@ -20,6 +20,7 @@ import type {
   PlayerControllerGetPlayerScoresData,
   ScoreControllerGetScoreData,
 } from './generated/api-contracts';
+import { replaySaberSchema, type ReplaySaber } from './replay-saber';
 
 export const PPV3_REALM_ID = '2';
 
@@ -56,6 +57,7 @@ type LeaderboardDifficultyContract = Pick<
 >;
 
 interface ScoreContract {
+  saber?: ReplaySaber | null;
   leaderboard: {
     difficulty: Pick<ScoreControllerGetScoreData['leaderboard']['difficulty'], 'difficulty' | 'gameMode'>;
     map: Pick<ScoreControllerGetScoreData['leaderboard']['map'], 'hash'>;
@@ -90,6 +92,7 @@ const leaderboardDifficultiesSchema: z.ZodType<LeaderboardDifficultyContract[]> 
 );
 
 const scoreSchema: z.ZodType<ScoreContract> = z.object({
+  saber: replaySaberSchema.nullish(),
   leaderboard: z.object({
     difficulty: z.object({
       difficulty: z.int(),
@@ -339,6 +342,7 @@ function replayMetadata(score: ScoreContract, requestedScoreId: string) {
     hash: score.leaderboard.map.hash,
     difficulty: score.leaderboard.difficulty.difficulty,
     characteristic,
+    saber: score.saber ?? null,
     playerId: player.id,
     player: {
       id: player.id,

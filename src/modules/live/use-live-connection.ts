@@ -386,7 +386,7 @@ export function useLiveConnection(
       runtime.bufferedPackets = [];
 
       async function loadReplayMap() {
-        const result = await optionsRef.current.loadLiveReplay(hash, replay);
+        const result = await optionsRef.current.loadLiveReplay(hash, replay, activeTarget.playerId);
         if (disposed || runtime.replay !== replay) return;
         if (result.isErr()) {
           updateConnectionState('error');

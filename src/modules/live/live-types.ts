@@ -59,7 +59,7 @@ export interface LiveExperienceOptions {
   appendReplayHeightEvents: (events: ReplayHeightEvent[]) => void;
   appendReplayNoteEvents: (events: ReplayNoteEvent[]) => void;
   hasLiveMap: (hash: string) => boolean;
-  loadLiveReplay: (hash: string, replay: Replay) => Promise<SourceResult<void>>;
+  loadLiveReplay: (hash: string, replay: Replay, playerId: string) => Promise<SourceResult<void>>;
   selectedKey: string;
   target: LiveTarget | null;
   transport: LiveTransport;

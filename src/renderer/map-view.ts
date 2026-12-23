@@ -53,7 +53,7 @@ import { DEFAULT_QUALITY } from './quality';
 import type { RenderView } from './renderer-lifecycle';
 import { hudTextSyncing } from './replay/hud/primitives';
 import { ReplayOrthographicOverlay } from './replay/orthographic-overlay';
-import { ReplayView } from './replay/replay-view';
+import { ReplayView, type ShownCustomSaber } from './replay/replay-view';
 
 function fullscreenTriangle() {
   const geometry = new BufferGeometry();
@@ -64,6 +64,8 @@ function fullscreenTriangle() {
 function rgba([red, green, blue]: Rgb) {
   return [red, green, blue, 1];
 }
+
+const fullScreenRegion = { minX: 0, minY: 0, maxX: 1, maxY: 1 };
 
 export class MapView implements RenderView {
   private readonly scene = new Scene();
@@ -145,9 +147,15 @@ export class MapView implements RenderView {
     this.scene.add(this.mirror.mesh);
 
     this.scene.add(this.mapRoot);
-    this.replayView = new ReplayView(this.camera, fog, this.environmentLights.directionalLights, () => {
-      this.mirror.updateMaterials(this.scene);
-    });
+    this.replayView = new ReplayView(
+      this.camera,
+      fog,
+      this.environmentLights.directionalLights,
+      this.postBloom.screenGrab,
+      () => {
+        this.mirror.updateMaterials(this.scene);
+      },
+    );
     this.replayView.hudRoot.traverse((object) => {
       object.layers.set(MAIN_ONLY_LAYER);
     });
@@ -298,6 +306,10 @@ export class MapView implements RenderView {
   setReplayCameraSettings(settings: ReplayCameraSettings) {
     this.orthoViews = orthoCameras(settings).map(({ view }) => view);
     this.replayView.setCameraSettings(settings);
+  }
+
+  setCustomSaber(shown: ShownCustomSaber | null) {
+    this.replayView.setCustomSaber(shown);
   }
 
   setReplaySaberSettings(settings: ReplaySaberSettings) {
@@ -467,12 +479,9 @@ export class MapView implements RenderView {
       });
     }
     this.pipeline.render(renderer, this.camera, this.environmentLights.lightSegments);
-    this.postBloom.render(
-      renderer,
-      this.scene,
-      this.camera,
-      this.mapRoot.visible ? this.mapObjects.wallDisplacementRegion(this.camera) : null,
-    );
+    const { grabsScreen } = this.replayView;
+    const wallRegion = this.mapRoot.visible ? this.mapObjects.wallDisplacementRegion(this.camera) : null;
+    this.postBloom.render(renderer, this.scene, this.camera, grabsScreen ? fullScreenRegion : wallRegion, grabsScreen);
     if (this.orthoViews.length > 0 && this.replayView.hasReplay && !isForcedLightshowMode(this.lightshowMode)) {
       this.renderOrthographicOverlays(renderer, now);
     }
