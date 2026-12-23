@@ -127,7 +127,13 @@ export class MapView implements RenderView {
     this.scene.add(this.playerCameraRoot);
 
     const fog = this.pipeline.fogUniforms;
-    this.mapObjects = new MapObjectRenderer(this.mapRoot, fog, this.postBloom.screenDisplacementTexture, this.camera);
+    this.mapObjects = new MapObjectRenderer(
+      this.mapRoot,
+      fog,
+      this.postBloom.screenDisplacementTexture,
+      this.camera,
+      quality.noteReflectionQuality,
+    );
 
     this.skybox.frustumCulled = false;
     this.skybox.renderOrder = -1000;
@@ -450,6 +456,7 @@ export class MapView implements RenderView {
   render(renderer: WebGLRenderer, beat = this.beatSource()) {
     const now = this.environment === null && this.data === null ? 0 : beat;
     this.update(now);
+    this.mapObjects.noteReflection.render(renderer);
     this.scene.updateMatrixWorld();
     if (this.environment?.applyConstraints() === true) this.scene.updateMatrixWorld();
     this.environment?.syncInstancedMeshes();
@@ -529,6 +536,7 @@ export class MapView implements RenderView {
 
   contextRestored() {
     this.pipeline.invalidate();
+    this.mapObjects.noteReflection.invalidate();
   }
 
   setSize(width: number, height: number) {

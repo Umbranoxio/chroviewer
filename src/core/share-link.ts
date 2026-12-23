@@ -36,6 +36,7 @@ const sharedCategories: SharedCategory[] = [
     code: 'q',
     settings: [
       ['graphicsQuality', 'gq'],
+      ['noteReflectionQuality', 'nq'],
       ['screenDisplacementEffects', 'sd'],
       ['renderScale', 'rs'],
       ['staticLights', 'sl'],

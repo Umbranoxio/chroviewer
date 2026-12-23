@@ -68,7 +68,7 @@ export function useViewerRenderer({
         setEnvironmentLoading(false);
       };
       const view = new MapView(
-        { mirrorQuality: settings.graphicsQuality },
+        { mirrorQuality: settings.graphicsQuality, noteReflectionQuality: settings.noteReflectionQuality },
         finishInitialEnvironmentLoad,
         (index) => orthoOverlaysRef.current[index] ?? null,
       );
@@ -134,7 +134,7 @@ export function useViewerRenderer({
       cleanup?.();
       cleanup = null;
     };
-  }, [settings.graphicsQuality]);
+  }, [settings.graphicsQuality, settings.noteReflectionQuality]);
 
   return { canvasRef, environmentLoading, orthoOverlaysRef, viewerReady, viewerRef };
 }

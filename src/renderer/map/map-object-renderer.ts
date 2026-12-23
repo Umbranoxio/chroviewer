@@ -67,7 +67,7 @@ import {
 import { linearColor, shaderColorUniform, shaderNumberUniform, shaderUniformValue } from '../materials/shared';
 import { AFTER_SCREEN_DISPLACEMENT_LAYER, SCREEN_DISPLACEMENT_LAYER } from '../mirror/planar-mirror';
 import { NoteLookRotation } from '../note-look-rotation';
-import { createNoteReflection } from '../note-reflection';
+import { NoteReflection } from '../note-reflection';
 import {
   arcCrossedStripGeometry,
   arrowGeometry,
@@ -79,6 +79,7 @@ import {
   wallCoreGeometry,
   wallFrameGeometry,
 } from '../object-geometry';
+import type { NoteReflectionQuality } from '../quality';
 import type { ReplayView } from '../replay/replay-view';
 import { wallTransform } from '../wall-transform';
 import { ActiveWindowIndex } from './active-window-index';
@@ -143,7 +144,7 @@ function createWindowIndex(
 export class MapObjectRenderer {
   private readonly hitLine = new Mesh(new PlaneGeometry(2.5, 0.025), createHitLineMaterial());
   private readonly hitboxes = new NoteHitboxes();
-  private readonly noteReflection = createNoteReflection();
+  readonly noteReflection: NoteReflection;
   private readonly sliderMistNoise = new TextureLoader().load(
     `${import.meta.env.BASE_URL}textures/slider-mist-noise.png`,
   );
@@ -218,7 +219,9 @@ export class MapObjectRenderer {
     private readonly fog: FogUniforms,
     private readonly screenDisplacementTexture: { value: Texture },
     private readonly camera: Camera,
+    noteReflectionQuality: NoteReflectionQuality,
   ) {
+    this.noteReflection = new NoteReflection(noteReflectionQuality);
     this.sliderMistNoise.wrapS = RepeatWrapping;
     this.sliderMistNoise.wrapT = RepeatWrapping;
     this.obstacleDisplacementNoise.wrapS = RepeatWrapping;
@@ -235,8 +238,8 @@ export class MapObjectRenderer {
     this.colors = colors;
     const arcColors: Rgb[] = [colors.leftNote, colors.rightNote];
     const noteMaterials = [
-      createNoteMaterial(this.fog, colors.leftNote, this.noteReflection),
-      createNoteMaterial(this.fog, colors.rightNote, this.noteReflection),
+      createNoteMaterial(this.fog, colors.leftNote, this.noteReflection.texture),
+      createNoteMaterial(this.fog, colors.rightNote, this.noteReflection.texture),
     ];
     const directionalMaterials = [createDirectionalMaterial(this.fog), createDirectionalMaterial(this.fog)];
     const usesDecorativeArrows = data.notes.some((note) => note.noodle !== undefined && !note.interactable);
@@ -248,7 +251,7 @@ export class MapObjectRenderer {
       ? [createDecorativeArrowGlowMaterial(this.fog), createDecorativeArrowGlowMaterial(this.fog)]
       : [];
     const circleGlowMaterials = [createCircleGlowMaterial(this.fog), createCircleGlowMaterial(this.fog)];
-    const bombMaterial = createBombMaterial(this.fog, this.noteReflection);
+    const bombMaterial = createBombMaterial(this.fog, this.noteReflection.texture);
     const wallCoreLowMaterial = createObstacleMaterial(this.fog, colors.obstacle);
     const wallCoreHighMaterial = createObstacleDisplacementMaterial(
       this.fog,

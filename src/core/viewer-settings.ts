@@ -9,6 +9,7 @@ import type { ReplayMetadata } from './replay/types';
 
 export interface ViewerSettings {
   graphicsQuality: 'none' | 'low' | 'medium' | 'high';
+  noteReflectionQuality: 'low' | 'medium' | 'high';
   screenDisplacementEffects: boolean;
   previewHitNotes: boolean;
   previewHitLine: boolean;
@@ -208,6 +209,7 @@ export const DEFAULT_REPLAY_SABER_SETTINGS: ReplaySaberSettings = {
 
 export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
   graphicsQuality: 'high',
+  noteReflectionQuality: 'medium',
   screenDisplacementEffects: true,
   previewHitNotes: true,
   previewHitLine: false,
@@ -299,6 +301,7 @@ const hitsoundPresetSchema = z.enum([
 
 const viewerSettingsObjectSchema = z.object({
   graphicsQuality: z.catch(z.enum(['none', 'low', 'medium', 'high']), DEFAULT_VIEWER_SETTINGS.graphicsQuality),
+  noteReflectionQuality: z.catch(z.enum(['low', 'medium', 'high']), DEFAULT_VIEWER_SETTINGS.noteReflectionQuality),
   screenDisplacementEffects: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.screenDisplacementEffects),
   previewHitNotes: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.previewHitNotes),
   previewHitLine: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.previewHitLine),

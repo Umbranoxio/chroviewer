@@ -27,6 +27,12 @@ export function GraphicsSettings({ settings, onChange }: GraphicsSettingsProps) 
     { value: 'none', label: tc('off') },
   ];
 
+  const noteReflectionQualityItems: { value: ViewerSettings['noteReflectionQuality']; label: string }[] = [
+    { value: 'high', label: t('high') },
+    { value: 'medium', label: t('medium') },
+    { value: 'low', label: t('low') },
+  ];
+
   return (
     <div className="flex flex-col gap-6">
       <SettingsSection title={t('quality')}>
@@ -60,6 +66,32 @@ export function GraphicsSettings({ settings, onChange }: GraphicsSettingsProps) 
               <SelectContent>
                 <SelectGroup>
                   {graphicsQualityItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          }
+        />
+        <SettingsRow
+          title={t('noteReflections')}
+          htmlFor="settings-note-reflections"
+          control={
+            <Select
+              items={noteReflectionQualityItems}
+              value={settings.noteReflectionQuality}
+              onValueChange={(value) => {
+                if (value !== null) update('noteReflectionQuality', value);
+              }}
+            >
+              <SelectTrigger id="settings-note-reflections" className="w-28">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {noteReflectionQualityItems.map((item) => (
                     <SelectItem key={item.value} value={item.value}>
                       {item.label}
                     </SelectItem>
