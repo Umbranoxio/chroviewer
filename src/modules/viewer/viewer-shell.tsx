@@ -855,7 +855,7 @@ export function ViewerShell() {
           panel={clip.exporting ? null : dockPanel}
           settings={
             <SettingsPanel
-              defaultJumpDistance={session.defaultJumpDistance}
+              defaultJump={session.defaultJump}
               environments={environmentCatalog}
               hasReplay={replay !== null}
               isMapPreview={session.selectedKey !== '' && replay === null}

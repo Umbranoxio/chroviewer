@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 
+import type { SpawnState } from '../../core/spawn/variable-njs';
 import type { ViewerSettings } from '../../core/viewer-settings';
 import { CameraSettings } from './camera-settings';
 import { SettingsSearchContext } from './components/settings-layout';
@@ -18,7 +19,7 @@ export type SettingsTab = 'general' | 'graphics' | 'camera' | 'cosmetics';
 const settingsTabs: SettingsTab[] = ['general', 'graphics', 'camera', 'cosmetics'];
 
 interface SettingsPanelProps {
-  defaultJumpDistance?: number;
+  defaultJump?: SpawnState;
   environments: readonly { id: string; title: string }[];
   hasReplay: boolean;
   isMapPreview: boolean;
@@ -29,7 +30,7 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({
-  defaultJumpDistance,
+  defaultJump,
   environments,
   hasReplay,
   isMapPreview,
@@ -47,7 +48,7 @@ export function SettingsPanel({
     general: (
       <GeneralSettings
         active={searching || tab === 'general'}
-        defaultJumpDistance={defaultJumpDistance}
+        defaultJump={defaultJump}
         settings={settings}
         isMapPreview={isMapPreview}
         onChange={onChange}

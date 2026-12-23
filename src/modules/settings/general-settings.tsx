@@ -1,5 +1,6 @@
 import { useFormatter, useTranslations } from 'use-intl';
 
+import type { SpawnState } from '../../core/spawn/variable-njs';
 import {
   DEFAULT_VIEWER_SETTINGS,
   MAX_AUDIO_OFFSET_MS,
@@ -17,19 +18,13 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 
 interface GeneralSettingsProps {
   active: boolean;
-  defaultJumpDistance?: number;
+  defaultJump?: SpawnState;
   settings: ViewerSettings;
   isMapPreview: boolean;
   onChange: (settings: ViewerSettings) => void;
 }
 
-export function GeneralSettings({
-  active,
-  defaultJumpDistance,
-  settings,
-  isMapPreview,
-  onChange,
-}: GeneralSettingsProps) {
+export function GeneralSettings({ active, defaultJump, settings, isMapPreview, onChange }: GeneralSettingsProps) {
   const format = useFormatter();
   const t = useTranslations('settings.general');
   const tc = useTranslations('common');
@@ -93,25 +88,25 @@ export function GeneralSettings({
             update('noteScale', noteScale);
           }}
         />
-        {defaultJumpDistance !== undefined && (
+        {defaultJump !== undefined && (
           <SliderSetting
-            defaultValue={defaultJumpDistance}
+            defaultValue={defaultJump.jumpDistance}
             id="settings-jump-distance"
             label={t('jumpDistance')}
-            value={settings.jumpDistance > 0 ? settings.jumpDistance : defaultJumpDistance}
-            minimum={Math.min(8, Math.floor(defaultJumpDistance))}
-            maximum={Math.max(40, Math.ceil(defaultJumpDistance))}
+            value={settings.jumpDistance > 0 ? settings.jumpDistance : defaultJump.jumpDistance}
+            minimum={Math.min(8, Math.floor(defaultJump.jumpDistance))}
+            maximum={Math.max(40, Math.ceil(defaultJump.jumpDistance))}
             step={0.1}
             display={(value) =>
-              format.number(value, {
-                style: 'unit',
-                unit: 'meter',
-                minimumFractionDigits: 1,
-                maximumFractionDigits: 1,
-              })
+              `${format.number(value, 'decimal')} · ${t('milliseconds', {
+                value: format.number((value * 500) / defaultJump.noteJumpSpeed, {
+                  maximumFractionDigits: 0,
+                  useGrouping: false,
+                }),
+              })}`
             }
             onChange={(jumpDistance) => {
-              update('jumpDistance', jumpDistance === defaultJumpDistance ? 0 : jumpDistance);
+              update('jumpDistance', jumpDistance === defaultJump.jumpDistance ? 0 : jumpDistance);
             }}
           />
         )}

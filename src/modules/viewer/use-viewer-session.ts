@@ -481,7 +481,7 @@ export function useViewerSession({
     disabled: row.difficulty === undefined || (sources.replayRef.current !== null && row.replayMatch !== true),
     difficulty: row.infoDifficulty?.difficulty ?? '',
   }));
-  const defaultJumpDistance =
+  const defaultJump =
     selectedInfo === undefined
       ? undefined
       : createSpawnProvider(
@@ -490,7 +490,7 @@ export function useViewerSession({
           selectedInfo.noteStartBeatOffset,
           sources.songBpm,
           sources.replayRef.current?.metadata.jumpDistance,
-        ).stateAt(0).jumpDistance;
+        ).stateAt(0);
   const selectedGameMode =
     selectedInfo === undefined
       ? null
@@ -523,7 +523,7 @@ export function useViewerSession({
     changeLightshowMode,
     clearMapSelection,
     clearViewer,
-    defaultJumpDistance,
+    defaultJump,
     difficultyOptions,
     difficultyLoading,
     environmentLoading,
