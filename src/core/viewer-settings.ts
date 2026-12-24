@@ -19,6 +19,8 @@ export interface ViewerSettings {
   wallVisibility: WallVisibility;
   previewNotesLookAtPlayer: boolean;
   renderScale: number;
+  fpsCap: number;
+  showFps: boolean;
   staticLights: boolean;
   preferReplayColors: boolean;
   preferReplayEnvironment: boolean;
@@ -220,6 +222,8 @@ export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
   wallVisibility: 'all',
   previewNotesLookAtPlayer: false,
   renderScale: 1,
+  fpsCap: 0,
+  showFps: false,
   staticLights: false,
   preferReplayColors: true,
   preferReplayEnvironment: true,
@@ -313,6 +317,8 @@ const viewerSettingsObjectSchema = z.object({
   wallVisibility: z.catch(z.enum(['all', 'lanes', 'none']), DEFAULT_VIEWER_SETTINGS.wallVisibility),
   previewNotesLookAtPlayer: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.previewNotesLookAtPlayer),
   renderScale: numberSetting(DEFAULT_VIEWER_SETTINGS.renderScale, 0.5, 1.5),
+  fpsCap: integerSetting(DEFAULT_VIEWER_SETTINGS.fpsCap, 0, 1000),
+  showFps: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.showFps),
   staticLights: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.staticLights),
   preferReplayColors: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.preferReplayColors),
   preferReplayEnvironment: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.preferReplayEnvironment),

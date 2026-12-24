@@ -13,8 +13,9 @@ interface SliderSettingProps {
   minimum: number;
   maximum: number;
   step: number;
+  ticks?: number;
   display: (value: number) => string;
-  onChange: (value: number) => void;
+  onChange: (value: number, details?: { reason: string }) => void;
 }
 
 export function SliderSetting({
@@ -26,6 +27,7 @@ export function SliderSetting({
   minimum,
   maximum,
   step,
+  ticks,
   display,
   onChange,
 }: SliderSettingProps) {
@@ -51,7 +53,22 @@ export function SliderSetting({
         </>
       }
     >
-      <Slider id={id} min={minimum} max={maximum} step={step} value={value} onValueChange={onChange} />
+      <Slider
+        id={id}
+        min={minimum}
+        max={maximum}
+        step={step}
+        value={value}
+        aria-valuetext={display(value)}
+        onValueChange={onChange}
+      />
+      {ticks !== undefined && (
+        <div className="-mt-1.5 flex justify-between px-2" aria-hidden="true">
+          {Array.from({ length: ticks }, (_, index) => (
+            <span key={index} className="bg-foreground/25 h-1 w-px" />
+          ))}
+        </div>
+      )}
     </SettingsRow>
   );
 }

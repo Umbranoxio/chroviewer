@@ -8,7 +8,6 @@ import {
   ShaderMaterial,
   TextureLoader,
   Vector3,
-  Vector4,
   type BufferGeometry,
   type Camera,
   type Group,
@@ -81,6 +80,7 @@ import {
 } from '../object-geometry';
 import type { NoteReflectionQuality } from '../quality';
 import type { ReplayView } from '../replay/replay-view';
+import { fillScreenRegion, includeBoxInScreenRegion, resetScreenRegion } from '../screen-region';
 import { wallTransform } from '../wall-transform';
 import { ActiveWindowIndex } from './active-window-index';
 import { InstancedGroup } from './instanced-group';
@@ -175,7 +175,6 @@ export class MapObjectRenderer {
   private readonly wallEdgeScale: [number, number, number] = [1, 1, 1];
   private readonly displacementViewProjection = new Matrix4();
   private readonly displacementClip = new Matrix4();
-  private readonly displacementCorner = new Vector4();
   private readonly displacementRegion = { minX: 0, minY: 0, maxX: 1, maxY: 1 };
   private readonly noteLookStates = new Map<NoteInstance, NoteLookState>();
 
@@ -442,8 +441,7 @@ export class MapObjectRenderer {
     const material = this.wallCoreHighMaterial;
     if (walls === null || material === null || walls.mesh.material !== material || walls.mesh.count === 0) return null;
     const region = this.displacementRegion;
-    region.minX = region.minY = Number.POSITIVE_INFINITY;
-    region.maxX = region.maxY = Number.NEGATIVE_INFINITY;
+    resetScreenRegion(region);
     const strength = shaderNumberUniform(material, '_WallDisplacementStrength') ?? 0;
     const tintToWhite = shaderNumberUniform(material, '_WallTintToWhite') ?? 0;
     const alphas = walls.mesh.geometry.getAttribute('instanceColorAlpha');
@@ -455,45 +453,16 @@ export class MapObjectRenderer {
       camera.projectionMatrix,
       camera.matrixWorldInverse,
     );
-    const corner = this.displacementCorner;
     for (let index = 0; index < walls.mesh.count; index++) {
       const clip = walls.mesh.getMatrixAt(index, this.displacementClip);
       clip.premultiply(walls.mesh.matrixWorld).premultiply(viewProjection);
-      let minW = Number.POSITIVE_INFINITY;
-      let minX = Number.POSITIVE_INFINITY;
-      let minY = Number.POSITIVE_INFINITY;
-      let maxX = Number.NEGATIVE_INFINITY;
-      let maxY = Number.NEGATIVE_INFINITY;
-      for (let cornerIndex = 0; cornerIndex < 8; cornerIndex++) {
-        corner
-          .set(
-            cornerIndex & 1 ? bounds.max.x : bounds.min.x,
-            cornerIndex & 2 ? bounds.max.y : bounds.min.y,
-            cornerIndex & 4 ? bounds.max.z : bounds.min.z,
-            1,
-          )
-          .applyMatrix4(clip);
-        if (!(corner.w > 0)) return this.fullDisplacementRegion();
-        minW = Math.min(minW, corner.w);
-        minX = Math.min(minX, corner.x / corner.w);
-        minY = Math.min(minY, corner.y / corner.w);
-        maxX = Math.max(maxX, corner.x / corner.w);
-        maxY = Math.max(maxY, corner.y / corner.w);
-      }
       const alpha = alphas.getX(index);
-      const reach = (0.5 * strength * Math.abs(alpha + (1 - alpha) * tintToWhite)) / minW;
-      region.minX = Math.min(region.minX, minX * 0.5 + 0.5 - reach);
-      region.minY = Math.min(region.minY, minY * 0.5 + 0.5 - reach);
-      region.maxX = Math.max(region.maxX, maxX * 0.5 + 0.5 + reach);
-      region.maxY = Math.max(region.maxY, maxY * 0.5 + 0.5 + reach);
+      const reach = 0.5 * strength * Math.abs(alpha + (1 - alpha) * tintToWhite);
+      if (!includeBoxInScreenRegion(region, bounds, clip, reach)) {
+        fillScreenRegion(region);
+        return region;
+      }
     }
-    return region;
-  }
-
-  private fullDisplacementRegion() {
-    const region = this.displacementRegion;
-    region.minX = region.minY = 0;
-    region.maxX = region.maxY = 1;
     return region;
   }
 

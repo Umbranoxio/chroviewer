@@ -12,16 +12,33 @@ export function sampleReplayFrames(frames: ReplayPose[], time: number): ReplayFr
   if (first === undefined || last === undefined) return null;
   if (time < first.time) return { from: first, to: first, amount: 0 };
   if (time >= last.time) return { from: last, to: last, amount: 0 };
-  let low = 0;
-  let high = frames.length - 1;
-  while (low + 1 < high) {
-    const middle = Math.floor((low + high) / 2);
-    const frame = frames[middle];
-    if (frame !== undefined && frame.time <= time) low = middle;
-    else high = middle;
-  }
-  const from = frames[low] ?? first;
-  const to = frames[high] ?? last;
+  const index = lastFrameIndex(frames, time);
+  const from = frames[index] ?? first;
+  const to = frames[index + 1] ?? last;
   const duration = to.time - from.time;
   return { from, to, amount: duration <= 0 ? 0 : (time - from.time) / duration };
+}
+
+export function replayFpsAt(frames: ReplayPose[], time: number) {
+  let total = 0;
+  let count = 0;
+  for (let index = lastFrameIndex(frames, time); index >= 0; index--) {
+    const frame = frames[index];
+    if (frame === undefined || frame.time <= time - 1) break;
+    if (frame.fps <= 0) continue;
+    total += frame.fps;
+    count++;
+  }
+  return count === 0 ? null : Math.round(total / count);
+}
+
+function lastFrameIndex(frames: ReplayPose[], time: number) {
+  let low = 0;
+  let high = frames.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if ((frames[middle]?.time ?? Number.POSITIVE_INFINITY) <= time) low = middle + 1;
+    else high = middle;
+  }
+  return low - 1;
 }

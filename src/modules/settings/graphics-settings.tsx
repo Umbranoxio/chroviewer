@@ -3,6 +3,7 @@ import { useFormatter, useTranslations } from 'use-intl';
 import { DEFAULT_VIEWER_SETTINGS, type ViewerSettings } from '../../core/viewer-settings';
 import { SettingsRow, SettingsSection, SwitchRow } from './components/settings-layout';
 import { SliderSetting } from './components/slider-setting';
+import { FPS_CAP_STOPS, fpsCapAt, fpsCapPosition, steppedFpsCap, UNLIMITED_FPS_POSITION } from './fps-cap';
 
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
@@ -107,6 +108,34 @@ export function GraphicsSettings({ settings, onChange }: GraphicsSettingsProps) 
           checked={settings.screenDisplacementEffects}
           onCheckedChange={(screenDisplacementEffects) => {
             update('screenDisplacementEffects', screenDisplacementEffects);
+          }}
+        />
+      </SettingsSection>
+      <SettingsSection title={t('frameRate')}>
+        <SliderSetting
+          defaultValue={UNLIMITED_FPS_POSITION}
+          id="settings-fps-cap"
+          label={t('fpsCap')}
+          description={t('fpsCapDescription')}
+          value={fpsCapPosition(settings.fpsCap)}
+          minimum={0}
+          maximum={UNLIMITED_FPS_POSITION}
+          step={0.01}
+          ticks={FPS_CAP_STOPS.length}
+          display={() => (settings.fpsCap === 0 ? t('unlimited') : t('fps', { value: settings.fpsCap }))}
+          onChange={(position, details) => {
+            update(
+              'fpsCap',
+              details?.reason === 'keyboard' ? steppedFpsCap(settings.fpsCap, position) : fpsCapAt(position),
+            );
+          }}
+        />
+        <SwitchRow
+          id="settings-show-fps"
+          title={t('fpsCounter')}
+          checked={settings.showFps}
+          onCheckedChange={(showFps) => {
+            update('showFps', showFps);
           }}
         />
       </SettingsSection>

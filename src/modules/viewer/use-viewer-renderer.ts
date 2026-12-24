@@ -95,6 +95,7 @@ export function useViewerRenderer({
       const lifecycle = new RendererLifecycle();
       lifecycle.attach(canvas);
       lifecycle.setRenderScale(settings.renderScale);
+      lifecycle.setFpsCap(settingsRef.current.fpsCap);
       const finishInitialEnvironmentLoad = () => {
         if (initialEnvironmentLoadedRef.current) return;
         initialEnvironmentLoadedRef.current = true;

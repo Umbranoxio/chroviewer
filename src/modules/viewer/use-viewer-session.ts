@@ -105,6 +105,10 @@ export function useViewerSession({
   }, [settings.renderScale]);
 
   useEffect(() => {
+    viewerRef.current?.lifecycle.setFpsCap(settings.fpsCap);
+  }, [settings.fpsCap]);
+
+  useEffect(() => {
     viewerRef.current?.view.setScreenDisplacementEffects(settings.screenDisplacementEffects);
   }, [settings.screenDisplacementEffects]);
 

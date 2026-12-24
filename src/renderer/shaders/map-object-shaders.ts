@@ -320,15 +320,29 @@ varying vec3 vWorldNormal;
 varying vec3 vCutoutPos;
 varying float vColorAlpha;
 varying vec4 vScreenPos;
-#ifdef USE_INSTANCING_COLOR
-varying vec3 vInstanceColor;
-#endif
+varying vec3 vTintColor;
+varying vec3 vAddColor;
+uniform vec3 _Color;
+uniform float _WallTintToWhite;
+uniform float _WallAddColorMultiplier;
 varying float vDissolve;
 #ifdef USE_INSTANCING
 attribute float instanceDissolve;
 attribute float instanceCutoutSeed;
 #endif
 ${NOODLE_CUTOUT_OFFSET_VERT_CHUNK}
+vec3 wallSrgbToLinear(vec3 color) {
+  vec3 linear = pow((color + 0.055) / 1.055, vec3(2.4));
+  vec3 toe = color / 12.92;
+  return mix(linear, toe, 1.0 - step(vec3(0.04045), color));
+}
+
+vec3 wallLinearToSrgb(vec3 color) {
+  vec3 srgb = 1.055 * pow(color, vec3(1.0 / 2.4)) - 0.055;
+  vec3 toe = color * 12.92;
+  return mix(srgb, toe, 1.0 - step(vec3(0.0031308), color));
+}
+
 void main() {
   vDissolve = 1.0;
   vec4 localPos = vec4(position, 1.0);
@@ -346,9 +360,13 @@ void main() {
   vColorAlpha = instanceColorAlpha;
   uvScale = instanceUvScale;
   #endif
+  vec3 color = _Color;
   #ifdef USE_INSTANCING_COLOR
-  vInstanceColor = instanceColor;
+  color = instanceColor;
   #endif
+  vec3 obstacleColor = wallLinearToSrgb(color);
+  vTintColor = wallSrgbToLinear(mix(obstacleColor, vec3(1.0), _WallTintToWhite));
+  vAddColor = wallSrgbToLinear(obstacleColor * _WallAddColorMultiplier);
 
   vec3 uvTangent = tangent.xyz;
   vec3 uvBitangent = cross(uvTangent, normal);
@@ -369,7 +387,6 @@ uniform float _WallDisplacementStrength;
 uniform float _WallDisplacementAlpha;
 uniform float _WallViewAngleDistortionParam;
 uniform float _WallTintToWhite;
-uniform float _WallAddColorMultiplier;
 uniform float _FogStartOffset;
 uniform float _FogScale;
 varying vec2 vDisplacementUv;
@@ -377,21 +394,10 @@ varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
 varying float vColorAlpha;
 varying vec4 vScreenPos;
-${BASE_COLOR_CHUNK}
+varying vec3 vTintColor;
+varying vec3 vAddColor;
 ${FOG_CHUNK}
 ${NOODLE_DISSOLVE_CHUNK}
-vec3 wallSrgbToLinear(vec3 color) {
-  vec3 linear = pow((color + 0.055) / 1.055, vec3(2.4));
-  vec3 toe = color / 12.92;
-  return mix(linear, toe, 1.0 - step(vec3(0.04045), color));
-}
-
-vec3 wallLinearToSrgb(vec3 color) {
-  vec3 srgb = 1.055 * pow(color, vec3(1.0 / 2.4)) - 0.055;
-  vec3 toe = color * 12.92;
-  return mix(srgb, toe, 1.0 - step(vec3(0.0031308), color));
-}
-
 void main() {
   applyNoodleDissolve();
   vec2 displacement = texture2D(_WallNoiseTexture, vDisplacementUv).rg - vec2(0.5);
@@ -406,10 +412,7 @@ void main() {
 
   vec2 screenUv = (vScreenPos.xy + displacement) / vScreenPos.w;
   vec4 sceneColor = texture2D(_WallSceneTexture, screenUv);
-  vec3 obstacleColor = wallLinearToSrgb(baseColor());
-  vec3 tintColor = wallSrgbToLinear(mix(obstacleColor, vec3(1.0), _WallTintToWhite));
-  vec3 addColor = wallSrgbToLinear(obstacleColor * _WallAddColorMultiplier);
-  vec4 color = sceneColor * vec4(tintColor, tintAlpha) + vec4(addColor, 0.0);
+  vec4 color = sceneColor * vec4(vTintColor, tintAlpha) + vec4(vAddColor, 0.0);
   color.a *= _WallDisplacementAlpha;
   color = applyChroFog(color, vScreenPos, vWorldPos, _FogStartOffset, _FogScale);
   gl_FragColor = clamp(color, 0.0, 1.0);
@@ -513,7 +516,7 @@ void main() {
     chroFogAmount(vWorldPos, _FogStartOffset, _FogScale)
   );
   // the game writes raw hdr chroma colors into a unorm target, which clamps
-  // to [0,1] before bloom; our scene target is half-float, so clamp here
+  // to [0,1] before bloom; the displacement target is half-float, so clamp here
   gl_FragColor = clamp(color, 0.0, 1.0);
   #include <colorspace_fragment>
 }
@@ -682,7 +685,7 @@ ${FOG_CHUNK}
 ${NOODLE_CUTOUT_NOISE_CHUNK}
 void main() {
   float cutout = 1.0 - clamp(_NoodleDissolve, 0.0, 1.0);
-  if (noodleCutoutNoise(vWorldPos * 0.25) < cutout) discard;
+  if (cutout > 0.0 && noodleCutoutNoise(vWorldPos * 0.25) < cutout) discard;
   float edge = max(1.0 - 2.0 * abs(vEdge - 0.5), 0.0);
   edge *= mix(0.015, 1.0, edge);
   float fogVisibility = 1.0 - chroFogAmount(vWorldPos, _FogStartOffset, _FogScale);

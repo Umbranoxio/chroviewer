@@ -278,7 +278,6 @@ export function createObstacleDisplacementMaterial(
   displacementTexture: Texture,
 ) {
   return new ShaderMaterial({
-    defines: { INSTANCED_COLOR: '' },
     vertexShader: OBSTACLE_DISPLACEMENT_VERT,
     fragmentShader: OBSTACLE_DISPLACEMENT_FRAG,
     uniforms: {

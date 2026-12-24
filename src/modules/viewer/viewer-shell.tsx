@@ -50,6 +50,7 @@ import {
   preserveLocalWatchPartyViewerSettings,
 } from '../watch-party/watch-party-viewer-settings';
 import { CutMarker } from './components/cut-marker';
+import { FpsCounter } from './components/fps-counter';
 import { PlaybackFlash } from './components/playback-flash';
 import { PlayerResult } from './components/player-result';
 import { ReplayOrthoOverlay } from './components/replay-ortho-overlay';
@@ -651,6 +652,14 @@ export function ViewerShell() {
           <ViewerOverlay {...partyInterruption} className={partyAwaitingStart ? 'bg-black' : undefined} />
         )}
         {playbackOverlay !== null && !clip.active && <ViewerOverlay {...playbackOverlay} />}
+        {settings.showFps && !clip.active && (
+          <FpsCounter
+            belowActions={chromeVisible && !embedded}
+            clockRef={transport.clockRef}
+            replay={replay}
+            viewerRef={session.viewerRef}
+          />
+        )}
         {playbackFlash !== null && <PlaybackFlash key={playbackFlash.id} playing={playbackFlash.playing} />}
 
         <input

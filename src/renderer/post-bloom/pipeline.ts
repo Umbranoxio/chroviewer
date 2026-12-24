@@ -13,6 +13,8 @@ import {
   RGBAFormat,
   Scene,
   ShaderMaterial,
+  SRGBColorSpace,
+  UnsignedByteType,
   Vector2,
   WebGLRenderTarget,
   type Camera,
@@ -138,6 +140,8 @@ export class PostBloomPipeline {
 
   constructor() {
     this.sceneTarget.samples = POST_BLOOM_SCENE_SAMPLES;
+    this.sceneTarget.texture.type = UnsignedByteType;
+    this.sceneTarget.texture.colorSpace = SRGBColorSpace;
     this.passMesh = new Mesh(fullscreenTriangle(), this.prefilterMaterial);
     this.passMesh.frustumCulled = false;
     this.passScene.add(this.passMesh);

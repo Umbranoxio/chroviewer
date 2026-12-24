@@ -41,7 +41,7 @@ import { EnvironmentLightRuntime } from './map/environment-light-runtime';
 import { MapObjectRenderer } from './map/map-object-renderer';
 import { NoodlePlayerTransform } from './map/noodle-player-transform';
 import { createMirrorMaterial, createSkyboxMaterial } from './materials/scene-materials';
-import { collectMirrorConsumers, hasVisibleMirrorConsumer } from './mirror/mirror-consumers';
+import { collectMirrorConsumers, visibleMirrorRegion } from './mirror/mirror-consumers';
 import {
   AFTER_SCREEN_DISPLACEMENT_LAYER,
   MAIN_ONLY_LAYER,
@@ -473,8 +473,9 @@ export class MapView implements RenderView {
     if (this.environment?.applyConstraints() === true) this.scene.updateMatrixWorld();
     this.environment?.syncInstancedMeshes();
     if (this.environment !== null) this.environmentLights.updateWorldLights(now);
-    if (hasVisibleMirrorConsumer(this.environmentMirrorConsumers, this.camera)) {
-      this.mirror.render(renderer, this.scene, this.camera, (mirrorRenderer, mirrorCamera) => {
+    const mirrorRegion = visibleMirrorRegion(this.environmentMirrorConsumers, this.camera);
+    if (mirrorRegion !== null) {
+      this.mirror.render(renderer, this.scene, this.camera, mirrorRegion, (mirrorRenderer, mirrorCamera) => {
         this.pipeline.render(mirrorRenderer, mirrorCamera, this.environmentLights.lightSegments);
       });
     }

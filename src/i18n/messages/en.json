@@ -150,6 +150,12 @@
       "noteReflections": "Note reflections",
       "quality": "Quality",
       "renderScale": "Render scale",
+      "frameRate": "Frame rate",
+      "fps": "{value} FPS",
+      "fpsCap": "FPS cap",
+      "fpsCapDescription": "Can't go past your refresh rate",
+      "fpsCounter": "FPS counter",
+      "unlimited": "Unlimited",
       "screenDisplacement": "Screen displacement",
       "staticLights": "Static lights"
     },
@@ -283,6 +289,11 @@
     "sourceType": "Source"
   },
   "viewer": {
+    "fps": {
+      "replay": "Replay",
+      "value": "{fps} FPS",
+      "viewer": "ChroViewer"
+    },
     "actions": "Viewer actions",
     "dismissError": "Dismiss error",
     "difficultyLoading": "Preparing difficulty",
