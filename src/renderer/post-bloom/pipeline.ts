@@ -4,6 +4,8 @@ import {
   ClampToEdgeWrapping,
   Color,
   DataTexture,
+  DepthStencilFormat,
+  DepthTexture,
   HalfFloatType,
   LinearFilter,
   Mesh,
@@ -15,14 +17,16 @@ import {
   ShaderMaterial,
   SRGBColorSpace,
   UnsignedByteType,
+  UnsignedInt248Type,
   Vector2,
   WebGLRenderTarget,
   type Camera,
+  type Object3D,
   type WebGLRenderer,
 } from 'three';
 
 import { ScreenGrab } from '../custom-sabers/screen-grab';
-import { AFTER_SCREEN_DISPLACEMENT_LAYER, SCREEN_DISPLACEMENT_LAYER } from '../mirror/planar-mirror';
+import { AFTER_SCREEN_DISPLACEMENT_LAYER, FOG_LAYER, SCREEN_DISPLACEMENT_LAYER } from '../mirror/planar-mirror';
 import { MULTISAMPLE_DEPTH_STENCIL_RESOLVE_OPTIONS } from '../platform';
 import { blueNoiseData } from './blue-noise';
 import {
@@ -86,6 +90,7 @@ function blueNoiseTexture() {
 
 export class PostBloomPipeline {
   private readonly sceneTarget = renderTarget(1, 1, true);
+  private readonly fogTarget = renderTarget(1, 1);
   private readonly screenDisplacementTarget = renderTarget(1, 1, true);
   private readonly downs = Array.from({ length: 16 }, () => renderTarget(1, 1));
   private readonly ups = Array.from({ length: 16 }, () => renderTarget(1, 1));
@@ -101,6 +106,7 @@ export class PostBloomPipeline {
   private screenDisplacementEnabled = true;
 
   readonly screenGrab = new ScreenGrab();
+  readonly sceneDepth = { value: new DepthTexture(1, 1, UnsignedInt248Type) };
   readonly screenDisplacementTexture = { value: this.screenDisplacementTarget.texture };
 
   private readonly prefilterUniforms = {
@@ -124,9 +130,12 @@ export class PostBloomPipeline {
     _SourceTex: { value: this.sceneTarget.texture },
     _BloomTex: { value: this.ups[0]?.texture ?? this.downs[0]?.texture },
     _BlueNoiseTex: { value: this.noiseTexture },
+    _FogTex: { value: this.fogTarget.texture },
+    _FogStrength: { value: 0 },
     _SourceTexelSize: { value: new Vector2(1, 1) },
     _BlueNoiseScale: { value: new Vector2(1, 1) },
     _RandomValue: { value: 0 },
+    _NoiseStrength: { value: 1 },
     _BloomIntensity: { value: POST_BLOOM_INTENSITY },
     _BaseColorBoost: { value: POST_BLOOM_BASE_COLOR_BOOST },
     _BaseColorBoostThreshold: { value: POST_BLOOM_BASE_COLOR_BOOST_THRESHOLD },
@@ -139,6 +148,8 @@ export class PostBloomPipeline {
   private readonly compositeMaterial = passMaterial(POST_BLOOM_COMPOSITE_FRAG, this.compositeUniforms);
 
   constructor() {
+    this.sceneDepth.value.format = DepthStencilFormat;
+    this.sceneTarget.depthTexture = this.sceneDepth.value;
     this.sceneTarget.samples = POST_BLOOM_SCENE_SAMPLES;
     this.sceneTarget.texture.type = UnsignedByteType;
     this.sceneTarget.texture.colorSpace = SRGBColorSpace;
@@ -151,6 +162,7 @@ export class PostBloomPipeline {
   private resize(width: number, height: number) {
     this.sceneTarget.setSize(width, height);
     this.screenDisplacementTarget.setSize(width, height);
+    this.fogTarget.setSize(width, height);
     this.layout = postBloomLayout(width, height);
     this.upsampleUniforms._SampleScale.value = this.layout.sampleScale;
     this.layout.levels.forEach((level, index) => {
@@ -163,12 +175,17 @@ export class PostBloomPipeline {
     this.screenDisplacementEnabled = enabled;
   }
 
+  setCameraNoise(enabled: boolean) {
+    this.compositeUniforms._NoiseStrength.value = enabled ? 1 : 0;
+  }
+
   render(
     renderer: WebGLRenderer,
     scene: Scene,
     camera: Camera,
     displacementRegion: { minX: number; minY: number; maxX: number; maxY: number } | null,
     grabsScreen: boolean,
+    fog: readonly Object3D[],
   ) {
     renderer.getDrawingBufferSize(this.drawingBufferSize);
     const width = Math.max(1, Math.floor(this.drawingBufferSize.x));
@@ -199,10 +216,19 @@ export class PostBloomPipeline {
       this.screenGrab.finishCapture();
       camera.layers.mask = layerMask;
     }
+    this.sceneTarget.resolveDepthBuffer = fog.length > 0;
     renderer.setRenderTarget(this.sceneTarget);
     renderer.clear(true, true, true);
     renderer.render(scene, camera);
     this.screenGrab.release();
+    this.compositeUniforms._FogStrength.value = fog.length > 0 ? 1 : 0;
+    if (fog.length > 0) {
+      renderer.setRenderTarget(this.fogTarget);
+      renderer.clear(true, false, false);
+      camera.layers.enable(FOG_LAYER);
+      for (const volume of fog) renderer.render(volume, camera);
+      camera.layers.disable(FOG_LAYER);
+    }
 
     let source = this.sceneTarget;
     for (let index = 0; index < this.layout.levels.length; index++) {
@@ -250,6 +276,8 @@ export class PostBloomPipeline {
   dispose() {
     this.sceneTarget.dispose();
     this.screenDisplacementTarget.dispose();
+    this.fogTarget.dispose();
+    this.sceneDepth.value.dispose();
     this.screenGrab.dispose();
     for (const target of [...this.downs, ...this.ups]) target.dispose();
     this.noiseTexture.dispose();

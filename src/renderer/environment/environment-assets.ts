@@ -12,6 +12,7 @@ import {
 } from 'three';
 
 import type { EnvironmentBakedReflectionProbe } from './environment-runtime';
+import { environmentUrl } from './environment-url';
 import { loadEnvironmentData } from './environment-worker-client';
 import { PARAMETRIC_FAKE_GLOW_TEXTURE, PARAMETRIC_SLICE_TEXTURE } from './materials/light-environment-material';
 import type { EnvironmentData } from './types';
@@ -65,7 +66,7 @@ export async function loadEnvironmentAssets(
     await Promise.all(
       [...assets].map(async (asset) => {
         try {
-          const texture = await textureLoader.loadAsync(`${import.meta.env.BASE_URL}environments/${asset}`);
+          const texture = await textureLoader.loadAsync(environmentUrl(asset));
           texture.colorSpace = linearAssets.has(asset) ? NoColorSpace : SRGBColorSpace;
           texture.wrapS = clampedAssets.has(asset) ? ClampToEdgeWrapping : RepeatWrapping;
           texture.wrapT = clampedAssets.has(asset) ? ClampToEdgeWrapping : RepeatWrapping;
@@ -80,15 +81,13 @@ export async function loadEnvironmentAssets(
     reflectionProbe =
       data.reflectionProbe === undefined
         ? undefined
-        : await new CubeTextureLoader().loadAsync(
-            data.reflectionProbe.map((asset) => `${import.meta.env.BASE_URL}environments/${asset}`),
-          );
+        : await new CubeTextureLoader().loadAsync(data.reflectionProbe.map(environmentUrl));
     if (reflectionProbe !== undefined) reflectionProbe.colorSpace = SRGBColorSpace;
     if (data.bakedReflectionProbe !== undefined) {
       const [first, second] = data.bakedReflectionProbe.textures;
       const probeTextures: [CubeTexture, CubeTexture] = await Promise.all([
-        new CubeTextureLoader().loadAsync(first.map((asset) => `${import.meta.env.BASE_URL}environments/${asset}`)),
-        new CubeTextureLoader().loadAsync(second.map((asset) => `${import.meta.env.BASE_URL}environments/${asset}`)),
+        new CubeTextureLoader().loadAsync(first.map(environmentUrl)),
+        new CubeTextureLoader().loadAsync(second.map(environmentUrl)),
       ]);
       for (const texture of probeTextures) texture.colorSpace = SRGBColorSpace;
       const position = new Vector3(...data.bakedReflectionProbe.position);

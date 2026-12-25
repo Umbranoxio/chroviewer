@@ -18,7 +18,8 @@
     "replay": "Replay",
     "shareLink": "Share link",
     "settings": "Settings",
-    "static": "Static"
+    "static": "Static",
+    "setByMap": "Set by this map"
   },
   "live": {
     "chat": {
@@ -157,6 +158,12 @@
       "fpsCounter": "FPS counter",
       "unlimited": "Unlimited",
       "screenDisplacement": "Screen displacement",
+      "effects": "Effects",
+      "slashParticles": "Slash particles",
+      "explosionParticles": "Explosion particles",
+      "dustParticles": "Floating particles",
+      "fog": "Fog",
+      "cameraNoise": "Camera noise",
       "staticLights": "Static lights"
     },
     "saber": {

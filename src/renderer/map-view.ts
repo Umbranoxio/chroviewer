@@ -22,6 +22,7 @@ import type { HitScoreVisualizerConfig } from '../core/replay/hit-score-visualiz
 import type { Replay, ReplayHeightEvent, ReplayNoteEvent, ReplayVector3 } from '../core/replay/types';
 import {
   DEFAULT_REPLAY_CAMERA_SETTINGS,
+  type CutParticleSettings,
   type ReplayCameraSettings,
   type ReplaySaberSettings,
   orthoCameras,
@@ -36,7 +37,9 @@ import {
   type EnvironmentLoadFailure,
 } from './environment/environment-error';
 import { loadEnvironment } from './environment/environment-loader';
+import { DUST_PARTICLES, FOG_PARTICLES } from './environment/environment-particle-systems';
 import type { LoadedEnvironment } from './environment/environment-runtime';
+import { visibleInHierarchy } from './environment/environment-scene-builder';
 import { EnvironmentLightRuntime } from './map/environment-light-runtime';
 import { MapObjectRenderer } from './map/map-object-renderer';
 import { NoodlePlayerTransform } from './map/noodle-player-transform';
@@ -51,6 +54,7 @@ import {
 import { PostBloomPipeline } from './post-bloom/pipeline';
 import { DEFAULT_QUALITY } from './quality';
 import type { RenderView } from './renderer-lifecycle';
+import { CutParticles } from './replay/cut-particles';
 import { hudTextSyncing } from './replay/hud/primitives';
 import { ReplayOrthographicOverlay } from './replay/orthographic-overlay';
 import { ReplayView, type ShownCustomSaber } from './replay/replay-view';
@@ -92,6 +96,7 @@ export class MapView implements RenderView {
   private readonly replayView: ReplayView;
   private readonly replayOrthographicOverlay = new ReplayOrthographicOverlay();
   private readonly mapObjects: MapObjectRenderer;
+  private readonly cutParticles = new CutParticles();
   private readonly environmentLights = new EnvironmentLightRuntime();
   private environment: LoadedEnvironment | null = null;
   private environmentMirrorConsumers: Mesh[] = [];
@@ -108,6 +113,8 @@ export class MapView implements RenderView {
   private menuLightshowSeed: number | null = null;
   private orthoViews: OrthoCamera['view'][] = [];
   private screenDisplacementEffects = true;
+  private dustParticles = true;
+  private fog = true;
 
   private data: MapRenderData | null = null;
   private beatSource: () => number = () => 0;
@@ -146,6 +153,7 @@ export class MapView implements RenderView {
     this.mirror.mesh.visible = false;
     this.scene.add(this.mirror.mesh);
 
+    this.mapRoot.add(this.cutParticles.root);
     this.scene.add(this.mapRoot);
     this.replayView = new ReplayView(
       this.camera,
@@ -192,6 +200,7 @@ export class MapView implements RenderView {
           {
             fog: this.pipeline.fogUniforms,
             reflectionTexture: this.mirror.reflectionTexture,
+            sceneDepth: this.postBloom.sceneDepth,
             directionalLights: {
               directions: { value: this.environmentLights.directionalLights.directions },
               colors: { value: this.environmentLights.directionalLights.colors },
@@ -231,6 +240,7 @@ export class MapView implements RenderView {
     this.environmentRequest = null;
     this.environmentMirrorConsumers = collectMirrorConsumers(environment.root);
     this.scene.add(environment.root);
+    this.updateEnvironmentParticles();
     this.environmentLights.setEnvironment(environment);
     this.mirror.updateMaterials(this.scene);
     this.pipeline.setFogParams(environment.data.fogParams);
@@ -293,6 +303,7 @@ export class MapView implements RenderView {
     if (this.data !== null && events.length > 0) {
       applyReplayNoteEvents(this.data, events);
       this.mapObjects.invalidate();
+      this.cutParticles.setMap(this.data);
     }
     this.replayView.refreshTimeline();
   }
@@ -320,6 +331,31 @@ export class MapView implements RenderView {
     this.screenDisplacementEffects = enabled;
     this.postBloom.setScreenDisplacementEnabled(enabled);
     this.mapObjects.setScreenDisplacementEffects(enabled);
+  }
+
+  setCutParticles(settings: CutParticleSettings) {
+    this.cutParticles.setSettings(settings);
+  }
+
+  setDustParticles(enabled: boolean) {
+    this.dustParticles = enabled;
+    this.updateEnvironmentParticles();
+  }
+
+  setFog(enabled: boolean) {
+    this.fog = enabled;
+    this.updateEnvironmentParticles();
+  }
+
+  private updateEnvironmentParticles() {
+    for (const particles of this.environment?.particles ?? []) {
+      if (particles.name === DUST_PARTICLES) particles.visible = this.dustParticles;
+      if (particles.name === FOG_PARTICLES) particles.visible = this.fog;
+    }
+  }
+
+  setCameraNoise(enabled: boolean) {
+    this.postBloom.setCameraNoise(enabled);
   }
 
   setPreviewNotesLookAtPlayer(enabled: boolean) {
@@ -359,6 +395,7 @@ export class MapView implements RenderView {
     this.environmentLights.setMap(data, colors);
     this.replayView.setColors(colors);
     this.mapObjects.setMap(data, colors);
+    this.cutParticles.setMap(data);
     this.mirror.updateMaterials(this.scene);
   }
 
@@ -382,6 +419,7 @@ export class MapView implements RenderView {
 
   private clearMap() {
     this.mapObjects.clear();
+    this.cutParticles.setMap(null);
     this.data = null;
     this.replayView.setMapHasNotes(false);
     this.replayView.setNoodleTrailLocalSpace(false);
@@ -463,6 +501,7 @@ export class MapView implements RenderView {
       data.leftHanded,
     );
     this.mapObjects.update(now, this.replayView, this.baseProviders);
+    this.cutParticles.update(replayTime, this.colors);
   }
 
   render(renderer: WebGLRenderer, beat = this.beatSource()) {
@@ -482,7 +521,17 @@ export class MapView implements RenderView {
     this.pipeline.render(renderer, this.camera, this.environmentLights.lightSegments);
     const { grabsScreen } = this.replayView;
     const wallRegion = this.mapRoot.visible ? this.mapObjects.wallDisplacementRegion(this.camera) : null;
-    this.postBloom.render(renderer, this.scene, this.camera, grabsScreen ? fullScreenRegion : wallRegion, grabsScreen);
+    const fog = (this.environment?.particles ?? []).filter(
+      (particles) => particles.name === FOG_PARTICLES && visibleInHierarchy(particles),
+    );
+    this.postBloom.render(
+      renderer,
+      this.scene,
+      this.camera,
+      grabsScreen ? fullScreenRegion : wallRegion,
+      grabsScreen,
+      fog,
+    );
     if (this.orthoViews.length > 0 && this.replayView.hasReplay && !isForcedLightshowMode(this.lightshowMode)) {
       this.renderOrthographicOverlays(renderer, now);
     }
@@ -561,6 +610,7 @@ export class MapView implements RenderView {
       this.environment.dispose();
     }
     this.mapObjects.dispose();
+    this.cutParticles.dispose();
     this.replayView.dispose();
     this.replayOrthographicOverlay.dispose();
     this.skybox.material.dispose();

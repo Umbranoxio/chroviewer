@@ -11,6 +11,11 @@ export interface ViewerSettings {
   graphicsQuality: 'none' | 'low' | 'medium' | 'high';
   noteReflectionQuality: 'low' | 'medium' | 'high';
   screenDisplacementEffects: boolean;
+  slashParticles: number;
+  explosionParticles: number;
+  dustParticles: boolean;
+  fog: boolean;
+  cameraNoise: boolean;
   previewHitNotes: boolean;
   previewHitLine: boolean;
   showHitboxes: boolean;
@@ -107,6 +112,7 @@ export interface OrthoCamera {
 
 export type HitsoundPreset = z.infer<typeof hitsoundPresetSchema>;
 
+export const MAX_CUT_PARTICLES = 3;
 export const MIN_AUDIO_OFFSET_MS = -1000;
 export const MAX_AUDIO_OFFSET_MS = 1000;
 
@@ -135,6 +141,8 @@ export type ReplayCameraSettings = Pick<
   | 'replayCameraZRotation'
   | 'replayCameraForceUpright'
 >;
+
+export type CutParticleSettings = Pick<ViewerSettings, 'slashParticles' | 'explosionParticles'>;
 
 export type ReplayTrailSettings = Pick<
   ViewerSettings,
@@ -214,6 +222,11 @@ export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
   graphicsQuality: 'high',
   noteReflectionQuality: 'medium',
   screenDisplacementEffects: true,
+  slashParticles: 0.8,
+  explosionParticles: 0.1,
+  dustParticles: true,
+  fog: true,
+  cameraNoise: true,
   previewHitNotes: true,
   previewHitLine: false,
   showHitboxes: false,
@@ -309,6 +322,11 @@ const viewerSettingsObjectSchema = z.object({
   graphicsQuality: z.catch(z.enum(['none', 'low', 'medium', 'high']), DEFAULT_VIEWER_SETTINGS.graphicsQuality),
   noteReflectionQuality: z.catch(z.enum(['low', 'medium', 'high']), DEFAULT_VIEWER_SETTINGS.noteReflectionQuality),
   screenDisplacementEffects: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.screenDisplacementEffects),
+  slashParticles: numberSetting(DEFAULT_VIEWER_SETTINGS.slashParticles, 0, MAX_CUT_PARTICLES),
+  explosionParticles: numberSetting(DEFAULT_VIEWER_SETTINGS.explosionParticles, 0, MAX_CUT_PARTICLES),
+  dustParticles: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.dustParticles),
+  fog: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.fog),
+  cameraNoise: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.cameraNoise),
   previewHitNotes: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.previewHitNotes),
   previewHitLine: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.previewHitLine),
   showHitboxes: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.showHitboxes),
@@ -540,14 +558,25 @@ export function hexToRgb(hex: string): Rgb {
   ];
 }
 
+export function settingsForMap(settings: ViewerSettings, usesChromaOrNoodle: boolean): ViewerSettings {
+  if (!usesChromaOrNoodle) return settings;
+  return {
+    ...settings,
+    preferReplayEnvironment: false,
+    overrideEnvironment: false,
+    preferReplayColors: false,
+    customColors: false,
+    dustParticles: DEFAULT_VIEWER_SETTINGS.dustParticles,
+    fog: DEFAULT_VIEWER_SETTINGS.fog,
+  };
+}
+
 export function environmentForSettings(
   settings: Pick<ViewerSettings, 'preferReplayEnvironment' | 'overrideEnvironment' | 'environmentOverrideId'>,
   mapEnvironmentId: string,
   replayEnvironmentId: string | undefined,
-  usesChromaOrNoodle: boolean,
 ) {
-  if (!usesChromaOrNoodle && settings.preferReplayEnvironment && replayEnvironmentId !== undefined)
-    return replayEnvironmentId;
+  if (settings.preferReplayEnvironment && replayEnvironmentId !== undefined) return replayEnvironmentId;
   return settings.overrideEnvironment ? settings.environmentOverrideId : mapEnvironmentId;
 }
 

@@ -30,6 +30,7 @@ import {
 } from 'three';
 
 import type { EnvironmentBackgroundGradient } from '../environment/environment-runtime';
+import { environmentUrl } from '../environment/environment-url';
 import { GAME_FOG_PARAMS, type FogParams } from '../fog-math';
 import {
   BLOOMFOG_DOWNSAMPLE_FRAG,
@@ -241,7 +242,7 @@ export class BloomfogPipeline {
   private disposed = false;
 
   constructor() {
-    new TextureLoader().load(`${import.meta.env.BASE_URL}environments/textures/bloomfog-alpha-mask.png`, (texture) => {
+    new TextureLoader().load(environmentUrl('textures/bloomfog-alpha-mask.png'), (texture) => {
       if (this.disposed) {
         texture.dispose();
         return;

@@ -81,9 +81,12 @@ export const POST_BLOOM_COMPOSITE_FRAG = /* glsl */ `
 uniform sampler2D _SourceTex;
 uniform sampler2D _BloomTex;
 uniform sampler2D _BlueNoiseTex;
+uniform sampler2D _FogTex;
+uniform float _FogStrength;
 uniform vec2 _SourceTexelSize;
 uniform vec2 _BlueNoiseScale;
 uniform float _RandomValue;
+uniform float _NoiseStrength;
 uniform float _BloomIntensity;
 uniform float _BaseColorBoost;
 uniform float _BaseColorBoostThreshold;
@@ -99,9 +102,10 @@ void main() {
   float whiteSignal = alpha * alpha * _BaseColorBoost - _BaseColorBoostThreshold;
   float whiteBoost = min(max(whiteSignal, 0.0), 1.0);
   vec3 color = min(texture2D(_SourceTex, vUv).rgb + vec3(whiteBoost), vec3(1.0));
+  color = min(color + texture2D(_FogTex, vUv).rgb * _FogStrength, vec3(1.0));
   vec2 noiseUv = (vUv + vec2(0.103, 0.197)) * _BlueNoiseScale + vec2(_RandomValue);
   float noise = (texture2D(_BlueNoiseTex, noiseUv).r - 0.5) / 255.0;
-  color += texture2D(_BloomTex, vUv).rgb * _BloomIntensity + vec3(noise);
+  color += texture2D(_BloomTex, vUv).rgb * _BloomIntensity + vec3(noise) * _NoiseStrength;
   gl_FragColor = vec4(color * _Fade, 1.0);
   #include <colorspace_fragment>
   gl_FragColor.a = 1.0;

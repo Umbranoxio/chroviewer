@@ -869,6 +869,7 @@ export function ViewerShell() {
               environments={environmentCatalog}
               hasReplay={replay !== null}
               isMapPreview={session.selectedKey !== '' && replay === null}
+              mapControlsLook={session.mapControlsLook}
               settings={partyActive && !partyIsHost ? effectiveSettings : settings}
               tab={settingsTab}
               onChange={(nextSettings) => {

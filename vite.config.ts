@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { globSync, readFileSync } from 'node:fs';
+
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import viteReact from '@vitejs/plugin-react';
@@ -6,6 +9,13 @@ import { nitro } from 'nitro/vite';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 import { configDefaults } from 'vite-plus/test/config';
 
+function environmentsHash() {
+  const hash = createHash('sha256');
+  for (const path of globSync('public/environments/**/*.{json,png,jpg}').sort())
+    hash.update(path).update(readFileSync(path));
+  return hash.digest('hex').slice(0, 12);
+}
+
 export default defineConfig(({ mode }) => {
   const securityHeaders = {
     'referrer-policy': 'strict-origin-when-cross-origin',
@@ -13,6 +23,7 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
+    define: { 'import.meta.env.ENVIRONMENTS_HASH': JSON.stringify(environmentsHash()) },
     fmt: {
       singleQuote: true,
       trailingComma: 'all',

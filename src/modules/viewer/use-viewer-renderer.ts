@@ -7,7 +7,7 @@ import type { SongClock } from '../../core/clock/song-clock';
 import type { LightshowMode } from '../../core/lighting/basic-light';
 import { hitScoreVisualizerForSettings } from '../../core/replay/replay-display';
 import type { Replay } from '../../core/replay/types';
-import { colorOverride, type ViewerSettings } from '../../core/viewer-settings';
+import { colorOverride, settingsForMap, type ViewerSettings } from '../../core/viewer-settings';
 import { resolveEnvironmentId } from '../../renderer/environment/environment-catalog';
 import { EnvironmentLoadAborted } from '../../renderer/environment/environment-error';
 import type { MapView } from '../../renderer/map-view';
@@ -115,6 +115,8 @@ export function useViewerRenderer({
       view.setReplayCameraSettings(settings);
       view.setReplaySaberSettings(settingsRef.current);
       view.setScreenDisplacementEffects(settingsRef.current.screenDisplacementEffects);
+      view.setCutParticles(settingsRef.current);
+      view.setCameraNoise(settingsRef.current.cameraNoise);
       view.setPreviewHitNotes(settingsRef.current.previewHitNotes);
       view.setPreviewHitLine(settingsRef.current.previewHitLine);
       view.setShowHitboxes(settingsRef.current.showHitboxes);
@@ -154,7 +156,8 @@ export function useViewerRenderer({
 
       const clock = clockRef.current;
       if (active === null || clock === null) return;
-      view.setMap(active.data, colorOverride(settingsRef.current, active.mapColorScheme, replayRef.current?.metadata));
+      const mapSettings = settingsForMap(settingsRef.current, active.usesChromaOrNoodle);
+      view.setMap(active.data, colorOverride(mapSettings, active.mapColorScheme, replayRef.current?.metadata));
       view.setReplay(replayRef.current, hitScoreVisualizerForSettings(settingsRef.current, replayRef.current));
       view.setBeatSource(() => clock.currentBeat());
     }

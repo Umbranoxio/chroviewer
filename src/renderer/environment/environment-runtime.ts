@@ -36,6 +36,7 @@ export interface LoadedEnvironment {
   enforceChromaRemoval: () => void;
   applyConstraints: () => boolean;
   syncInstancedMeshes: () => void;
+  particles: Object3D[];
   applyReflections: (segments: EnvironmentLightSegment[]) => void;
   dispose: () => void;
 }

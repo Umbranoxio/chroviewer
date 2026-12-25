@@ -1,3 +1,4 @@
+import { environmentUrl } from './environment-url';
 import type { EnvironmentWorkerResponse } from './environment-worker-protocol';
 import type { EnvironmentData } from './types';
 
@@ -41,7 +42,7 @@ export function loadEnvironmentData(id: string, signal?: AbortSignal) {
     };
     worker.postMessage({
       id,
-      url: `${import.meta.env.BASE_URL}environments/${id}.json`,
+      url: environmentUrl(`${id}.json`),
     });
   });
 }

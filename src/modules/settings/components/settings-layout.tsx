@@ -136,16 +136,17 @@ interface SwitchRowProps {
   title: string;
   description?: string;
   checked: boolean;
+  disabled?: boolean;
   onCheckedChange: (checked: boolean) => void;
 }
 
-export function SwitchRow({ id, title, description, checked, onCheckedChange }: SwitchRowProps) {
+export function SwitchRow({ id, title, description, checked, disabled, onCheckedChange }: SwitchRowProps) {
   return (
     <SettingsRow
       title={title}
       description={description}
       htmlFor={id}
-      control={<Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />}
+      control={<Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onCheckedChange} />}
     />
   );
 }

@@ -193,7 +193,7 @@ export function createEnvironmentMaterial(
   }
   const isParametricSliceBillboard = data.shader === 'ChroMapper/Parametric Slice Billboard';
   const isTransparentLight = data.family === 'lightTubeTransparent';
-  if (isParametricSliceBillboard || isTransparentLight) {
+  if (isParametricSliceBillboard) {
     material.side = DoubleSide;
   } else {
     const cullMode = data.floats._CullMode ?? data.floats._Cull;

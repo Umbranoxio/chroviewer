@@ -9,6 +9,7 @@ import type { EnvironmentMaterialData } from '../types';
 export interface EnvironmentMaterialContext {
   fog: FogUniforms;
   reflectionTexture: { value: Texture };
+  sceneDepth: { value: Texture };
   directionalLights: DirectionalLightUniforms;
   reflectionProbe?: CubeTexture;
   bakedReflectionProbe?: EnvironmentBakedReflectionProbe;

@@ -52,10 +52,6 @@ export const particleEmitterScaleProperty = 'shapeScale';
 
 export interface EnvironmentParticleSystemData {
   name: string;
-  path: string;
-  position: [number, number, number];
-  rotation: [number, number, number, number];
-  scale: [number, number, number];
   prewarm: boolean;
   maxParticles: number;
   rate: number;
@@ -68,17 +64,13 @@ export interface EnvironmentParticleSystemData {
   [particleEmitterPositionProperty]: [number, number, number];
   [particleEmitterRotationProperty]: [number, number, number];
   [particleEmitterScaleProperty]: [number, number, number];
-  randomDirection: number;
+  startAlpha: number;
   alphaKeys: [number, number][];
-  texture: string;
-  tint: [number, number, number, number];
-  alphaChannelRed: boolean;
-  squareAlpha: boolean;
-  whiteBoost: boolean;
-  brightness: number;
   alphaMultiplier: number;
-  fogEnabled: boolean;
-  heightFogEnabled: boolean;
+  squareAlpha: boolean;
+  bloom: boolean;
+  texture: string;
+  alphaChannelRed: boolean;
   sortingOrder: number;
 }
 
@@ -557,6 +549,7 @@ export interface EnvironmentObjectData {
   mesh?: string;
   materials?: (string | null)[];
   rendererEnabled?: boolean;
+  particleSystem?: number;
   components?: {
     ChromaIDMarker?: { ChromaID: string; enabled: boolean }[];
     ParametricBloomFogLightController?: BloomFogControllerData[];

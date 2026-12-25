@@ -1,18 +1,23 @@
 import { useFormatter, useTranslations } from 'use-intl';
 
-import { DEFAULT_VIEWER_SETTINGS, type ViewerSettings } from '../../core/viewer-settings';
+import { DEFAULT_VIEWER_SETTINGS, MAX_CUT_PARTICLES, type ViewerSettings } from '../../core/viewer-settings';
 import { SettingsRow, SettingsSection, SwitchRow } from './components/settings-layout';
 import { SliderSetting } from './components/slider-setting';
 import { FPS_CAP_STOPS, fpsCapAt, fpsCapPosition, steppedFpsCap, UNLIMITED_FPS_POSITION } from './fps-cap';
 
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
+const particleSliders: ('slashParticles' | 'explosionParticles')[] = ['slashParticles', 'explosionParticles'];
+const environmentSwitches: ('dustParticles' | 'fog')[] = ['dustParticles', 'fog'];
+
 interface GraphicsSettingsProps {
+  hasReplay: boolean;
+  mapControlsLook: boolean;
   settings: ViewerSettings;
   onChange: (settings: ViewerSettings) => void;
 }
 
-export function GraphicsSettings({ settings, onChange }: GraphicsSettingsProps) {
+export function GraphicsSettings({ hasReplay, mapControlsLook, settings, onChange }: GraphicsSettingsProps) {
   const format = useFormatter();
   const t = useTranslations('settings.graphics');
   const tc = useTranslations('common');
@@ -108,6 +113,46 @@ export function GraphicsSettings({ settings, onChange }: GraphicsSettingsProps) 
           checked={settings.screenDisplacementEffects}
           onCheckedChange={(screenDisplacementEffects) => {
             update('screenDisplacementEffects', screenDisplacementEffects);
+          }}
+        />
+      </SettingsSection>
+      <SettingsSection title={t('effects')}>
+        {hasReplay &&
+          particleSliders.map((key) => (
+            <SliderSetting
+              key={key}
+              defaultValue={DEFAULT_VIEWER_SETTINGS[key]}
+              id={`settings-${key}`}
+              label={t(key)}
+              value={settings[key]}
+              minimum={0}
+              maximum={MAX_CUT_PARTICLES}
+              step={0.05}
+              display={(value) => format.number(value, 'percent', { maximumFractionDigits: 0 })}
+              onChange={(value) => {
+                update(key, value);
+              }}
+            />
+          ))}
+        {environmentSwitches.map((key) => (
+          <SwitchRow
+            key={key}
+            id={`settings-${key}`}
+            title={t(key)}
+            description={mapControlsLook ? tc('setByMap') : undefined}
+            checked={settings[key]}
+            disabled={mapControlsLook}
+            onCheckedChange={(checked) => {
+              update(key, checked);
+            }}
+          />
+        ))}
+        <SwitchRow
+          id="settings-camera-noise"
+          title={t('cameraNoise')}
+          checked={settings.cameraNoise}
+          onCheckedChange={(cameraNoise) => {
+            update('cameraNoise', cameraNoise);
           }}
         />
       </SettingsSection>

@@ -15,6 +15,7 @@ import { createSpawnProvider } from '../../core/spawn/variable-njs';
 import {
   colorOverride,
   environmentForSettings,
+  settingsForMap,
   saveViewerSettings,
   type ViewerSettings,
 } from '../../core/viewer-settings';
@@ -113,6 +114,24 @@ export function useViewerSession({
   }, [settings.screenDisplacementEffects]);
 
   useEffect(() => {
+    viewerRef.current?.view.setCutParticles(settings);
+  }, [settings.slashParticles, settings.explosionParticles]);
+
+  const selectedRow = sources.rows.find((row) => row.key === selectedKey);
+  const selectedInfo = selectedRow?.infoDifficulty;
+  const mapControlsLook = selectedInfo?.usesChromaOrNoodle === true;
+  const { dustParticles, fog } = settingsForMap(settings, mapControlsLook);
+
+  useEffect(() => {
+    viewerRef.current?.view.setDustParticles(dustParticles);
+    viewerRef.current?.view.setFog(fog);
+  }, [dustParticles, fog, viewerReady]);
+
+  useEffect(() => {
+    viewerRef.current?.view.setCameraNoise(settings.cameraNoise);
+  }, [settings.cameraNoise]);
+
+  useEffect(() => {
     viewerRef.current?.view.setPreviewNotesLookAtPlayer(settings.previewNotesLookAtPlayer);
   }, [settings.previewNotesLookAtPlayer]);
 
@@ -198,7 +217,13 @@ export function useViewerSession({
     const active = activeSelectionRef.current;
     const view = viewerRef.current?.view;
     if (active === null || view === undefined) return;
-    view.refreshMapColors(colorOverride(settings, active.mapColorScheme, sources.replayRef.current?.metadata));
+    view.refreshMapColors(
+      colorOverride(
+        settingsForMap(settings, active.usesChromaOrNoodle),
+        active.mapColorScheme,
+        sources.replayRef.current?.metadata,
+      ),
+    );
     setNoteColors(view.noteColors);
   }, [
     settings.preferReplayColors,
@@ -223,10 +248,9 @@ export function useViewerSession({
           ? settings.environmentOverrideId
           : 'BigMirrorEnvironment'
         : environmentForSettings(
-            settings,
+            settingsForMap(settings, active.usesChromaOrNoodle),
             active.mapEnvironmentId,
             active.replayEnvironmentId,
-            active.usesChromaOrNoodle,
           ),
     );
     if (active?.environmentId === nextEnvironmentId) return;
@@ -277,13 +301,9 @@ export function useViewerSession({
     )
       return;
     const mapEnvironmentId = row.environmentId;
+    const mapSettings = settingsForMap(settings, row.infoDifficulty.usesChromaOrNoodle);
     const environmentId = resolveEnvironmentId(
-      environmentForSettings(
-        settings,
-        mapEnvironmentId,
-        row.replayEnvironmentId,
-        row.infoDifficulty.usesChromaOrNoodle,
-      ),
+      environmentForSettings(mapSettings, mapEnvironmentId, row.replayEnvironmentId),
     );
     setError('');
     if (sources.replayRef.current !== null && row.replayMatch !== true) {
@@ -344,7 +364,7 @@ export function useViewerSession({
     const currentReplayHeights = sources.replayRef.current?.heights ?? [];
     applyReplayHeightEvents(data, currentReplayHeights.slice(data.replayHeights.length));
     viewer.view.setBeatSource(() => initialBeat);
-    viewer.view.setMap(data, colorOverride(settings, row.colorScheme, sources.replayRef.current?.metadata));
+    viewer.view.setMap(data, colorOverride(mapSettings, row.colorScheme, sources.replayRef.current?.metadata));
     viewer.view.setReplay(
       sources.replayRef.current,
       hitScoreVisualizerForSettings(settings, sources.replayRef.current),
@@ -385,7 +405,11 @@ export function useViewerSession({
     if (active !== null) {
       active.environmentId = nextEnvironmentId;
       viewer.view.refreshMapColors(
-        colorOverride(settingsRef.current, active.mapColorScheme, sources.replayRef.current?.metadata),
+        colorOverride(
+          settingsForMap(settingsRef.current, active.usesChromaOrNoodle),
+          active.mapColorScheme,
+          sources.replayRef.current?.metadata,
+        ),
       );
       setNoteColors(viewer.view.noteColors);
     }
@@ -419,9 +443,6 @@ export function useViewerSession({
     void openDifficulty(row, pending ?? undefined);
   }, [requestedMapRow, sources.rows, sources.songBpm, viewerReady]);
 
-  const selectedRow = sources.rows.find((row) => row.key === selectedKey);
-  const selectedInfo = selectedRow?.infoDifficulty;
-
   useEffect(() => {
     const active = activeSelectionRef.current;
     const difficulty = selectedRow?.difficulty;
@@ -439,7 +460,14 @@ export function useViewerSession({
       const data = buildRowData(difficulty, selectedInfo, jumpDistance, selectedRow?.legacyNoodleV2Semantics);
       active.data = data;
       active.jumpDistance = jumpDistance;
-      view.setMap(data, colorOverride(settingsRef.current, active.mapColorScheme, sources.replayRef.current?.metadata));
+      view.setMap(
+        data,
+        colorOverride(
+          settingsForMap(settingsRef.current, active.usesChromaOrNoodle),
+          active.mapColorScheme,
+          sources.replayRef.current?.metadata,
+        ),
+      );
       setMapData(data);
     }, 100);
     return () => {
@@ -530,6 +558,7 @@ export function useViewerSession({
     clearMapSelection,
     clearViewer,
     defaultJump,
+    mapControlsLook,
     difficultyOptions,
     difficultyLoading,
     environmentLoading,

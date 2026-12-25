@@ -34,6 +34,7 @@ export interface NoteInstance extends ObjectMotion {
   customColor?: Rgb;
   replayEndTime?: number;
   replayEventType?: ReplayNoteEventType;
+  replayCut?: ReplayNoteEvent;
   replayIdentity?: NoteReplayIdentity;
 }
 
@@ -77,6 +78,7 @@ export interface ChainLinkInstance extends ObjectMotion {
   customColor?: Rgb;
   replayEndTime?: number;
   replayEventType?: ReplayNoteEventType;
+  replayCut?: ReplayNoteEvent;
   replayIdentity?: ChainReplayIdentity;
   timeToPrevColorNoteBeats: number;
 }
@@ -316,6 +318,7 @@ export function buildMapRenderData(difficulty: Difficulty, options: MapRenderOpt
         customColor,
         replayEndTime: replayEvent?.time,
         replayEventType: replayEvent?.eventType,
+        replayCut: replayEvent,
         replayIdentity: !replayable
           ? undefined
           : {
@@ -413,6 +416,7 @@ export function buildMapRenderData(difficulty: Difficulty, options: MapRenderOpt
         customColor: objectColor(chain.customData),
         replayEndTime: replayEvent?.time,
         replayEventType: replayEvent?.eventType,
+        replayCut: replayEvent,
         replayIdentity: replayable ? { time: noteTime, colorType: replayColorType } : undefined,
         timeToPrevColorNoteBeats: (link.t * (chain.tailSongBpmTime - chain.songBpmTime)) / 2,
       });
@@ -576,6 +580,7 @@ export function applyReplayNoteEvents(data: MapRenderData, events: ReplayNoteEve
       if (link !== undefined) {
         link.replayEndTime = event.time;
         link.replayEventType = event.eventType;
+        link.replayCut = event;
       }
       continue;
     }
@@ -595,6 +600,7 @@ export function applyReplayNoteEvents(data: MapRenderData, events: ReplayNoteEve
     if (note === undefined) continue;
     note.replayEndTime = event.time;
     note.replayEventType = event.eventType;
+    note.replayCut = event;
     propagate(note, event.time, event.eventType);
     if (identity.gameplayType !== undefined) note.lookAtPlayer = identity.gameplayType === 0;
   }

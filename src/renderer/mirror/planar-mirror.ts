@@ -34,6 +34,7 @@ import { MirrorPassMaterial } from './mirror-pass-material';
 export const MAIN_ONLY_LAYER = 1;
 export const SCREEN_DISPLACEMENT_LAYER = 2;
 export const AFTER_SCREEN_DISPLACEMENT_LAYER = 3;
+export const FOG_LAYER = 4;
 
 const MEDIUM_REFLECTION_LAYERS = 536885504;
 const HIGH_REFLECTION_LAYERS = 537952032;

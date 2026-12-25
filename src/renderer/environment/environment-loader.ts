@@ -99,6 +99,7 @@ export function buildEnvironment(
     enforceChromaRemoval: scene.enforceChromaRemoval,
     applyConstraints: scene.applyConstraints,
     syncInstancedMeshes: scene.syncInstancedMeshes,
+    particles: scene.particles,
     applyReflections: reflections.apply,
     dispose() {
       reflections.dispose();

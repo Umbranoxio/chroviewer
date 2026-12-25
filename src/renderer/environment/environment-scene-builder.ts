@@ -12,11 +12,11 @@ import {
   type ShaderMaterial,
 } from 'three';
 
-import { MAIN_ONLY_LAYER } from '../mirror/planar-mirror';
+import { FOG_LAYER, MAIN_ONLY_LAYER } from '../mirror/planar-mirror';
 import { referenceKey, rendererObjectsForMpbController } from './environment-component-utils';
 import { createPositionConstraintApplicator } from './environment-constraints';
 import { createGeometry, ensureGeometryTangents, nodeFor } from './environment-geometry';
-import { buildEnvironmentParticleSystems } from './environment-particle-systems';
+import { createEnvironmentParticles, FOG_PARTICLES } from './environment-particle-systems';
 import type { EnvironmentBoostSwitch, EnvironmentEventSwitch } from './environment-runtime';
 import { createEnvironmentMaterial, type EnvironmentMaterialInstance } from './materials/create-environment-material';
 import type { EnvironmentMaterialContext } from './materials/material-context';
@@ -37,6 +37,7 @@ export interface EnvironmentSceneBuild {
   applyConstraints: () => boolean;
   syncInstancedMeshes: () => void;
   disposeInstancedMeshes: () => void;
+  particles: Object3D[];
 }
 
 interface InstancedSource {
@@ -50,7 +51,7 @@ interface InstancedBatch {
   mirrored: InstancedMesh;
 }
 
-function visibleInHierarchy(node: Object3D) {
+export function visibleInHierarchy(node: Object3D) {
   for (let current: Object3D | null = node; current !== null; current = current.parent) {
     if (!current.visible) return false;
   }
@@ -343,7 +344,16 @@ export function buildEnvironmentScene(
     }
   }
 
-  buildEnvironmentParticleSystems(data.particleSystems ?? [], materialContext, root, geometries, materialInstances);
+  const particles = data.objects.flatMap((object, index) => {
+    const system = object.particleSystem === undefined ? undefined : data.particleSystems?.[object.particleSystem];
+    const created = system === undefined ? null : createEnvironmentParticles(system, materialContext);
+    if (created === null) return [];
+    created.layers.set(created.name === FOG_PARTICLES ? FOG_LAYER : MAIN_ONLY_LAYER);
+    geometries.set(`particle-system:${String(index)}`, created.geometry);
+    materialInstances.add(created.material);
+    nodes[index]?.add(created);
+    return [created];
+  });
 
   for (const object of data.objects) {
     for (const setter of object.components?.MaterialPropertyBlockFloatSetter ?? []) {
@@ -423,5 +433,6 @@ export function buildEnvironmentScene(
     applyConstraints,
     syncInstancedMeshes,
     disposeInstancedMeshes,
+    particles,
   };
 }

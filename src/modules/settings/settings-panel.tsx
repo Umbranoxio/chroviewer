@@ -23,6 +23,7 @@ interface SettingsPanelProps {
   environments: readonly { id: string; title: string }[];
   hasReplay: boolean;
   isMapPreview: boolean;
+  mapControlsLook: boolean;
   settings: ViewerSettings;
   tab: SettingsTab;
   onChange: (settings: ViewerSettings) => void;
@@ -34,6 +35,7 @@ export function SettingsPanel({
   environments,
   hasReplay,
   isMapPreview,
+  mapControlsLook,
   settings,
   tab,
   onChange,
@@ -54,9 +56,23 @@ export function SettingsPanel({
         onChange={onChange}
       />
     ),
-    graphics: <GraphicsSettings settings={settings} onChange={onChange} />,
+    graphics: (
+      <GraphicsSettings
+        mapControlsLook={mapControlsLook}
+        settings={settings}
+        hasReplay={hasReplay}
+        onChange={onChange}
+      />
+    ),
     camera: <CameraSettings settings={settings} hasReplay={hasReplay} onChange={onChange} />,
-    cosmetics: <CosmeticsSettings settings={settings} environments={environments} onChange={onChange} />,
+    cosmetics: (
+      <CosmeticsSettings
+        mapControlsLook={mapControlsLook}
+        settings={settings}
+        environments={environments}
+        onChange={onChange}
+      />
+    ),
   };
 
   return (

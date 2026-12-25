@@ -1,21 +1,21 @@
 import {
-  AddEquation,
+  BoxGeometry,
   BufferGeometry,
-  CustomBlending,
+  DoubleSide,
   Euler,
   Float32BufferAttribute,
-  Group,
-  OneFactor,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Mesh,
   Points,
   Quaternion,
   ShaderMaterial,
   Vector2,
   Vector3,
-  Vector4,
-  type Material,
+  type Texture,
 } from 'three';
 
-import { materialFogUniforms } from '../materials/shared';
+import { additive, materialFogUniforms } from '../materials/shared';
 import { FOG_CHUNK } from '../shaders/chunks';
 import type { EnvironmentMaterialContext } from './materials/material-context';
 import {
@@ -23,155 +23,193 @@ import {
   particleEmitterRadiusProperty,
   particleEmitterRotationProperty,
   particleEmitterScaleProperty,
+  particleEmitterTypeProperty,
   type EnvironmentParticleSystemData,
 } from './types';
 
-export function buildEnvironmentParticleSystems(
-  systems: readonly EnvironmentParticleSystemData[],
-  context: EnvironmentMaterialContext,
-  root: Group,
-  geometries: Map<string, BufferGeometry>,
-  materials: Set<Material>,
-) {
-  const viewport = new Vector2();
-  for (const [index, system] of systems.entries()) {
-    const texture = context.textures?.get(system.texture);
-    if (texture === undefined || system.maxParticles === 0 || system.rate <= 0) continue;
-    const geometry = particleGeometry(system);
-    const material = new ShaderMaterial({
-      vertexShader: PARTICLE_VERT,
-      fragmentShader: particleFragmentShader(system),
-      uniforms: {
-        ...materialFogUniforms(context.fog, {
-          enabled: system.fogEnabled,
-          heightEnabled: system.heightFogEnabled,
-        }),
-        _MainTex: { value: texture },
-        _Tint: { value: new Vector4(...system.tint) },
-        _Brightness: { value: system.brightness },
-        _AlphaMultiplier: { value: system.alphaMultiplier },
-        _SongTime: context.songTime ?? { value: 0 },
-        _Cycle: { value: system.maxParticles / system.rate },
-        _Prewarm: { value: system.prewarm ? 1 : 0 },
-        _ViewportHeight: { value: 1 },
-      },
-      transparent: true,
-      depthWrite: false,
-      blending: CustomBlending,
-      blendEquation: AddEquation,
-      blendSrc: OneFactor,
-      blendDst: OneFactor,
-      blendEquationAlpha: AddEquation,
-      blendSrcAlpha: OneFactor,
-      blendDstAlpha: OneFactor,
-    });
-    material.onBeforeRender = (renderer) => {
-      const viewportHeight = material.uniforms._ViewportHeight;
-      if (viewportHeight !== undefined) viewportHeight.value = renderer.getDrawingBufferSize(viewport).y;
-    };
+export const DUST_PARTICLES = 'DustPS';
+export const FOG_PARTICLES = 'BigSmokePS';
 
-    const node = new Group();
-    node.name = system.name;
-    node.position.set(...system.position);
-    node.quaternion.set(...system.rotation);
-    node.scale.set(...system.scale);
-    const points = new Points(geometry, material);
-    points.name = `${system.name}:particles`;
-    points.frustumCulled = false;
-    points.renderOrder = system.sortingOrder;
-    node.add(points);
-    root.add(node);
-    geometries.set(`particle-system:${index}:${system.name}`, geometry);
-    materials.add(material);
-  }
+const hemisphereEmitter = 2;
+const fogRotationSpeed = Math.PI / 180;
+const fogSoftness = 0.205;
+
+export function createEnvironmentParticles(system: EnvironmentParticleSystemData, context: EnvironmentMaterialContext) {
+  const texture = context.textures?.get(system.texture);
+  if (texture === undefined) return null;
+  const particles =
+    system.name === FOG_PARTICLES
+      ? new Mesh(fogGeometry(system), fogMaterial(system, texture, context))
+      : new Points(particleGeometry(system), particleMaterial(system, texture, context));
+  particles.name = system.name;
+  particles.frustumCulled = false;
+  particles.renderOrder = system.sortingOrder;
+  return particles;
 }
 
-const PARTICLE_VERT = /* glsl */ `
-attribute vec3 particleVelocity;
+function particleUniforms(
+  system: EnvironmentParticleSystemData,
+  texture: Texture,
+  context: EnvironmentMaterialContext,
+) {
+  return {
+    _MainTex: { value: texture },
+    _StartAlpha: { value: system.startAlpha * system.alphaMultiplier },
+    _SongTime: context.songTime ?? { value: 0 },
+    _Cycle: { value: system.maxParticles / system.rate },
+    _Prewarm: { value: system.prewarm ? 1 : 0 },
+  };
+}
+
+function particleMaterial(
+  system: EnvironmentParticleSystemData,
+  texture: Texture,
+  context: EnvironmentMaterialContext,
+) {
+  const viewport = new Vector2();
+  const viewportHeight = { value: 1 };
+  const material = new ShaderMaterial({
+    vertexShader: PARTICLE_VERT,
+    fragmentShader: particleFragmentShader(system),
+    uniforms: { ...particleUniforms(system, texture, context), _ViewportHeight: viewportHeight },
+    depthWrite: false,
+    ...additive,
+  });
+  material.onBeforeRender = (renderer) => {
+    viewportHeight.value = renderer.getDrawingBufferSize(viewport).y;
+  };
+  return material;
+}
+
+function fogMaterial(system: EnvironmentParticleSystemData, texture: Texture, context: EnvironmentMaterialContext) {
+  return new ShaderMaterial({
+    vertexShader: FOG_VERT,
+    fragmentShader: fogFragmentShader(system),
+    uniforms: {
+      ...materialFogUniforms(context.fog),
+      ...particleUniforms(system, texture, context),
+      _SceneDepth: context.sceneDepth,
+    },
+    depthTest: false,
+    depthWrite: false,
+    side: DoubleSide,
+    ...additive,
+  });
+}
+
+const PARTICLE_AGE_CHUNK = /* glsl */ `
 attribute float particleStart;
 attribute float particleLifetime;
-attribute float particleSize;
-attribute float particleRotation;
 uniform float _SongTime;
 uniform float _Cycle;
 uniform float _Prewarm;
-uniform float _ViewportHeight;
-varying float vAge;
-varying float vLifetime;
-varying float vRotation;
-varying vec3 vWorldPos;
-void main() {
+float particleAge() {
   float elapsed = _SongTime - particleStart;
-  float alive = step(0.0, elapsed);
-  if (_Prewarm != 0.0) {
-    elapsed += _Cycle;
-    alive = 1.0;
-  }
-  float age = mod(max(elapsed, 0.0), _Cycle);
-  alive *= 1.0 - step(particleLifetime, age);
-  vec3 localPosition = position + particleVelocity * age;
-  vec4 worldPosition = modelMatrix * vec4(localPosition, 1.0);
-  vec4 viewPosition = viewMatrix * worldPosition;
+  if (_Prewarm != 0.0) elapsed = mod(elapsed, _Cycle);
+  if (elapsed < 0.0) return -1.0;
+  float age = mod(elapsed, _Cycle);
+  return age < particleLifetime ? age : -1.0;
+}
+`;
+
+const PARTICLE_VERT = /* glsl */ `
+attribute vec3 particleVelocity;
+attribute float particleSize;
+attribute float particleRotation;
+uniform float _ViewportHeight;
+varying float vProgress;
+varying float vRotation;
+${PARTICLE_AGE_CHUNK}
+void main() {
+  float age = particleAge();
+  vec4 viewPosition = modelViewMatrix * vec4(position + particleVelocity * age, 1.0);
   gl_Position = projectionMatrix * viewPosition;
-  gl_PointSize = alive * particleSize * projectionMatrix[1][1] * _ViewportHeight * 0.5
+  gl_PointSize = step(0.0, age) * particleSize * projectionMatrix[1][1] * _ViewportHeight * 0.5
     / max(-viewPosition.z, 0.001);
-  vAge = age;
-  vLifetime = particleLifetime;
+  vProgress = age / particleLifetime;
   vRotation = particleRotation;
+}
+`;
+
+const FOG_VERT = /* glsl */ `
+attribute float particleSize;
+attribute float particleRotation;
+attribute vec3 particleAxis;
+varying float vProgress;
+varying vec2 vUv;
+varying vec3 vWorldPos;
+varying vec4 vScreenPos;
+varying vec2 vDepthProjection;
+${PARTICLE_AGE_CHUNK}
+void main() {
+  float age = particleAge();
+  float angle = particleRotation + age * ${fogRotationSpeed};
+  vec3 rotated = position * cos(angle) + cross(particleAxis, position) * sin(angle)
+    + particleAxis * dot(particleAxis, position) * (1.0 - cos(angle));
+  vec4 worldPosition = modelMatrix * vec4(rotated * particleSize * step(0.0, age), 1.0);
+  vProgress = age / particleLifetime;
+  vUv = uv;
   vWorldPos = worldPosition.xyz;
+  gl_Position = projectionMatrix * viewMatrix * worldPosition;
+  vScreenPos = vec4((gl_Position.xy + gl_Position.ww) * 0.5, gl_Position.zw);
+  vDepthProjection = vec2(projectionMatrix[2][2], projectionMatrix[3][2]);
 }
 `;
 
 function alphaCurve(keys: readonly [number, number][]) {
-  const glslFloat = (value: number) => (Number.isInteger(value) ? `${value}.0` : `${value}`);
-  const sorted = [...keys].sort((a, b) => a[0] - b[0]);
-  const first = sorted[0];
-  if (first === undefined) return 'return 1.0;';
-  let [previousTime, previousValue] = first;
-  const lines = [`if (t <= ${glslFloat(previousTime)}) return ${glslFloat(previousValue)};`];
-  for (const [time, value] of sorted.slice(1)) {
-    lines.push(
-      `if (t <= ${glslFloat(time)}) return mix(${glslFloat(previousValue)}, ${glslFloat(value)}, clamp((t - ${glslFloat(previousTime)}) / ${glslFloat(Math.max(time - previousTime, 1e-6))}, 0.0, 1.0));`,
-    );
-    previousTime = time;
-    previousValue = value;
-  }
-  lines.push(`return ${glslFloat(previousValue)};`);
-  return lines.join('\n');
+  const [first, ...rest] = keys;
+  if (first === undefined) return 'float particleAlpha(float t) { return 1.0; }';
+  const lines = rest.map(([time, value], index) => {
+    const from = keys[index]?.[0] ?? 0;
+    const amount = `clamp((t - ${from.toFixed(7)}) / ${Math.max(time - from, 1e-6).toFixed(7)}, 0.0, 1.0)`;
+    return `alpha = mix(alpha, ${value.toFixed(7)}, ${amount});`;
+  });
+  return `float particleAlpha(float t) {
+  float alpha = ${first[1].toFixed(7)};
+  ${lines.join('\n  ')}
+  return alpha;
+}`;
 }
 
 function particleFragmentShader(system: EnvironmentParticleSystemData) {
   return /* glsl */ `
 uniform sampler2D _MainTex;
-uniform vec4 _Tint;
-uniform float _Brightness;
-uniform float _AlphaMultiplier;
-uniform float _FogStartOffset;
-uniform float _FogScale;
-varying float vAge;
-varying float vLifetime;
+uniform float _StartAlpha;
+varying float vProgress;
 varying float vRotation;
-varying vec3 vWorldPos;
-${FOG_CHUNK}
-float particleAlpha(float t) {
-  ${alphaCurve(system.alphaKeys)}
-}
+${alphaCurve(system.alphaKeys)}
 void main() {
   float sine = sin(vRotation);
   float cosine = cos(vRotation);
-  vec2 uv = gl_PointCoord - 0.5;
-  uv = mat2(cosine, -sine, sine, cosine) * uv + 0.5;
-  vec4 sampleColor = texture2D(_MainTex, uv);
-  float textureAlpha = ${system.alphaChannelRed ? 'sampleColor.r' : 'sampleColor.a'};
-  float alpha = textureAlpha * _Tint.a * _AlphaMultiplier
-    * particleAlpha(clamp(vAge / max(vLifetime, 0.0001), 0.0, 1.0));
-  ${system.squareAlpha ? 'alpha *= alpha;' : ''}
-  vec3 color = _Tint.rgb * (1.0 + _Brightness);
-  ${system.whiteBoost ? 'color += vec3(alpha);' : ''}
-  vec4 outputColor = vec4(color * alpha, alpha);
-  ${system.fogEnabled ? 'outputColor = applyTransparentLightFog(outputColor, vWorldPos, _FogStartOffset, _FogScale);' : ''}
-  if (outputColor.a <= 0.0001) discard;
-  gl_FragColor = outputColor;
+  vec2 uv = mat2(cosine, -sine, sine, cosine) * (gl_PointCoord - 0.5) + 0.5;
+  float alpha = texture2D(_MainTex, uv).${system.alphaChannelRed ? 'r' : 'a'} * _StartAlpha * particleAlpha(vProgress);
+  ${system.squareAlpha ? 'alpha *= min(alpha, 1.0);' : ''}
+  if (alpha <= 0.0001) discard;
+  gl_FragColor = ${system.bloom ? 'vec4(vec3(alpha), alpha * alpha)' : 'vec4(vec3(alpha * alpha), 0.0)'};
+  #include <colorspace_fragment>
+}
+`;
+}
+
+function fogFragmentShader(system: EnvironmentParticleSystemData) {
+  return /* glsl */ `
+uniform sampler2D _MainTex;
+uniform sampler2D _SceneDepth;
+uniform float _StartAlpha;
+varying float vProgress;
+varying vec2 vUv;
+varying vec3 vWorldPos;
+varying vec4 vScreenPos;
+varying vec2 vDepthProjection;
+${FOG_CHUNK}
+${alphaCurve(system.alphaKeys)}
+void main() {
+  float alpha = texture2D(_MainTex, vUv).r * _StartAlpha * particleAlpha(vProgress) * chroHeightFog(vWorldPos);
+  float depth = texture2D(_SceneDepth, vScreenPos.xy / vScreenPos.w).r * 2.0 - 1.0;
+  float sceneDistance = vDepthProjection.y / (depth + vDepthProjection.x);
+  alpha *= clamp((sceneDistance - vScreenPos.w) * ${fogSoftness}, 0.0, 1.0);
+  gl_FragColor = vec4(chroFogColor(vScreenPos).rgb * alpha, 0.0);
+  #include <colorspace_fragment>
 }
 `;
 }
@@ -181,59 +219,69 @@ function random(index: number, salt: number) {
   return value - Math.floor(value);
 }
 
-function particleGeometry(system: EnvironmentParticleSystemData) {
-  const positions: number[] = [];
-  const velocities: number[] = [];
-  const starts: number[] = [];
-  const lifetimes: number[] = [];
-  const sizes: number[] = [];
-  const rotations: number[] = [];
-  const {
-    [particleEmitterRotationProperty]: emitterEuler,
-    [particleEmitterRadiusProperty]: emitterRadius,
-    [particleEmitterScaleProperty]: emitterScaleValues,
-    [particleEmitterPositionProperty]: emitterPositionValues,
-  } = system;
-  const emitterRotation = new Quaternion().setFromEuler(
-    new Euler(
-      (emitterEuler[0] * Math.PI) / 180,
-      (emitterEuler[1] * Math.PI) / 180,
-      (emitterEuler[2] * Math.PI) / 180,
-      'XYZ',
-    ),
-  );
-  const emitterScale = new Vector3(...emitterScaleValues);
-  const emitterPosition = new Vector3(...emitterPositionValues);
-  const defaultDirection = new Vector3(0, 1, 0).applyQuaternion(emitterRotation);
-  const direction = new Vector3();
-  const position = new Vector3();
+function between([minimum, maximum]: readonly [number, number], index: number, salt: number) {
+  return minimum + (maximum - minimum) * random(index, salt);
+}
 
-  for (let index = 0; index < system.maxParticles; index += 1) {
-    setRandomUnitVector(direction, index, 0);
-    const radius = emitterRadius * Math.cbrt(random(index, 2));
-    position
-      .copy(direction)
-      .multiplyScalar(radius)
+function perParticle(system: EnvironmentParticleSystemData, sample: (index: number) => number[]) {
+  return Array.from({ length: system.maxParticles }, (_, index) => sample(index)).flat();
+}
+
+function timingAttributes(system: EnvironmentParticleSystemData) {
+  return {
+    particleStart: perParticle(system, (index) => [index / system.rate]),
+    particleLifetime: perParticle(system, (index) => [between(system.lifetime, index, 4)]),
+    particleSize: perParticle(system, (index) => [between(system.size, index, 5)]),
+    particleRotation: perParticle(system, (index) => [between(system.rotationRange, index, 6)]),
+  };
+}
+
+function particleGeometry(system: EnvironmentParticleSystemData) {
+  const [pitch, yaw, roll] = system[particleEmitterRotationProperty];
+  const degrees = Math.PI / 180;
+  const emitterRotation = new Quaternion().setFromEuler(new Euler(pitch * degrees, yaw * degrees, roll * degrees));
+  const emitterScale = new Vector3(...system[particleEmitterScaleProperty]);
+  const emitterPosition = new Vector3(...system[particleEmitterPositionProperty]);
+  const vector = new Vector3();
+  const geometry = new BufferGeometry();
+  const positions = perParticle(system, (index) => {
+    setRandomUnitVector(vector, index, 0);
+    if (system[particleEmitterTypeProperty] === hemisphereEmitter) vector.z = -Math.abs(vector.z);
+    return vector
+      .multiplyScalar(system[particleEmitterRadiusProperty] * Math.cbrt(random(index, 2)))
       .multiply(emitterScale)
       .applyQuaternion(emitterRotation)
-      .add(emitterPosition);
-    const emissionDirection = system.randomDirection === 0 ? defaultDirection : direction;
-    const speed = system.speed[0] + (system.speed[1] - system.speed[0]) * random(index, 3);
-    positions.push(position.x, position.y, position.z);
-    velocities.push(emissionDirection.x * speed, emissionDirection.y * speed, emissionDirection.z * speed);
-    starts.push(system.rate > 0 ? index / system.rate : 0);
-    lifetimes.push(system.lifetime[0] + (system.lifetime[1] - system.lifetime[0]) * random(index, 4));
-    sizes.push(system.size[0] + (system.size[1] - system.size[0]) * random(index, 5));
-    rotations.push(system.rotationRange[0] + (system.rotationRange[1] - system.rotationRange[0]) * random(index, 6));
-  }
-
-  const geometry = new BufferGeometry();
+      .add(emitterPosition)
+      .toArray();
+  });
+  const velocities = perParticle(system, (index) => {
+    setRandomUnitVector(vector, index, 7);
+    return vector.multiplyScalar(between(system.speed, index, 3)).toArray();
+  });
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('particleVelocity', new Float32BufferAttribute(velocities, 3));
-  geometry.setAttribute('particleStart', new Float32BufferAttribute(starts, 1));
-  geometry.setAttribute('particleLifetime', new Float32BufferAttribute(lifetimes, 1));
-  geometry.setAttribute('particleSize', new Float32BufferAttribute(sizes, 1));
-  geometry.setAttribute('particleRotation', new Float32BufferAttribute(rotations, 1));
+  for (const [name, values] of Object.entries(timingAttributes(system))) {
+    geometry.setAttribute(name, new Float32BufferAttribute(values, 1));
+  }
+  return geometry;
+}
+
+function fogGeometry(system: EnvironmentParticleSystemData) {
+  const box = new BoxGeometry();
+  const axis = new Vector3();
+  const geometry = new InstancedBufferGeometry();
+  geometry.setIndex(box.index);
+  geometry.setAttribute('position', box.getAttribute('position'));
+  geometry.setAttribute('uv', box.getAttribute('uv'));
+  geometry.instanceCount = system.maxParticles;
+  const axes = perParticle(system, (index) => {
+    setRandomUnitVector(axis, index, 0);
+    return axis.toArray();
+  });
+  geometry.setAttribute('particleAxis', new InstancedBufferAttribute(new Float32Array(axes), 3));
+  for (const [name, values] of Object.entries(timingAttributes(system))) {
+    geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(values), 1));
+  }
   return geometry;
 }
 

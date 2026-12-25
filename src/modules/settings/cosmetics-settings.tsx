@@ -21,6 +21,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Switch } from '@/components/ui/switch';
 
 interface CosmeticsSettingsProps {
+  mapControlsLook: boolean;
   settings: ViewerSettings;
   environments: readonly { id: string; title: string }[];
   onChange: (settings: ViewerSettings) => void;
@@ -61,11 +62,12 @@ const colorSettings: ColorSetting[] = [
 ];
 const cosmeticSectionsStorageKey = 'chroviewer.settings.cosmetic-sections';
 
-export function CosmeticsSettings({ settings, environments, onChange }: CosmeticsSettingsProps) {
+export function CosmeticsSettings({ mapControlsLook, settings, environments, onChange }: CosmeticsSettingsProps) {
   const format = useFormatter();
   const ts = useTranslations('settings');
   const t = useTranslations('settings.saber');
   const tc = useTranslations('settings.cosmetics');
+  const common = useTranslations('common');
   const [openSections, setOpenSections] = useState(loadOpenSections);
   const environmentItems = useMemo(
     () => environments.map((environment) => ({ value: environment.id, label: environment.title })),
@@ -179,7 +181,9 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
         <SwitchRow
           id="settings-prefer-replay-environment"
           title={tc('preferReplayEnvironment')}
+          description={mapControlsLook ? common('setByMap') : undefined}
           checked={settings.preferReplayEnvironment}
+          disabled={mapControlsLook}
           onCheckedChange={(preferReplayEnvironment) => {
             update('preferReplayEnvironment', preferReplayEnvironment);
           }}
@@ -187,12 +191,14 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
         <SwitchRow
           id="settings-override-environment"
           title={tc('enableEnvironmentOverride')}
+          description={mapControlsLook ? common('setByMap') : undefined}
           checked={settings.overrideEnvironment}
+          disabled={mapControlsLook}
           onCheckedChange={(overrideEnvironment) => {
             update('overrideEnvironment', overrideEnvironment);
           }}
         />
-        {settings.overrideEnvironment && (
+        {settings.overrideEnvironment && !mapControlsLook && (
           <SettingsRow
             title={tc('stage')}
             htmlFor="settings-environment"
@@ -229,7 +235,9 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
         <SwitchRow
           id="settings-prefer-replay-colors"
           title={tc('preferReplayColors')}
+          description={mapControlsLook ? common('setByMap') : undefined}
           checked={settings.preferReplayColors}
+          disabled={mapControlsLook}
           onCheckedChange={(preferReplayColors) => {
             update('preferReplayColors', preferReplayColors);
           }}
@@ -237,12 +245,14 @@ export function CosmeticsSettings({ settings, environments, onChange }: Cosmetic
         <SwitchRow
           id="settings-custom-colors"
           title={tc('enableColorOverrides')}
+          description={mapControlsLook ? common('setByMap') : undefined}
           checked={settings.customColors}
+          disabled={mapControlsLook}
           onCheckedChange={(customColors) => {
             update('customColors', customColors);
           }}
         />
-        {settings.customColors && colorSettings.map(color)}
+        {settings.customColors && !mapControlsLook && colorSettings.map(color)}
       </FoldedSettingsSection>
       <FoldedSettingsSection title={tc('hsv')} {...sectionProps('hsv')}>
         <SwitchRow
