@@ -868,6 +868,7 @@ export function ViewerShell() {
               defaultJump={session.defaultJump}
               environments={environmentCatalog}
               hasReplay={replay !== null}
+              hasScoreSaberReplay={replay !== null && session.leaderboardPlatform === 'scoresaber'}
               isMapPreview={session.selectedKey !== '' && replay === null}
               mapControlsLook={session.mapControlsLook}
               settings={partyActive && !partyIsHost ? effectiveSettings : settings}

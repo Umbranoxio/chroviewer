@@ -9,6 +9,12 @@ export interface AnimationCurveData {
   keys: AnimationCurveKey[];
 }
 
+export function curveFromKeys(keys: readonly [time: number, value: number, slope?: number][]): AnimationCurveData {
+  return {
+    keys: keys.map(([time, value, slope = 0]) => ({ time, value, inSlope: slope, outSlope: slope })),
+  };
+}
+
 export function evaluateAnimationCurve(curve: AnimationCurveData, time: number) {
   const first = curve.keys[0];
   const last = curve.keys.at(-1);

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 
+import { useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'use-intl';
 
 import { secondsToSongBpmTime, songBpmTimeToSeconds } from '../../core/beatmap/bpm';
@@ -21,6 +22,7 @@ import {
 } from '../../core/viewer-settings';
 import { resolveEnvironmentId } from '../../renderer/environment/environment-catalog';
 import { EnvironmentLoadAborted, type EnvironmentLoadFailure } from '../../renderer/environment/environment-error';
+import { scoreSaberPPCurveQueryOptions } from '../../sources/scoresaber/queries';
 import { selectDifficultyRow } from './difficulty-rows';
 import type { HandColors } from './timeline-notes';
 import type { SongTransport } from './use-song-transport';
@@ -542,6 +544,16 @@ export function useViewerSession({
             candidate.difficulty === difficultyRank(selectedInfo.difficulty) &&
             candidate.gameMode.toLowerCase() === selectedGameMode.toLowerCase(),
         );
+  const ppLeaderboardId =
+    isBeatLeaderReplay || sources.replayRef.current === null || leaderboard === undefined
+      ? undefined
+      : Number(leaderboard.id);
+  const { data: ppCurve = null } = useQuery(scoreSaberPPCurveQueryOptions(ppLeaderboardId, settings.ppCounter));
+
+  useEffect(() => {
+    viewerRef.current?.view.setPPCurve(ppCurve);
+  }, [ppCurve, viewerReady]);
+
   const leaderboardUrl =
     leaderboard === undefined
       ? null

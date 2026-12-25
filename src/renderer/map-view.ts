@@ -19,6 +19,7 @@ import { isForcedLightshowMode, type LightshowMode } from '../core/lighting/basi
 import { sampleNoodlePlayerTrack } from '../core/noodle-runtime';
 import { applyReplayHeightEvents, applyReplayNoteEvents, type MapRenderData } from '../core/placement/map-render-data';
 import type { HitScoreVisualizerConfig } from '../core/replay/hit-score-visualizer';
+import type { PPCurve } from '../core/replay/pp';
 import type { Replay, ReplayHeightEvent, ReplayNoteEvent, ReplayVector3 } from '../core/replay/types';
 import {
   DEFAULT_REPLAY_CAMERA_SETTINGS,
@@ -292,6 +293,10 @@ export class MapView implements RenderView {
 
   setHitScoreVisualizer(hitScoreVisualizer: HitScoreVisualizerConfig | null) {
     this.replayView.setHitScoreVisualizer(hitScoreVisualizer);
+  }
+
+  setPPCurve(curve: PPCurve | null) {
+    this.replayView.setPPCurve(curve);
   }
 
   setSongDuration(duration: number | null) {

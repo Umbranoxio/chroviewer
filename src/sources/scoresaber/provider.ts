@@ -1,6 +1,7 @@
 import { Result } from 'better-result';
 import { z } from 'zod';
 
+import type { PPCurve, PPRealm } from '../../core/replay/pp';
 import { env } from '../../env';
 import { requestArrayBuffer, requestJson } from '../http';
 import { SourceError } from '../source-error';
@@ -23,6 +24,8 @@ import type {
 import { replaySaberSchema, type ReplaySaber } from './replay-saber';
 
 export const PPV3_REALM_ID = '2';
+const MAIN_REALM_ID = '1';
+const ppPerStar = 450 / 10.685333512;
 
 interface ResolveOptions {
   onProgress?: DownloadProgressHandler;
@@ -110,6 +113,15 @@ const scoreSchema: z.ZodType<ScoreContract> = z.object({
       name: z.string(),
     }),
   }),
+});
+
+const leaderboardRankingSchema = z.object({
+  realm: z.object({ leaderboardStatus: z.string(), stars: z.number() }),
+});
+
+const ppCurveSchema = z.object({
+  maxPP: z.number().positive().optional(),
+  curve: z.array(z.tuple([z.number(), z.number()])).min(1),
 });
 
 const playerSchema: z.ZodType<PlayerContract> = z.object({
@@ -212,6 +224,30 @@ export async function fetchScoreSaberLeaderboards(
     label: `ScoreSaber map ${hash}`,
     operation: 'load-map-leaderboards',
   });
+}
+
+export async function fetchScoreSaberPPCurve(
+  leaderboardId: number,
+  realm: PPRealm,
+  options: ResolveOptions = {},
+): Promise<SourceResult<PPCurve | null>> {
+  const realmId = realm === 'ppv3' ? PPV3_REALM_ID : MAIN_REALM_ID;
+  const ranking = await requestJson(
+    `${env.VITE_SCORESABER_API_URL}/api/v2/leaderboards/${leaderboardId}?realmId=${realmId}`,
+    leaderboardRankingSchema,
+    { ...options, source: 'scoresaber', label: `ScoreSaber leaderboard ${leaderboardId}`, operation: 'load-pp-curve' },
+  );
+  if (ranking.isErr()) return Result.err(ranking.error);
+  if (ranking.value.realm.leaderboardStatus !== 'RANKED') return Result.ok(null);
+  const curve = await requestJson(
+    `${env.VITE_SCORESABER_API_URL}/api/v2/realms/${realmId}/pp-curve?leaderboardId=${leaderboardId}`,
+    ppCurveSchema,
+    { ...options, source: 'scoresaber', label: `ScoreSaber PP curve ${leaderboardId}`, operation: 'load-pp-curve' },
+  );
+  return curve.map(({ maxPP, curve: points }) => ({
+    maxPP: maxPP ?? ranking.value.realm.stars * ppPerStar,
+    curve: points,
+  }));
 }
 
 export async function fetchScoreSaberPlayer(

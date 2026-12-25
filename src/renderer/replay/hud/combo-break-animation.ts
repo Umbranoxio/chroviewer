@@ -1,4 +1,4 @@
-import { evaluateAnimationCurve, type AnimationCurveData } from '../../environment/animation-curve';
+import { evaluateAnimationCurve, curveFromKeys } from '../../environment/animation-curve';
 
 export const COMBO_BREAK_ANIMATION_DURATION = 1.05;
 
@@ -14,44 +14,38 @@ interface ComboBreakAnimationState {
   comboDepth: number;
 }
 
-function curve(keys: readonly [time: number, value: number, slope?: number][]): AnimationCurveData {
-  return {
-    keys: keys.map(([time, value, slope = 0]) => ({ time, value, inSlope: slope, outSlope: slope })),
-  };
-}
-
-const topLinePosition = curve([
+const topLinePosition = curveFromKeys([
   [0, 0],
   [0.6666667, 20, 30],
 ]);
-const bottomLinePosition = curve([
+const bottomLinePosition = curveFromKeys([
   [0, 0],
   [0.6666667, -20, -30],
 ]);
-const lineScale = curve([
+const lineScale = curveFromKeys([
   [0, 0.8],
   [0.6666667, 10, 13.799999],
 ]);
-const lineAlpha = curve([
+const lineAlpha = curveFromKeys([
   [0, 1],
   [0.5833333, 1],
   [0.6666667, 0],
 ]);
-const comboScaleX = curve([
+const comboScaleX = curveFromKeys([
   [0, 0.01],
   [0.1, 0.02],
   [0.43333334, 0.02],
   [0.6666667, 0.013173884, -0.022885125],
   [COMBO_BREAK_ANIMATION_DURATION, 0.01],
 ]);
-const comboScaleY = curve([
+const comboScaleY = curveFromKeys([
   [0, 0.01],
   [0.1, 0.02],
   [0.43333334, 0.02],
   [0.6666667, 0.0133923385, -0.017910095],
   [COMBO_BREAK_ANIMATION_DURATION, 0.01],
 ]);
-const comboRotation = curve([
+const comboRotation = curveFromKeys([
   [0, 0],
   [0.1, 0],
   [0.18333334, 8],
@@ -60,7 +54,7 @@ const comboRotation = curve([
   [0.43333334, 0],
   [COMBO_BREAK_ANIMATION_DURATION, 0],
 ]);
-const comboDepth = curve([
+const comboDepth = curveFromKeys([
   [0, 0],
   [0.1, -2],
   [0.43333334, -2],

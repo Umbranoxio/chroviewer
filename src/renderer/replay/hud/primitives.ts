@@ -15,7 +15,7 @@ import {
 import { Text } from 'troika-three-text';
 
 import { getBrowserLocale } from '../../../i18n/config';
-import { formatDuration, getFormatter } from '../../../i18n/formats';
+import { getFormatter } from '../../../i18n/formats';
 import { MAIN_ONLY_LAYER } from '../../mirror/planar-mirror';
 
 const tekoFontUrl = `${import.meta.env.BASE_URL}fonts/teko-medium.ttf`;
@@ -57,6 +57,10 @@ export function formatAccuracy(accuracy: number) {
   return getFormatter(getBrowserLocale()).number(accuracy, 'precisePercent');
 }
 
+export function formatPP(pp: number) {
+  return getFormatter(getBrowserLocale()).number(pp, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export function rankFor(accuracy: number) {
   if (accuracy >= 0.9) return 'SS';
   if (accuracy >= 0.8) return 'S';
@@ -78,7 +82,7 @@ export function hudText(
   fontSize: number,
   position: [number, number, number],
   anchorY: 'middle' | 'top' | 'bottom-baseline' = 'middle',
-  anchorX: 'center' | 'left' = 'center',
+  anchorX: 'center' | 'left' | 'right' = 'center',
   glow = false,
   bloomAlpha = flyingScoreBloomAlpha,
   sync = true,
@@ -112,6 +116,12 @@ export function hudText(
   return mesh;
 }
 
+export function setHudText(mesh: Text, text: string) {
+  if (mesh.text === text) return;
+  mesh.text = text;
+  mesh.sync();
+}
+
 export function disposeHudText(text: Text) {
   text.dispose();
   hudTextMaterials.get(text)?.dispose();
@@ -138,10 +148,6 @@ export function hudMesh(geometry: PlaneGeometry | RingGeometry, opacity = 1, col
   mesh.renderOrder = 1000;
   mesh.layers.set(MAIN_ONLY_LAYER);
   return mesh;
-}
-
-export function formatTime(time: number) {
-  return formatDuration(time, getBrowserLocale());
 }
 
 interface ReplayDurationSource {

@@ -5,6 +5,7 @@ import { DEFAULT_COLORS, type ColorScheme, type Rgb } from '../../core/colors';
 import { isForcedLightshowMode, type LightshowMode } from '../../core/lighting/basic-light';
 import type { NoodleTransform } from '../../core/noodle-runtime';
 import type { HitScoreVisualizerConfig } from '../../core/replay/hit-score-visualizer';
+import type { PPCurve } from '../../core/replay/pp';
 import { sampleReplayFrames, type ReplayFrameSample } from '../../core/replay/sampling';
 import { replaySaberEvents } from '../../core/replay/scoring';
 import type { Replay, ReplayPose, ReplayTransform } from '../../core/replay/types';
@@ -253,6 +254,10 @@ export class ReplayView {
   refreshTimeline() {
     this.gameplayHud.refreshTimeline();
     this.updateRootVisibility();
+  }
+
+  setPPCurve(curve: PPCurve | null) {
+    this.gameplayHud.setPPCurve(curve);
   }
 
   setSongDuration(duration: number | null) {

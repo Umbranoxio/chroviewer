@@ -5,6 +5,7 @@ import type { InfoColorScheme } from './beatmap/info';
 import type { Rgb } from './colors';
 import { MAX_HSV_PROFILE_BYTES } from './replay/hit-score-visualizer-profile';
 import { replayColorScheme } from './replay/play-settings';
+import type { PPRealm } from './replay/pp';
 import type { ReplayMetadata } from './replay/types';
 
 export interface ViewerSettings {
@@ -75,6 +76,7 @@ export interface ViewerSettings {
   audioOffsetMs: number;
   showBookmarks: boolean;
   reverseTimelineScroll: boolean;
+  ppCounter: 'off' | PPRealm;
   showHeadset: boolean;
   orthoCameraEnabled: boolean;
   orthoCameraView: 'back' | 'left' | 'right';
@@ -269,6 +271,7 @@ export const DEFAULT_VIEWER_SETTINGS: ViewerSettings = {
   audioOffsetMs: 0,
   showBookmarks: false,
   reverseTimelineScroll: false,
+  ppCounter: 'ppv3',
   ...DEFAULT_REPLAY_CAMERA_SETTINGS,
   autoHide: true,
   liveChatCollapsed: false,
@@ -386,6 +389,7 @@ const viewerSettingsObjectSchema = z.object({
   audioOffsetMs: integerSetting(DEFAULT_VIEWER_SETTINGS.audioOffsetMs, MIN_AUDIO_OFFSET_MS, MAX_AUDIO_OFFSET_MS),
   showBookmarks: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.showBookmarks),
   reverseTimelineScroll: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.reverseTimelineScroll),
+  ppCounter: z.catch(z.enum(['off', 'ppv3', 'main']), DEFAULT_VIEWER_SETTINGS.ppCounter),
   showHeadset: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.showHeadset),
   orthoCameraEnabled: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.orthoCameraEnabled),
   orthoCameraView: z.catch(z.enum(['back', 'left', 'right']), DEFAULT_VIEWER_SETTINGS.orthoCameraView),

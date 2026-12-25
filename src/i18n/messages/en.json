@@ -117,6 +117,8 @@
       "hitsoundPreset": "Hitsounds",
       "interface": "Interface",
       "keepMapInfoVisible": "Keep map info visible",
+      "ppCounter": "PP counter",
+      "ppMain": "Main",
       "mapCache": "Map cache",
       "mapCacheBlocked": "Blocked by browser permissions",
       "mapCacheUnavailable": "Unavailable",

@@ -20,11 +20,19 @@ interface GeneralSettingsProps {
   active: boolean;
   defaultJump?: SpawnState;
   settings: ViewerSettings;
+  hasScoreSaberReplay: boolean;
   isMapPreview: boolean;
   onChange: (settings: ViewerSettings) => void;
 }
 
-export function GeneralSettings({ active, defaultJump, settings, isMapPreview, onChange }: GeneralSettingsProps) {
+export function GeneralSettings({
+  active,
+  defaultJump,
+  settings,
+  hasScoreSaberReplay,
+  isMapPreview,
+  onChange,
+}: GeneralSettingsProps) {
   const format = useFormatter();
   const t = useTranslations('settings.general');
   const tc = useTranslations('common');
@@ -32,6 +40,12 @@ export function GeneralSettings({ active, defaultJump, settings, isMapPreview, o
   function update<K extends keyof ViewerSettings>(key: K, value: ViewerSettings[K]) {
     onChange({ ...settings, [key]: value });
   }
+
+  const ppCounters: { value: ViewerSettings['ppCounter']; label: string }[] = [
+    { value: 'off', label: tc('off') },
+    { value: 'ppv3', label: 'PPv3' },
+    { value: 'main', label: t('ppMain') },
+  ];
 
   const hitsoundPresets: { value: HitsoundPreset; label: string }[] = [
     { value: 'default', label: t('presetDefault') },
@@ -153,6 +167,34 @@ export function GeneralSettings({ active, defaultJump, settings, isMapPreview, o
             update('keepMapInfoVisible', keepMapInfoVisible);
           }}
         />
+        {hasScoreSaberReplay && (
+          <SettingsRow
+            title={t('ppCounter')}
+            htmlFor="settings-pp-counter"
+            control={
+              <Select
+                items={ppCounters}
+                value={settings.ppCounter}
+                onValueChange={(ppCounter) => {
+                  if (ppCounter !== null) update('ppCounter', ppCounter);
+                }}
+              >
+                <SelectTrigger id="settings-pp-counter" className="w-28">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {ppCounters.map((counter) => (
+                      <SelectItem key={counter.value} value={counter.value}>
+                        {counter.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            }
+          />
+        )}
         <SwitchRow
           id="settings-bookmarks"
           title={t('timelineBookmarks')}

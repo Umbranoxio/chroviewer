@@ -22,6 +22,7 @@ const sharedCategories: SharedCategory[] = [
     code: 'g',
     settings: [
       ['hitsounds', 'hs'],
+      ['ppCounter', 'pp'],
       ['previewHitNotes', 'hn'],
       ['previewHitLine', 'hl'],
       ['showHitboxes', 'hb'],

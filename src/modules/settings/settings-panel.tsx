@@ -22,6 +22,7 @@ interface SettingsPanelProps {
   defaultJump?: SpawnState;
   environments: readonly { id: string; title: string }[];
   hasReplay: boolean;
+  hasScoreSaberReplay: boolean;
   isMapPreview: boolean;
   mapControlsLook: boolean;
   settings: ViewerSettings;
@@ -34,6 +35,7 @@ export function SettingsPanel({
   defaultJump,
   environments,
   hasReplay,
+  hasScoreSaberReplay,
   isMapPreview,
   mapControlsLook,
   settings,
@@ -52,6 +54,7 @@ export function SettingsPanel({
         active={searching || tab === 'general'}
         defaultJump={defaultJump}
         settings={settings}
+        hasScoreSaberReplay={hasScoreSaberReplay}
         isMapPreview={isMapPreview}
         onChange={onChange}
       />
