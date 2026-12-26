@@ -7,6 +7,7 @@ import {
   PerspectiveCamera,
   Scene,
   Vector3,
+  type Camera,
   type WebGLRenderer,
 } from 'three';
 
@@ -74,6 +75,7 @@ const fullScreenRegion = { minX: 0, minY: 0, maxX: 1, maxY: 1 };
 
 export class MapView implements RenderView {
   private readonly scene = new Scene();
+  private instanceCamera: Camera | null = null;
   private readonly camera = new PerspectiveCamera(
     DEFAULT_REPLAY_CAMERA_SETTINGS.replayCameraFov,
     1,
@@ -129,6 +131,11 @@ export class MapView implements RenderView {
     this.camera.position.set(...fixedCameraPosition(DEFAULT_REPLAY_CAMERA_SETTINGS.previewCameraDistance));
     this.scene.matrixAutoUpdate = false;
     this.scene.matrixWorldAutoUpdate = false;
+    this.scene.onBeforeRender = (_renderer, _scene, camera) => {
+      if (this.instanceCamera === camera || !this.environment?.root.visible) return;
+      this.environment.syncInstancedMeshes(camera);
+      this.instanceCamera = camera;
+    };
     this.camera.layers.enable(MAIN_ONLY_LAYER);
     this.camera.layers.enable(SCREEN_DISPLACEMENT_LAYER);
     this.camera.layers.enable(AFTER_SCREEN_DISPLACEMENT_LAYER);
@@ -165,9 +172,6 @@ export class MapView implements RenderView {
         this.mirror.updateMaterials(this.scene);
       },
     );
-    this.replayView.hudRoot.traverse((object) => {
-      object.layers.set(MAIN_ONLY_LAYER);
-    });
     this.scene.add(this.replayView.hudRoot);
     this.scene.add(this.replayView.root);
     this.mirror.updateMaterials(this.scene);
@@ -515,7 +519,8 @@ export class MapView implements RenderView {
     this.mapObjects.noteReflection.render(renderer);
     this.scene.updateMatrixWorld();
     if (this.environment?.applyConstraints() === true) this.scene.updateMatrixWorld();
-    this.environment?.syncInstancedMeshes();
+    this.replayView.hudRoot.batch(this.camera);
+    this.instanceCamera = null;
     if (this.environment !== null) this.environmentLights.updateWorldLights(now);
     const mirrorRegion = visibleMirrorRegion(this.environmentMirrorConsumers, this.camera);
     if (mirrorRegion !== null) {
@@ -540,6 +545,7 @@ export class MapView implements RenderView {
     if (this.orthoViews.length > 0 && this.replayView.hasReplay && !isForcedLightshowMode(this.lightshowMode)) {
       this.renderOrthographicOverlays(renderer, now);
     }
+    if (mirrorRegion !== null) renderer.getContext().flush();
   }
 
   private renderOrthographicOverlays(renderer: WebGLRenderer, beat: number) {

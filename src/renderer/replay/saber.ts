@@ -196,32 +196,10 @@ export function addReplaySaberTrailNode(trail: ReplaySaberTrail, time: number, b
   trail.nodes.push({ time, base: base.clone(), axis: tip.clone().sub(base) });
 }
 
-const fromTangent = new Vector3();
-const toTangent = new Vector3();
-const basePoint = new Vector3();
-const axis = new Vector3();
-
-function hermite(
-  target: Vector3,
-  key: 'base' | 'axis',
-  previous: TrailNode,
-  from: TrailNode,
-  to: TrailNode,
-  next: TrailNode,
-  amount: number,
-) {
-  const span = to.time - from.time;
-  fromTangent.subVectors(to[key], previous[key]).multiplyScalar(span / (to.time - previous.time));
-  toTangent.subVectors(next[key], from[key]).multiplyScalar(span / (next.time - from.time));
-  const squared = amount * amount;
-  const cubed = squared * amount;
-  return target
-    .copy(from[key])
-    .multiplyScalar(2 * cubed - 3 * squared + 1)
-    .addScaledVector(fromTangent, cubed - 2 * squared + amount)
-    .addScaledVector(to[key], 3 * squared - 2 * cubed)
-    .addScaledVector(toTangent, cubed - squared);
-}
+const fromBaseTangent = new Vector3();
+const toBaseTangent = new Vector3();
+const fromAxisTangent = new Vector3();
+const toAxisTangent = new Vector3();
 
 export function updateReplaySaberTrail(trail: ReplaySaberTrail, time: number, base: Vector3, tip: Vector3) {
   const cutoff = time - trail.settings.saberTrailDuration;
@@ -230,28 +208,57 @@ export function updateReplaySaberTrail(trail: ReplaySaberTrail, time: number, ba
   head.time = time;
   head.base.copy(base);
   head.axis.subVectors(tip, base);
-  const points = [...nodes, head];
-  const first = points[0];
-  if (first === undefined || first === head) {
+  const first = nodes[0];
+  if (first === undefined) {
     trail.mesh.geometry.setDrawRange(0, 0);
     return;
   }
 
   const position = trail.mesh.geometry.getAttribute('position');
-  let segment = points.length - 2;
-  for (let row = 0; row < TRAIL_ROWS; row++) {
-    const sampleTime = Math.max(time - (trail.settings.saberTrailDuration * row) / (TRAIL_ROWS - 1), first.time);
-    while (segment > 0 && (points[segment]?.time ?? 0) > sampleTime) segment--;
-    const from = points[segment] ?? first;
-    const to = points[segment + 1] ?? from;
-    const amount = Math.min(Math.max((sampleTime - from.time) / (to.time - from.time), 0), 1);
-    const previous = points[segment - 1] ?? from;
-    const next = points[segment + 2] ?? to;
-    hermite(axis, 'axis', previous, from, to, next, amount);
-    axis.setLength(from.axis.length() + (to.axis.length() - from.axis.length()) * amount);
-    hermite(basePoint, 'base', previous, from, to, next, amount);
-    position.setXYZ(row * 2, basePoint.x, basePoint.y, basePoint.z);
-    position.setXYZ(row * 2 + 1, basePoint.x + axis.x, basePoint.y + axis.y, basePoint.z + axis.z);
+  const vertices = position.array;
+  let row = 0;
+  for (let segment = nodes.length - 1; segment >= 0 && row < TRAIL_ROWS; segment--) {
+    const from = nodes[segment] ?? first;
+    const to = nodes[segment + 1] ?? head;
+    const previous = nodes[segment - 1] ?? from;
+    const next = nodes[segment + 2] ?? head;
+    const span = to.time - from.time;
+    const fromScale = span / (to.time - previous.time);
+    const toScale = span / (next.time - from.time);
+    fromBaseTangent.subVectors(to.base, previous.base).multiplyScalar(fromScale);
+    toBaseTangent.subVectors(next.base, from.base).multiplyScalar(toScale);
+    fromAxisTangent.subVectors(to.axis, previous.axis).multiplyScalar(fromScale);
+    toAxisTangent.subVectors(next.axis, from.axis).multiplyScalar(toScale);
+    const length = from.axis.length();
+    const lengthDelta = to.axis.length() - length;
+    for (; row < TRAIL_ROWS; row++) {
+      const sampleTime = Math.max(time - (trail.settings.saberTrailDuration * row) / (TRAIL_ROWS - 1), first.time);
+      if (sampleTime < from.time) break;
+      const amount = Math.min(Math.max((sampleTime - from.time) / span, 0), 1);
+      const squared = amount * amount;
+      const cubed = squared * amount;
+      const h00 = 2 * cubed - 3 * squared + 1;
+      const h10 = cubed - 2 * squared + amount;
+      const h01 = 3 * squared - 2 * cubed;
+      const h11 = cubed - squared;
+      const hermite = (start: number, startTangent: number, end: number, endTangent: number) =>
+        start * h00 + startTangent * h10 + end * h01 + endTangent * h11;
+      const dx = hermite(from.axis.x, fromAxisTangent.x, to.axis.x, toAxisTangent.x);
+      const dy = hermite(from.axis.y, fromAxisTangent.y, to.axis.y, toAxisTangent.y);
+      const dz = hermite(from.axis.z, fromAxisTangent.z, to.axis.z, toAxisTangent.z);
+      const inverseLength = 1 / (Math.sqrt(dx * dx + dy * dy + dz * dz) || 1);
+      const width = length + lengthDelta * amount;
+      const x = hermite(from.base.x, fromBaseTangent.x, to.base.x, toBaseTangent.x);
+      const y = hermite(from.base.y, fromBaseTangent.y, to.base.y, toBaseTangent.y);
+      const z = hermite(from.base.z, fromBaseTangent.z, to.base.z, toBaseTangent.z);
+      const offset = row * 6;
+      vertices[offset] = x;
+      vertices[offset + 1] = y;
+      vertices[offset + 2] = z;
+      vertices[offset + 3] = x + dx * inverseLength * width;
+      vertices[offset + 4] = y + dy * inverseLength * width;
+      vertices[offset + 5] = z + dz * inverseLength * width;
+    }
   }
   position.needsUpdate = true;
   trail.mesh.geometry.setDrawRange(0, (TRAIL_ROWS - 1) * 6);

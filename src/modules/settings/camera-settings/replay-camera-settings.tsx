@@ -33,6 +33,14 @@ export function ReplayCameraSettings({ settings, update }: ReplayCameraSettingsP
         }
       />
       <SwitchRow
+        id="settings-show-hud"
+        title={t('showHud')}
+        checked={settings.showHud}
+        onCheckedChange={(showHud) => {
+          update('showHud', showHud);
+        }}
+      />
+      <SwitchRow
         id="settings-show-headset"
         title={t('showHeadset')}
         checked={settings.showHeadset}

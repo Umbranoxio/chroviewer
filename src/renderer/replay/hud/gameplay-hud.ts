@@ -4,29 +4,21 @@ import type { Text } from 'troika-three-text';
 import type { HitScoreVisualizerConfig } from '../../../core/replay/hit-score-visualizer';
 import { replayPPAt, type PPCurve } from '../../../core/replay/pp';
 import { buildReplayTimeline, type ReplayTimeline } from '../../../core/replay/replay-display';
-import { firstComboBreakTime, replayScoreAt, type ReplayScoreState } from '../../../core/replay/scoring';
+import { firstComboBreakTime, replayScoreAt } from '../../../core/replay/scoring';
 import type { Replay } from '../../../core/replay/types';
+import { getBrowserLocale, type Locale } from '../../../i18n/config';
+import { getFormatter } from '../../../i18n/formats';
 import { comboBreakAnimationAt } from './combo-break-animation';
 import { FlyingScoreHud } from './flying-score-hud';
+import { HudRoot } from './hud-root';
 import { MultiplierPanel } from './multiplier-panel';
-import {
-  disposeHudText,
-  formatAccuracy,
-  formatPP,
-  formatScore,
-  hudMesh,
-  hudText,
-  italicizeHudText,
-  rankFor,
-  replayDuration,
-  setHudText,
-} from './primitives';
+import { disposeHudText, hudMesh, hudText, italicizeHudText, rankFor, replayDuration, setHudText } from './primitives';
 import { SongProgressPanel } from './song-progress-panel';
 
 const scoreStackCenterX = -3.2;
 
 export class ReplayGameplayHud {
-  readonly root = new Group();
+  readonly root = new HudRoot();
 
   private readonly scoreHud = new Group();
   private readonly comboPanel = new Group();
@@ -48,11 +40,10 @@ export class ReplayGameplayHud {
   private ppCurve: PPCurve | null = null;
   private comboBreakTime: number | null = null;
   private songDurationSeconds: number | null = null;
-  private scoreStackLayout = '';
+  private displayedScore?: { score: number; accuracy: number; pp: number | null; locale: Locale };
 
   constructor() {
     this.root.visible = false;
-    this.root.renderOrder = 1000;
     this.comboPanel.position.set(-3.2, 1.775, -6.99);
     this.comboPanel.add(this.combo, this.comboLabel);
     italicizeHudText(this.comboLabel);
@@ -72,7 +63,7 @@ export class ReplayGameplayHud {
       this.songProgress.root,
       this.pp,
     );
-    this.root.add(this.scoreHud, this.flyingScores.root);
+    this.root.layout.add(this.scoreHud, this.flyingScores.root);
 
     this.comboTopLine = hudMesh(new PlaneGeometry(1, 0.04));
     this.comboTopLine.position.set(-3.2, 2.18, -7);
@@ -117,7 +108,7 @@ export class ReplayGameplayHud {
     this.updateComboBreak(0);
     if (this.timeline !== null) {
       this.refreshDuration();
-      this.updateState(replayScoreAt(this.timeline, 0), 0);
+      this.updateState(this.timeline, 0);
     }
   }
 
@@ -153,11 +144,7 @@ export class ReplayGameplayHud {
   update(time: number) {
     const timeline = this.timeline;
     if (timeline === null) return;
-    const state = replayScoreAt(timeline, time);
-    this.updateState(state, time);
-    if (this.ppCurve !== null) {
-      setHudText(this.pp, `${formatPP(replayPPAt(timeline.replay, state, time, this.ppCurve))}pp`);
-    }
+    this.updateState(timeline, time);
     this.songProgress.update(time);
     this.flyingScores.update(timeline, time);
     this.updateComboBreak(time);
@@ -165,6 +152,7 @@ export class ReplayGameplayHud {
 
   dispose() {
     this.flyingScores.clear();
+    this.root.dispose();
     this.multiplierPanel.dispose();
     this.songProgress.dispose();
     for (const text of this.textMeshes) disposeHudText(text);
@@ -174,11 +162,13 @@ export class ReplayGameplayHud {
     }
   }
 
-  private updateState(state: ReplayScoreState, time: number) {
+  private updateState(timeline: ReplayTimeline, time: number) {
+    const state = replayScoreAt(timeline, time);
     setHudText(this.combo, String(state.combo));
-    this.updateScoreStack(formatScore(state.score), formatAccuracy(state.accuracy), rankFor(state.accuracy));
     this.multiplierPanel.update(state.multiplier, state.multiplierProgress, time - state.multiplierIncreasedAt);
     this.energyFill.scale.x = state.energy;
+    const pp = this.ppCurve === null ? null : replayPPAt(timeline.replay, state, time, this.ppCurve);
+    this.updateScoreStack(state.score, state.accuracy, pp);
   }
 
   private refreshDuration() {
@@ -203,13 +193,18 @@ export class ReplayGameplayHud {
     this.comboPanel.position.z = -6.99 - state.comboDepth;
   }
 
-  private updateScoreStack(score: string, accuracy: string, rank: string) {
-    const layout = `${score}\0${accuracy}\0${rank}`;
-    if (layout === this.scoreStackLayout) return;
-    this.scoreStackLayout = layout;
-    this.score.text = score;
-    this.accuracy.text = accuracy;
-    this.rank.text = rank;
+  private updateScoreStack(score: number, accuracy: number, pp: number | null) {
+    const locale = getBrowserLocale();
+    const last = this.displayedScore;
+    if (last?.score === score && last.accuracy === accuracy && last.pp === pp && last.locale === locale) return;
+    this.displayedScore = { score, accuracy, pp, locale };
+    const formatter = getFormatter(locale);
+    if (pp !== null) {
+      setHudText(this.pp, `${formatter.number(pp, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}pp`);
+    }
+    this.score.text = formatter.number(score, 'integer');
+    this.accuracy.text = formatter.number(accuracy, 'precisePercent');
+    this.rank.text = rankFor(accuracy);
 
     const texts = [this.score, this.accuracy, this.rank];
     let pending = texts.length;

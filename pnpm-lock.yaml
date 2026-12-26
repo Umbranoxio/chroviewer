@@ -266,6 +266,9 @@ importers:
       troika-three-text:
         specifier: ^0.54.0
         version: 0.54.0(three@0.187.0)
+      troika-three-utils:
+        specifier: ^0.54.0
+        version: 0.54.0(three@0.187.0)
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0

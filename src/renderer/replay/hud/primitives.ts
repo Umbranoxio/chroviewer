@@ -1,65 +1,99 @@
 import {
-  AddEquation,
   ConstantAlphaFactor,
   CustomBlending,
+  DoubleSide,
   Mesh,
   MeshBasicMaterial,
   OneFactor,
   OneMinusSrcAlphaFactor,
   PlaneGeometry,
   RingGeometry,
+  ShaderMaterial,
   SrcAlphaFactor,
   ZeroFactor,
   type ColorRepresentation,
+  type MaterialParameters,
 } from 'three';
-import { Text } from 'troika-three-text';
-
-import { getBrowserLocale } from '../../../i18n/config';
-import { getFormatter } from '../../../i18n/formats';
-import { MAIN_ONLY_LAYER } from '../../mirror/planar-mirror';
+import { createTextDerivedMaterial, Text } from 'troika-three-text';
+import { createDerivedMaterial } from 'troika-three-utils';
 
 const tekoFontUrl = `${import.meta.env.BASE_URL}fonts/teko-medium.ttf`;
-const hudTextMaterials = new WeakMap<Text, MeshBasicMaterial>();
-export const flyingScoreBloomAlpha = 0.55;
+const unclipped = [-Infinity, -Infinity, Infinity, Infinity];
+export const HUD_BATCH_SIZE = 32;
 
-function fixedHudMaterial(opacity = 1, color: ColorRepresentation = 0xffffff) {
-  const material = new MeshBasicMaterial({
-    color,
+function hudBlending(glow: boolean): MaterialParameters {
+  return {
     transparent: true,
-    opacity,
-    depthTest: true,
     depthWrite: false,
+    blending: CustomBlending,
+    blendSrc: SrcAlphaFactor,
+    blendDst: OneMinusSrcAlphaFactor,
+    blendSrcAlpha: glow ? ConstantAlphaFactor : ZeroFactor,
+    blendDstAlpha: glow ? OneMinusSrcAlphaFactor : OneFactor,
+    blendAlpha: glow ? 0.55 : 0,
+  };
+}
+
+export function flyingScoreMaterial(color: ColorRepresentation = 0xffffff, glow = true) {
+  return new MeshBasicMaterial({ color, ...hudBlending(glow) });
+}
+
+function batchMaterial(glow: boolean) {
+  const text = createTextDerivedMaterial(
+    new ShaderMaterial({
+      ...hudBlending(glow),
+      side: DoubleSide,
+      vertexShader: `
+        attribute float slot;
+        uniform mat4 transforms[${HUD_BATCH_SIZE}];
+        uniform vec4 colours[${HUD_BATCH_SIZE}];
+        flat varying int vShape;
+        flat varying int vSlot;
+        varying vec3 vTint;
+        void projectQuad(vec3 point) {
+          vSlot = int(slot);
+          vTint = colours[vSlot].rgb;
+          vec4 mvPosition = transforms[vSlot] * vec4(point, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+        }
+        void main() {
+          vShape = 0;
+          projectQuad(position);
+        }
+      `,
+      fragmentShader: `
+        uniform vec4 colours[${HUD_BATCH_SIZE}];
+        flat varying int vShape;
+        flat varying int vSlot;
+        varying vec3 vTint;
+        void main() {
+          gl_FragColor = vec4(vTint, colours[vSlot].a);
+        }
+      `,
+    }),
+  );
+  return createDerivedMaterial(text, {
+    chained: true,
+    vertexMainIntro: `
+      if (aTroikaGlyphIndex < 0.0) {
+        vShape = int(aTroikaGlyphIndex);
+        projectQuad(position);
+        return;
+      }
+    `,
+    fragmentMainIntro: `
+      if (vShape != -2 && !gl_FrontFacing) discard;
+      if (vShape < 0) {
+        gl_FragColor = colours[vSlot];
+        return;
+      }
+    `,
   });
-  material.blending = CustomBlending;
-  material.blendEquation = AddEquation;
-  material.blendSrc = SrcAlphaFactor;
-  material.blendDst = OneMinusSrcAlphaFactor;
-  material.blendEquationAlpha = AddEquation;
-  material.blendSrcAlpha = ZeroFactor;
-  material.blendDstAlpha = OneFactor;
-  return material;
 }
 
-export function flyingScoreMaterial(color: ColorRepresentation = 0xffffff, bloomAlpha = flyingScoreBloomAlpha) {
-  const material = fixedHudMaterial(1, color);
-  if (bloomAlpha === 0) return material;
-  material.blendSrcAlpha = ConstantAlphaFactor;
-  material.blendDstAlpha = OneMinusSrcAlphaFactor;
-  material.blendAlpha = bloomAlpha;
-  return material;
-}
-
-export function formatScore(score: number) {
-  return getFormatter(getBrowserLocale()).number(score, 'integer');
-}
-
-export function formatAccuracy(accuracy: number) {
-  return getFormatter(getBrowserLocale()).number(accuracy, 'precisePercent');
-}
-
-export function formatPP(pp: number) {
-  return getFormatter(getBrowserLocale()).number(pp, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+export const plainHudMaterial = batchMaterial(false);
+export const glowingHudMaterial = batchMaterial(true);
+let liveTexts = 0;
 
 export function rankFor(accuracy: number) {
   if (accuracy >= 0.9) return 'SS';
@@ -84,16 +118,15 @@ export function hudText(
   anchorY: 'middle' | 'top' | 'bottom-baseline' = 'middle',
   anchorX: 'center' | 'left' | 'right' = 'center',
   glow = false,
-  bloomAlpha = flyingScoreBloomAlpha,
   sync = true,
 ) {
   const mesh = new Text();
-  const material = glow ? flyingScoreMaterial(0xffffff, bloomAlpha) : fixedHudMaterial();
-  mesh.material = material;
-  hudTextMaterials.set(mesh, material);
+  mesh.material = glow ? glowingHudMaterial : plainHudMaterial;
+  liveTexts++;
   mesh.text = text;
   mesh.font = tekoFontUrl;
   mesh.fontSize = fontSize;
+  mesh.clipRect = unclipped;
   mesh.color = 0xffffff;
   mesh.fillOpacity = 1;
   mesh.anchorX = anchorX;
@@ -102,8 +135,6 @@ export function hudText(
   mesh.depthOffset = 0;
   mesh.position.set(...position);
   mesh.renderOrder = 1000;
-  mesh.frustumCulled = false;
-  mesh.layers.set(MAIN_ONLY_LAYER);
   mesh.addEventListener('syncstart', () => {
     syncingHudTexts++;
   });
@@ -124,7 +155,10 @@ export function setHudText(mesh: Text, text: string) {
 
 export function disposeHudText(text: Text) {
   text.dispose();
-  hudTextMaterials.get(text)?.dispose();
+  if (--liveTexts === 0) {
+    plainHudMaterial.dispose();
+    glowingHudMaterial.dispose();
+  }
 }
 
 export function italicizeHudText(mesh: Text) {
@@ -144,9 +178,8 @@ export function hudMesh(
   color?: number,
 ): Mesh<RingGeometry, MeshBasicMaterial>;
 export function hudMesh(geometry: PlaneGeometry | RingGeometry, opacity = 1, color = 0xffffff) {
-  const mesh = new Mesh(geometry, fixedHudMaterial(opacity, color));
+  const mesh = new Mesh(geometry, new MeshBasicMaterial({ color, opacity, ...hudBlending(false) }));
   mesh.renderOrder = 1000;
-  mesh.layers.set(MAIN_ONLY_LAYER);
   return mesh;
 }
 

@@ -169,6 +169,7 @@ export function useViewerSession({
     viewerRef.current?.view.setReplayCameraSettings(settings);
   }, [
     settings.showHeadset,
+    settings.showHud,
     settings.orthoCameraEnabled,
     settings.orthoCameraView,
     settings.secondOrthoCameraEnabled,

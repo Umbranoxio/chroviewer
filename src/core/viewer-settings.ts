@@ -78,6 +78,7 @@ export interface ViewerSettings {
   reverseTimelineScroll: boolean;
   ppCounter: 'off' | PPRealm;
   showHeadset: boolean;
+  showHud: boolean;
   orthoCameraEnabled: boolean;
   orthoCameraView: 'back' | 'left' | 'right';
   orthoCameraX: number;
@@ -121,6 +122,7 @@ export const MAX_AUDIO_OFFSET_MS = 1000;
 export type ReplayCameraSettings = Pick<
   ViewerSettings,
   | 'showHeadset'
+  | 'showHud'
   | 'orthoCameraEnabled'
   | 'orthoCameraView'
   | 'orthoCameraX'
@@ -172,6 +174,7 @@ export type ReplaySaberSettings = Pick<
 
 export const DEFAULT_REPLAY_CAMERA_SETTINGS: ReplayCameraSettings = {
   showHeadset: true,
+  showHud: true,
   orthoCameraEnabled: false,
   orthoCameraView: 'back',
   orthoCameraX: 0.99,
@@ -391,6 +394,7 @@ const viewerSettingsObjectSchema = z.object({
   reverseTimelineScroll: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.reverseTimelineScroll),
   ppCounter: z.catch(z.enum(['off', 'ppv3', 'main']), DEFAULT_VIEWER_SETTINGS.ppCounter),
   showHeadset: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.showHeadset),
+  showHud: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.showHud),
   orthoCameraEnabled: z.catch(z.boolean(), DEFAULT_VIEWER_SETTINGS.orthoCameraEnabled),
   orthoCameraView: z.catch(z.enum(['back', 'left', 'right']), DEFAULT_VIEWER_SETTINGS.orthoCameraView),
   orthoCameraX: numberSetting(DEFAULT_VIEWER_SETTINGS.orthoCameraX, 0, 1),

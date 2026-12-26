@@ -46,10 +46,11 @@ void main() {
   #endif
   vec4 localPos = vec4(localPosition, 1.0);
   #ifdef USE_INSTANCING
-  localPos = instanceMatrix * localPos;
+  vec4 worldPos = (modelMatrix * instanceMatrix) * localPos;
   instanceBasis = mat3(instanceMatrix);
-  #endif
+  #else
   vec4 worldPos = modelMatrix * localPos;
+  #endif
   vec4 viewPos = viewMatrix * worldPos;
   vWorldPos = worldPos.xyz;
   vWorldNormal = normalize(mat3(modelMatrix) * instanceBasis * localNormal);

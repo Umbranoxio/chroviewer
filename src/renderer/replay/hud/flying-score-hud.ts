@@ -2,10 +2,9 @@ import { Group, Mesh, PlaneGeometry, Quaternion, Vector3, type MeshBasicMaterial
 import type { Text } from 'troika-three-text';
 
 import type { HitScoreTextRun } from '../../../core/replay/hit-score-visualizer';
-import { flyingScoresAt, type ReplayTimeline } from '../../../core/replay/replay-display';
+import { flyingScoresAt, type FlyingScore, type ReplayTimeline } from '../../../core/replay/replay-display';
 import type { ReplayNoteEvent } from '../../../core/replay/types';
-import { MAIN_ONLY_LAYER } from '../../mirror/planar-mirror';
-import { disposeHudText, flyingScoreBloomAlpha, flyingScoreMaterial, hudText } from './primitives';
+import { disposeHudText, flyingScoreMaterial, hudText } from './primitives';
 
 interface FlyingText {
   root: Group;
@@ -21,7 +20,7 @@ interface FlyingText {
 const flyingScoreFontSize = 0.26;
 const flyingFailureFontSize = 0.46;
 
-function flyingScoreText(runs: HitScoreTextRun[], color: string, bloomAlpha: number, failure: boolean) {
+function flyingScoreText(runs: HitScoreTextRun[], color: string, glow: boolean, failure: boolean) {
   const root = new Group();
   const decorations: Mesh<PlaneGeometry, MeshBasicMaterial>[] = [];
   const baseFontSize = failure ? flyingFailureFontSize : flyingScoreFontSize;
@@ -29,16 +28,7 @@ function flyingScoreText(runs: HitScoreTextRun[], color: string, bloomAlpha: num
   const onlyRun =
     runs.length === 1 && firstRun?.baselineOffset === undefined && firstRun?.underline !== true ? firstRun : undefined;
   if (onlyRun !== undefined && !onlyRun.text.includes('\n')) {
-    const text = hudText(
-      onlyRun.text,
-      baseFontSize * onlyRun.scale,
-      [0, 0, 0],
-      'middle',
-      'center',
-      true,
-      bloomAlpha,
-      false,
-    );
+    const text = hudText(onlyRun.text, baseFontSize * onlyRun.scale, [0, 0, 0], 'middle', 'center', glow, false);
     text.color = onlyRun.color ?? color;
     text.maxWidth = 2.5;
     text.sync();
@@ -50,25 +40,15 @@ function flyingScoreText(runs: HitScoreTextRun[], color: string, bloomAlpha: num
     const parts = run.text.split('\n');
     for (const [index, part] of parts.entries()) {
       if (part !== '') {
-        const text = hudText(
-          part,
-          baseFontSize * run.scale,
-          [0, 0, 0],
-          'bottom-baseline',
-          'left',
-          true,
-          bloomAlpha,
-          false,
-        );
+        const text = hudText(part, baseFontSize * run.scale, [0, 0, 0], 'bottom-baseline', 'left', glow, false);
         text.color = run.color ?? color;
         text.maxWidth = 2.5;
         const underline =
           run.underline === true
-            ? new Mesh(new PlaneGeometry(1, 1), flyingScoreMaterial(run.color ?? color, bloomAlpha))
+            ? new Mesh(new PlaneGeometry(1, 1), flyingScoreMaterial(run.color ?? color, glow))
             : undefined;
         if (underline !== undefined) {
           underline.renderOrder = 1001;
-          underline.layers.set(MAIN_ONLY_LAYER);
           decorations.push(underline);
           root.add(underline);
         }
@@ -153,13 +133,19 @@ export class FlyingScoreHud {
   readonly root = new Group();
 
   private readonly flying = new Map<number, FlyingText>();
+  private readonly scores: FlyingScore[] = [];
+  private timeline: ReplayTimeline | null = null;
   private readonly start = new Vector3();
   private readonly target = new Vector3();
   private readonly rotation = new Quaternion();
   private readonly inverseRotation = new Quaternion();
 
   update(timeline: ReplayTimeline, time: number) {
-    const active = flyingScoresAt(timeline, time, 0.7);
+    if (timeline !== this.timeline) {
+      this.timeline = timeline;
+      this.scores.length = 0;
+    }
+    const active = flyingScoresAt(timeline, time, 0.7, this.scores);
     const activeIds = new Set(active.map((score) => score.id));
     for (const [id, flying] of this.flying) {
       if (activeIds.has(id)) continue;
@@ -196,6 +182,8 @@ export class FlyingScoreHud {
   }
 
   clear() {
+    this.timeline = null;
+    this.scores.length = 0;
     for (const flying of this.flying.values()) this.disposeFlyingText(flying);
     this.flying.clear();
   }
@@ -208,15 +196,14 @@ export class FlyingScoreHud {
     note: ReplayNoteEvent,
     timeline: ReplayTimeline,
   ): FlyingText {
-    const bloomAlpha = failure || timeline.hitScoreVisualizer === null ? flyingScoreBloomAlpha : 0;
-    const { root, texts, decorations } = flyingScoreText(runs, color, bloomAlpha, failure);
+    const glow = failure || timeline.hitScoreVisualizer === null;
+    const { root, texts, decorations } = flyingScoreText(runs, color, glow, failure);
     const indicator = showCenterIndicator
       ? new Mesh(new PlaneGeometry(0.32, 0.04), flyingScoreMaterial(color))
       : undefined;
     if (indicator !== undefined) {
       indicator.position.set(0, -0.15, 0.01);
       indicator.renderOrder = 1001;
-      indicator.layers.set(MAIN_ONLY_LAYER);
       root.add(indicator);
     }
 

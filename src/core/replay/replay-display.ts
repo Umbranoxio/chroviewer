@@ -50,18 +50,25 @@ export function buildReplayTimeline(
   };
 }
 
-export function flyingScoresAt(timeline: ReplayTimeline, time: number, duration = 0.7) {
+export function flyingScoresAt(timeline: ReplayTimeline, time: number, duration = 0.7, scores: FlyingScore[] = []) {
   const end = replayEventIndexAfter(timeline, time);
   const start = replayEventIndexAfter(timeline, time - duration);
-  const scores: FlyingScore[] = [];
+  let count = 0;
   for (let index = start; index < end; index++) {
     const event = timeline.events[index];
     if (event?.kind !== 'note' || event.note === undefined || event.note.eventType === 0) continue;
+    const age = Math.max(0, Math.min(1, (time - event.time) / duration));
+    const previous = scores[count];
+    if (previous?.id === event.id) {
+      previous.age = age;
+      count++;
+      continue;
+    }
     const display = hitScoreDisplay(timeline.hitScoreVisualizer, event.note, event.cutScore, event.id);
     if (display.text === '') continue;
-    scores.push({
+    scores[count++] = {
       id: event.id,
-      age: Math.max(0, Math.min(1, (time - event.time) / duration)),
+      age,
       kind: event.cutScore !== undefined ? 'score' : event.note.eventType === 3 ? 'miss' : 'bad-cut',
       lane: event.note.noteId.lineIndex,
       text: display.text,
@@ -79,7 +86,8 @@ export function flyingScoresAt(timeline: ReplayTimeline, time: number, duration 
         (timeline.replay.metadata.version === 'ScoreSaberLegacy'
           ? event.cutScore.total === event.cutScore.maximum
           : event.cutScore.accuracy === 15),
-    });
+    };
   }
+  scores.length = count;
   return scores;
 }

@@ -103,6 +103,7 @@ export class ReplayView {
   private replayTrailTime = Number.NEGATIVE_INFINITY;
   private localSpaceSaberTrail = false;
   private showHeadset = DEFAULT_REPLAY_CAMERA_SETTINGS.showHeadset;
+  private showHud = DEFAULT_REPLAY_CAMERA_SETTINGS.showHud;
   private orthographicOverlayRendering = false;
   private saberSettings = DEFAULT_REPLAY_SABER_SETTINGS;
   private replay: Replay | null = null;
@@ -215,7 +216,6 @@ export class ReplayView {
     this.lightshowMode = mode;
     const forced = isForcedLightshowMode(mode);
     this.updateRootVisibility();
-    this.gameplayHud.setEnabled(!forced);
     if (forced) this.clearTrails();
     this.cameraController.setForced(forced, this.hasReplay);
     this.updateHeadsetVisibility();
@@ -226,7 +226,6 @@ export class ReplayView {
     this.hasSampledReplayPose = false;
     this.gameplayHud.setReplay(replay, hitScoreVisualizer);
     this.applySaberEvents();
-    this.gameplayHud.setEnabled(!isForcedLightshowMode(this.lightshowMode));
     this.clearTrails();
     this.cameraController.reset();
     this.updateRootVisibility();
@@ -266,12 +265,16 @@ export class ReplayView {
 
   setCameraSettings(settings: ReplayCameraSettings) {
     this.showHeadset = settings.showHeadset;
+    this.showHud = settings.showHud;
+    this.updateRootVisibility();
     this.cameraController.setSettings(settings, isForcedLightshowMode(this.lightshowMode), this.hasReplay);
     this.updateHeadsetVisibility();
   }
 
   private updateRootVisibility() {
-    this.root.visible = !isForcedLightshowMode(this.lightshowMode) && this.hasPoses;
+    const enabled = !isForcedLightshowMode(this.lightshowMode);
+    this.root.visible = enabled && this.hasPoses;
+    this.gameplayHud.setEnabled(enabled && this.showHud);
   }
 
   private updateHeadsetVisibility() {
@@ -471,7 +474,7 @@ export class ReplayView {
   ) {
     if (this.replay === null) return;
     for (const saber of [...this.customSabers, ...this.trailSabers]) saber.update(time);
-    this.gameplayHud.update(time);
+    if (this.hudRoot.visible) this.gameplayHud.update(time);
     const sample = sampleReplayFrames(this.replay.poses, time);
     if (sample === null) return;
     resetTransform(this.replayPlayerRoot);

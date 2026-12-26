@@ -91,6 +91,7 @@ const sharedCategories: SharedCategory[] = [
     code: 'v',
     settings: [
       ['showHeadset', 'hm'],
+      ['showHud', 'hu'],
       ['orthoCameraEnabled', 'op'],
       ['orthoCameraView', 'ov'],
       ['orthoCameraX', 'ox'],

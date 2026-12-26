@@ -7,6 +7,7 @@ import {
   Vector3,
   Vector4,
   type BufferGeometry,
+  type Camera,
   type Material,
   type Object3D,
   type ShaderMaterial,
@@ -35,14 +36,14 @@ export interface EnvironmentSceneBuild {
   applyChromaRemoval: (ids: readonly string[]) => void;
   enforceChromaRemoval: () => void;
   applyConstraints: () => boolean;
-  syncInstancedMeshes: () => void;
+  syncInstancedMeshes: (camera: Camera) => void;
   disposeInstancedMeshes: () => void;
   particles: Object3D[];
 }
 
 interface InstancedSource {
   node: Group;
-  rendererEnabled: boolean;
+  depth: number;
 }
 
 interface InstancedBatch {
@@ -228,7 +229,8 @@ export function buildEnvironmentScene(
     const materialData = materialName === null || materialName === undefined ? undefined : data.materials[materialName];
     const rendererMaterial = rendererMaterials.length === 1 ? rendererMaterials[0] : undefined;
     if (
-      object.mesh?.startsWith('__chroma_geometry_') === true &&
+      object.mesh !== undefined &&
+      object.rendererEnabled !== false &&
       materialName !== null &&
       materialName !== undefined &&
       materialData?.shader === 'ChroMapper/Lit' &&
@@ -237,13 +239,12 @@ export function buildEnvironmentScene(
       !rendererMaterial.transparent &&
       rendererMaterial.depthWrite &&
       !rendererMaterial.stencilWrite &&
-      geometry.groups.length === 0 &&
       object.components?.PlanarReflection === undefined
     ) {
       const layer = object.layer;
       const key = `${object.mesh}:${materialName}:${String(layer)}`;
       const batch = batchSources.get(key);
-      const source = { node, rendererEnabled: object.rendererEnabled !== false };
+      const source = { node, depth: 0 };
       if (batch === undefined) {
         batchSources.set(key, {
           name: object.name,
@@ -288,7 +289,6 @@ export function buildEnvironmentScene(
         const mesh = new Mesh(batch.geometry, batch.material);
         mesh.name = `${batch.name}:renderer`;
         mesh.userData.environmentLayer = batch.layer;
-        mesh.visible = source.rendererEnabled;
         rendererMeshes.set(source.node, mesh);
         source.node.add(mesh);
       }
@@ -315,14 +315,27 @@ export function buildEnvironmentScene(
   const relativeMatrix = new Matrix4();
   const mirroredMatrix = new Matrix4();
   const mirrorX = new Matrix4().makeScale(-1, 1, 1);
-  function syncInstancedMeshes() {
+  const viewProjection = new Matrix4();
+  const center = new Vector4();
+  const visible: InstancedSource[] = [];
+  function syncInstancedMeshes(camera: Camera) {
     if (instancedBatches.length === 0) return;
     rootInverse.copy(root.matrixWorld).invert();
+    viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     for (const batch of instancedBatches) {
+      const sphere = batch.regular.geometry.boundingSphere;
+      if (sphere === null) continue;
+      const { x, y, z } = sphere.center;
+      visible.length = 0;
+      for (const source of batch.sources) {
+        if (!visibleInHierarchy(source.node)) continue;
+        source.depth = center.set(x, y, z, 1).applyMatrix4(source.node.matrixWorld).applyMatrix4(viewProjection).z;
+        visible.push(source);
+      }
+      visible.sort((a, b) => a.depth - b.depth || a.node.id - b.node.id);
       let regularCount = 0;
       let mirroredCount = 0;
-      for (const source of batch.sources) {
-        if (!source.rendererEnabled || !visibleInHierarchy(source.node)) continue;
+      for (const source of visible) {
         relativeMatrix.multiplyMatrices(rootInverse, source.node.matrixWorld);
         if (relativeMatrix.determinant() < 0) {
           mirroredMatrix.multiplyMatrices(mirrorX, relativeMatrix);
@@ -375,7 +388,6 @@ export function buildEnvironmentScene(
   const applyConstraints = createPositionConstraintApplicator(data, nodes);
   applyConstraints();
   root.updateMatrixWorld(true);
-  syncInstancedMeshes();
 
   for (const object of data.objects) {
     for (const animator of object.components?.MaterialPropertyBlockPositionAnimator ?? []) {
