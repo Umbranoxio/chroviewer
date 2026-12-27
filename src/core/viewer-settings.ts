@@ -2,6 +2,7 @@ import { Result } from 'better-result';
 import * as z from 'zod/mini';
 
 import type { InfoColorScheme } from './beatmap/info';
+import type { ChromaEnvironmentData } from './chroma-environment';
 import type { Rgb } from './colors';
 import { MAX_HSV_PROFILE_BYTES } from './replay/hit-score-visualizer-profile';
 import { replayColorScheme } from './replay/play-settings';
@@ -566,16 +567,30 @@ export function hexToRgb(hex: string): Rgb {
   ];
 }
 
-export function settingsForMap(settings: ViewerSettings, usesChromaOrNoodle: boolean): ViewerSettings {
-  if (!usesChromaOrNoodle) return settings;
+export interface MapLocks {
+  environment: boolean;
+  colors: boolean;
+}
+
+export const NO_MAP_LOCKS: MapLocks = { environment: false, colors: false };
+
+export function mapLocks(mods: readonly string[], { enhancements }: ChromaEnvironmentData): MapLocks {
+  const noodle = mods.includes('Noodle Extensions');
+  const chroma = mods.includes('Chroma');
+  const addsGeometry = enhancements.some(({ geometry }) => geometry !== undefined);
+  return { environment: noodle || chroma, colors: noodle || (chroma && addsGeometry) };
+}
+
+export function settingsForMap(settings: ViewerSettings, locks: MapLocks): ViewerSettings {
   return {
     ...settings,
-    preferReplayEnvironment: false,
-    overrideEnvironment: false,
-    preferReplayColors: false,
-    customColors: false,
-    dustParticles: DEFAULT_VIEWER_SETTINGS.dustParticles,
-    fog: DEFAULT_VIEWER_SETTINGS.fog,
+    ...(locks.environment && {
+      preferReplayEnvironment: false,
+      overrideEnvironment: false,
+      dustParticles: DEFAULT_VIEWER_SETTINGS.dustParticles,
+      fog: DEFAULT_VIEWER_SETTINGS.fog,
+    }),
+    ...(locks.colors && { preferReplayColors: false, customColors: false }),
   };
 }
 

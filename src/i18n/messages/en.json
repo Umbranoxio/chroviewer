@@ -95,6 +95,7 @@
       "hsvProfilePlaceholder": "Paste profile JSON...",
       "leftColor": "Left saber / note",
       "obstacleColor": "Obstacle",
+      "overrideMap": "Override this map",
       "preferReplayColors": "Prefer replay colours",
       "preferReplayEnvironment": "Prefer replay environment",
       "preferReplayHsv": "Prefer replay profile",

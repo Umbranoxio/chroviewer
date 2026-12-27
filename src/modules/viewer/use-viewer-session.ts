@@ -18,6 +18,8 @@ import { createSpawnProvider } from '../../core/spawn/variable-njs';
 import {
   colorOverride,
   environmentForSettings,
+  mapLocks,
+  NO_MAP_LOCKS,
   settingsForMap,
   saveViewerSettings,
   type ViewerSettings,
@@ -86,6 +88,7 @@ export function useViewerSession({
   const selectionGenerationRef = useRef(0);
   const [difficultyLoading, setDifficultyLoading] = useState(false);
   const [selectedRow, setSelectedRow] = useState<(DifficultyRow & { difficulty: Difficulty }) | null>(null);
+  const [overridesMap, setOverridesMap] = useState(false);
   const [mapData, setMapData] = useState<MapRenderData | null>(null);
   const [noteColors, setNoteColors] = useState<HandColors>({
     left: DEFAULT_COLORS.leftNote,
@@ -125,8 +128,12 @@ export function useViewerSession({
 
   const selectedKey = selectedRow?.key ?? '';
   const selectedInfo = selectedRow?.infoDifficulty;
-  const mapControlsLook = selectedInfo?.usesChromaOrNoodle === true;
-  const { dustParticles, fog } = settingsForMap(settings, mapControlsLook);
+  const selectedLocks =
+    selectedRow?.infoDifficulty === undefined
+      ? NO_MAP_LOCKS
+      : mapLocks(selectedRow.infoDifficulty.mods, selectedRow.difficulty.chromaEnvironment);
+  const locks = overridesMap ? NO_MAP_LOCKS : selectedLocks;
+  const { dustParticles, fog } = settingsForMap(settings, locks);
 
   useEffect(() => {
     viewerRef.current?.view.setDustParticles(dustParticles);
@@ -225,11 +232,7 @@ export function useViewerSession({
     const view = viewerRef.current?.view;
     if (active === null || view === undefined) return;
     view.refreshMapColors(
-      colorOverride(
-        settingsForMap(settings, active.usesChromaOrNoodle),
-        active.mapColorScheme,
-        sources.replayRef.current?.metadata,
-      ),
+      colorOverride(settingsForMap(settings, active.locks), active.mapColorScheme, sources.replayRef.current?.metadata),
     );
     setNoteColors(view.noteColors);
   }, [
@@ -244,6 +247,7 @@ export function useViewerSession({
     settings.environmentLeftBoostColor,
     settings.environmentRightBoostColor,
     settings.environmentWhiteBoostColor,
+    overridesMap,
   ]);
 
   useEffect(() => {
@@ -255,7 +259,7 @@ export function useViewerSession({
           ? settings.environmentOverrideId
           : 'BigMirrorEnvironment'
         : environmentForSettings(
-            settingsForMap(settings, active.usesChromaOrNoodle),
+            settingsForMap(settings, active.locks),
             active.mapEnvironmentId,
             active.replayEnvironmentId,
           ),
@@ -266,6 +270,7 @@ export function useViewerSession({
     settings.preferReplayEnvironment,
     settings.overrideEnvironment,
     settings.environmentOverrideId,
+    overridesMap,
     skipInitialMenuEnvironment,
   ]);
 
@@ -308,10 +313,6 @@ export function useViewerSession({
     )
       return;
     const mapEnvironmentId = row.environmentId;
-    const mapSettings = settingsForMap(settings, row.infoDifficulty.usesChromaOrNoodle);
-    const environmentId = resolveEnvironmentId(
-      environmentForSettings(mapSettings, mapEnvironmentId, row.replayEnvironmentId),
-    );
     setError('');
     if (sources.replayRef.current !== null && row.replayMatch !== true) {
       setError(t('errors.selectReplayDifficulty'));
@@ -342,6 +343,11 @@ export function useViewerSession({
       }
       difficulty = result.value;
     }
+    const rowLocks = mapLocks(row.infoDifficulty.mods, difficulty.chromaEnvironment);
+    const mapSettings = settingsForMap(settings, rowLocks);
+    const environmentId = resolveEnvironmentId(
+      environmentForSettings(mapSettings, mapEnvironmentId, row.replayEnvironmentId),
+    );
     const environment = viewer.view.setEnvironment(environmentId, difficulty.chromaEnvironment);
     const { jumpDistance } = settingsRef.current;
     const data = buildRowData(difficulty, row.infoDifficulty, jumpDistance, row.legacyNoodleV2Semantics);
@@ -383,7 +389,7 @@ export function useViewerSession({
       environmentId,
       mapEnvironmentId,
       replayEnvironmentId: row.replayEnvironmentId,
-      usesChromaOrNoodle: row.infoDifficulty.usesChromaOrNoodle,
+      locks: rowLocks,
       mapColorScheme: row.colorScheme,
     };
 
@@ -396,6 +402,7 @@ export function useViewerSession({
       hitScoreVisualizerForSettings(settings, sources.replayRef.current),
     );
     viewer.view.setReplayCameraSettings(settings);
+    setOverridesMap(false);
     setMapData(data);
     setNoteColors(viewer.view.noteColors);
     setActivePanel(null);
@@ -432,7 +439,7 @@ export function useViewerSession({
       active.environmentId = nextEnvironmentId;
       viewer.view.refreshMapColors(
         colorOverride(
-          settingsForMap(settingsRef.current, active.usesChromaOrNoodle),
+          settingsForMap(settingsRef.current, active.locks),
           active.mapColorScheme,
           sources.replayRef.current?.metadata,
         ),
@@ -489,7 +496,7 @@ export function useViewerSession({
       view.setMap(
         data,
         colorOverride(
-          settingsForMap(settingsRef.current, active.usesChromaOrNoodle),
+          settingsForMap(settingsRef.current, active.locks),
           active.mapColorScheme,
           sources.replayRef.current?.metadata,
         ),
@@ -508,6 +515,13 @@ export function useViewerSession({
     setSelectedRow(null);
     setMapData(null);
     viewerRef.current?.view.clear();
+  }
+
+  function changeOverridesMap(next: boolean) {
+    const active = activeSelectionRef.current;
+    if (active === null) return;
+    active.locks = next ? NO_MAP_LOCKS : selectedLocks;
+    setOverridesMap(next);
   }
 
   function clearMapSelection() {
@@ -590,11 +604,13 @@ export function useViewerSession({
     appendLiveReplayHeightEvents,
     appendLiveReplayNoteEvents,
     applyAuthoritativeLightshowMode,
+    canOverrideMap: selectedLocks.environment,
     changeLightshowMode,
+    changeOverridesMap,
     clearMapSelection,
     clearViewer,
     defaultJump,
-    mapControlsLook,
+    locks,
     difficultyOptions,
     difficultyLoading,
     environmentLoading,
@@ -604,6 +620,7 @@ export function useViewerSession({
     noteColors,
     openDifficulty,
     orthoOverlaysRef,
+    overridesMap,
     selectDifficulty,
     selectedKey,
     selectedRow,

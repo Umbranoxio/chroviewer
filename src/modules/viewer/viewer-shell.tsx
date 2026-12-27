@@ -873,7 +873,9 @@ export function ViewerShell() {
               hasReplay={replay !== null}
               hasScoreSaberReplay={replay !== null && session.leaderboardPlatform === 'scoresaber'}
               isMapPreview={session.selectedKey !== '' && replay === null}
-              mapControlsLook={session.mapControlsLook}
+              canOverrideMap={session.canOverrideMap}
+              locks={session.locks}
+              overridesMap={session.overridesMap}
               settings={partyActive && !partyIsHost ? effectiveSettings : settings}
               tab={settingsTab}
               onChange={(nextSettings) => {
@@ -883,6 +885,7 @@ export function ViewerShell() {
                     : nextSettings,
                 );
               }}
+              onOverridesMapChange={session.changeOverridesMap}
               onTabChange={setSettingsTab}
             />
           }

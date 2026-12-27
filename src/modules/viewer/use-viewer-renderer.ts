@@ -156,7 +156,7 @@ export function useViewerRenderer({
 
       const clock = clockRef.current;
       if (active === null || clock === null) return;
-      const mapSettings = settingsForMap(settingsRef.current, active.usesChromaOrNoodle);
+      const mapSettings = settingsForMap(settingsRef.current, active.locks);
       view.setMap(active.data, colorOverride(mapSettings, active.mapColorScheme, replayRef.current?.metadata));
       view.setReplay(replayRef.current, hitScoreVisualizerForSettings(settingsRef.current, replayRef.current));
       view.setBeatSource(() => clock.currentBeat());

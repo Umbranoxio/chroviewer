@@ -1,6 +1,7 @@
 import type { InfoColorScheme, InfoDifficulty } from '../../core/beatmap/info';
 import type { Difficulty } from '../../core/beatmap/types';
 import type { MapRenderData } from '../../core/placement/map-render-data';
+import type { MapLocks } from '../../core/viewer-settings';
 import type { ConfigurableViewerSource } from '../../sources/source-types';
 
 export interface MapMeta {
@@ -38,7 +39,7 @@ export interface ActiveSelection {
   environmentId: string;
   mapEnvironmentId: string;
   replayEnvironmentId?: string;
-  usesChromaOrNoodle: boolean;
+  locks: MapLocks;
   mapColorScheme?: InfoColorScheme;
 }
 

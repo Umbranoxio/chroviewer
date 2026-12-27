@@ -216,7 +216,7 @@ export interface InfoDifficulty {
   mappers: string[];
   lighters: string[];
   customLabel: string;
-  usesChromaOrNoodle: boolean;
+  mods: string[];
   customColors?: LegacyColorOverrides;
   environmentRemoval: string[];
 }
@@ -374,10 +374,7 @@ function parseV2Info(input: BeatSaberJsonValue): MapInfo {
         mappers: [],
         lighters: [],
         customLabel: difficulty._customData?._difficultyLabel ?? '',
-        usesChromaOrNoodle: [
-          ...(difficulty._customData?._requirements ?? []),
-          ...(difficulty._customData?._suggestions ?? []),
-        ].some((mod) => mod === 'Chroma' || mod === 'Noodle Extensions'),
+        mods: [...(difficulty._customData?._requirements ?? []), ...(difficulty._customData?._suggestions ?? [])],
         customColors: customColors(difficulty._customData),
         environmentRemoval: environmentRemoval(difficulty._customData),
       })),
@@ -440,9 +437,7 @@ function parseV4Info(input: BeatSaberJsonValue): MapInfo {
       mappers: entry.beatmapAuthors.mappers,
       lighters: entry.beatmapAuthors.lighters,
       customLabel: entry.customData?.difficultyLabel ?? '',
-      usesChromaOrNoodle: [...(entry.customData?.requirements ?? []), ...(entry.customData?.suggestions ?? [])].some(
-        (mod) => mod === 'Chroma' || mod === 'Noodle Extensions',
-      ),
+      mods: [...(entry.customData?.requirements ?? []), ...(entry.customData?.suggestions ?? [])],
       customColors: customColors(entry.customData),
       environmentRemoval: environmentRemoval(entry.customData),
     };

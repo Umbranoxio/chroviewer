@@ -4,7 +4,7 @@ import { Search, X } from 'lucide-react';
 import { useTranslations } from 'use-intl';
 
 import type { SpawnState } from '../../core/spawn/variable-njs';
-import type { ViewerSettings } from '../../core/viewer-settings';
+import type { MapLocks, ViewerSettings } from '../../core/viewer-settings';
 import { CameraSettings } from './camera-settings';
 import { SettingsSearchContext } from './components/settings-layout';
 import { CosmeticsSettings } from './cosmetics-settings';
@@ -24,10 +24,13 @@ interface SettingsPanelProps {
   hasReplay: boolean;
   hasScoreSaberReplay: boolean;
   isMapPreview: boolean;
-  mapControlsLook: boolean;
+  canOverrideMap: boolean;
+  locks: MapLocks;
+  overridesMap: boolean;
   settings: ViewerSettings;
   tab: SettingsTab;
   onChange: (settings: ViewerSettings) => void;
+  onOverridesMapChange: (overridesMap: boolean) => void;
   onTabChange: (tab: SettingsTab) => void;
 }
 
@@ -37,10 +40,13 @@ export function SettingsPanel({
   hasReplay,
   hasScoreSaberReplay,
   isMapPreview,
-  mapControlsLook,
+  canOverrideMap,
+  locks,
+  overridesMap,
   settings,
   tab,
   onChange,
+  onOverridesMapChange,
   onTabChange,
 }: SettingsPanelProps) {
   const t = useTranslations('settings');
@@ -61,7 +67,7 @@ export function SettingsPanel({
     ),
     graphics: (
       <GraphicsSettings
-        mapControlsLook={mapControlsLook}
+        mapControlsLook={locks.environment}
         settings={settings}
         hasReplay={hasReplay}
         onChange={onChange}
@@ -70,10 +76,13 @@ export function SettingsPanel({
     camera: <CameraSettings settings={settings} hasReplay={hasReplay} onChange={onChange} />,
     cosmetics: (
       <CosmeticsSettings
-        mapControlsLook={mapControlsLook}
+        canOverrideMap={canOverrideMap}
+        locks={locks}
+        overridesMap={overridesMap}
         settings={settings}
         environments={environments}
         onChange={onChange}
+        onOverridesMapChange={onOverridesMapChange}
       />
     ),
   };
