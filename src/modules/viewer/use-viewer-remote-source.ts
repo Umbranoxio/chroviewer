@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -7,7 +7,6 @@ import { useTranslations } from 'use-intl';
 
 import { isBeatLeaderReplay } from '../../core/replay/parse-beatleader';
 import { applyLegacyScoreSaberMetadata, isScoreSaberReplay } from '../../core/replay/parse-scoresaber';
-import type { Replay } from '../../core/replay/types';
 import { replayMapHash } from '../../core/replay/types';
 import { applySharedViewerSettings, decodeSharedSettings } from '../../core/share-link';
 import type { ViewerSettings } from '../../core/viewer-settings';
@@ -34,14 +33,14 @@ import type {
   BeatSaverMapSource,
   DownloadProgress,
   MapLookup,
-  MapSourceFile,
   ScoreSaberLeaderboard,
   SourceResult,
 } from '../../sources/source-types';
+import { sourceDownloadUrl } from '../../sources/source-urls';
 import { sourceErrorMessage } from './source-error-message';
-import type { LoadedSourceContext, PendingSharedView } from './use-viewer-file-source';
+import type { PendingSharedView, useViewerFileSource } from './use-viewer-file-source';
 import { isRemoteSourceUrl, type ViewerSearch } from './viewer-search';
-import type { DifficultyRow, MapIdentity, ViewerSource, ViewerSourceLink } from './viewer-types';
+import type { ViewerSource, ViewerSourceLink } from './viewer-types';
 
 type RemoteSourceCommand =
   | { type: 'lookup'; lookup: MapLookup }
@@ -51,60 +50,42 @@ type RemoteSourceCommand =
   | { type: 'shared-score'; scoreId: string; pending: PendingSharedView }
   | { type: 'shared-beatleader'; scoreId: string; pending: PendingSharedView };
 
-export interface SourceDownload {
+interface SourceDownload {
   kind: ViewerSource | 'replay';
   progress: DownloadProgress;
 }
 
-function sourceDownloadUrl(value: string) {
-  return new URL(value).protocol === 'https:' ? `/api/source?${new URLSearchParams({ url: value }).toString()}` : value;
-}
-
 function sharedSource(search: ViewerSearch): { input: string; command: RemoteSourceCommand } | null {
-  const pending = {
-    autoplay: search.autoplay,
-    beat: search.beat,
-    time: search.time,
-    speed: search.speed,
-    loop: search.loop,
-  };
-  if (search.replayUrl !== undefined) {
-    return { input: search.replayUrl, command: { type: 'shared-replay', replayUrl: search.replayUrl, pending } };
+  const { replayUrl, scoreId, scoreIdBL, map } = search;
+  if (replayUrl !== undefined) {
+    return { input: replayUrl, command: { type: 'shared-replay', replayUrl, pending: search } };
   }
-  if (search.scoreId !== undefined) {
+  if (scoreId !== undefined) {
+    return { input: `scoresaber:${scoreId}`, command: { type: 'shared-score', scoreId, pending: search } };
+  }
+  if (scoreIdBL !== undefined) {
     return {
-      input: `scoresaber:${search.scoreId}`,
-      command: { type: 'shared-score', scoreId: search.scoreId, pending },
+      input: `beatleader:${scoreIdBL}`,
+      command: { type: 'shared-beatleader', scoreId: scoreIdBL, pending: search },
     };
   }
-  if (search.scoreIdBL !== undefined) {
-    return {
-      input: `beatleader:${search.scoreIdBL}`,
-      command: { type: 'shared-beatleader', scoreId: search.scoreIdBL, pending },
-    };
-  }
-  if (search.map !== undefined) {
-    return { input: search.map, command: { type: 'shared-map', mapSource: search.map, pending } };
-  }
+  if (map !== undefined) return { input: map, command: { type: 'shared-map', mapSource: map, pending: search } };
   return null;
 }
 
-interface UseViewerRemoteSourceOptions {
-  beginSourceRequest: () => number;
-  isSourceRequestCurrent: (requestId: number) => boolean;
-  mapIdentity: MapIdentity | null;
-  loadSourceFiles: (
-    requestId: number,
-    files: MapSourceFile[],
-    replay?: Replay | null,
-    context?: LoadedSourceContext,
-  ) => Promise<SourceResult<DifficultyRow[]>>;
-  parseReplay: (data: ArrayBuffer, source?: SourceError['source']) => Promise<SourceResult<Replay>>;
-  pendingSharedViewRef: RefObject<PendingSharedView | null>;
+type UseViewerRemoteSourceOptions = Pick<
+  ReturnType<typeof useViewerFileSource>,
+  | 'beginSourceRequest'
+  | 'isSourceRequestCurrent'
+  | 'mapIdentity'
+  | 'loadSourceFiles'
+  | 'parseReplay'
+  | 'pendingSharedViewRef'
+> & {
   setError: (message: string) => void;
   setSettings: Dispatch<SetStateAction<ViewerSettings>>;
   setSourceChoices: Dispatch<SetStateAction<MapLookup[]>>;
-}
+};
 
 export function useViewerRemoteSource({
   beginSourceRequest,
@@ -164,25 +145,29 @@ export function useViewerRemoteSource({
     return loadBeatSaverSource(requestId, fetchBeatSaverHash(lookup.hash, downloadOptions('beatsaver', requestId)), {});
   }
 
+  async function loadReplayAndMap(
+    requestId: number,
+    provider: 'scoresaber' | 'beatleader',
+    hash: string,
+    file: Promise<SourceResult<ArrayBuffer>>,
+  ) {
+    const results = await Promise.all([
+      file.then((result) => result.andThenAsync((data) => parseReplay(data, provider))),
+      fetchBeatSaverHash(hash, downloadOptions('beatsaver', requestId)),
+    ]);
+    return Result.all(results);
+  }
+
   async function loadScoreSaberScore(requestId: number, scoreId: string, pending: PendingSharedView = {}) {
     if (!isViewerSourceEnabled('scoresaber')) return disabledSource('scoresaber');
     return Result.gen(async function* () {
-      const metadataPromise = fetchScoreSaberReplayMetadata(scoreId, downloadOptions('scoresaber', requestId));
-      const initialReplayPromise = fetchScoreSaberReplayFile(scoreId, downloadOptions('scoresaber', requestId));
-      const source = yield* Result.await(metadataPromise);
+      const options = downloadOptions('scoresaber', requestId);
+      const metadata = fetchScoreSaberReplayMetadata(scoreId, options);
+      const requested = fetchScoreSaberReplayFile(scoreId, options);
+      const source = yield* Result.await(metadata);
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-      const replayFilePromise =
-        source.scoreId === scoreId
-          ? initialReplayPromise
-          : fetchScoreSaberReplayFile(source.scoreId, downloadOptions('scoresaber', requestId));
-      const results = await Promise.all([
-        replayFilePromise.then((result) =>
-          result.isErr() ? Result.err(result.error) : parseReplay(result.value, 'scoresaber'),
-        ),
-        fetchBeatSaverHash(source.hash, downloadOptions('beatsaver', requestId)),
-      ]);
-      if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-      const [replay, map] = yield* Result.all(results);
+      const file = source.scoreId === scoreId ? requested : fetchScoreSaberReplayFile(source.scoreId, options);
+      const [replay, map] = yield* Result.await(loadReplayAndMap(requestId, 'scoresaber', source.hash, file));
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
       applyLegacyScoreSaberMetadata(replay, source);
       const replayHash = replayMapHash(replay);
@@ -223,18 +208,12 @@ export function useViewerRemoteSource({
   async function loadBeatLeaderScore(requestId: number, scoreId: string, pending: PendingSharedView = {}) {
     if (!isViewerSourceEnabled('beatleader')) return disabledSource('beatleader');
     return Result.gen(async function* () {
-      const metadataPromise = fetchBeatLeaderReplayMetadata(scoreId, downloadOptions('beatleader', requestId));
-      const source = yield* Result.await(metadataPromise);
+      const source = yield* Result.await(
+        fetchBeatLeaderReplayMetadata(scoreId, downloadOptions('beatleader', requestId)),
+      );
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-      const replayFilePromise = fetchBeatLeaderReplayFile(source.replayUrl, downloadOptions('beatleader', requestId));
-      const results = await Promise.all([
-        replayFilePromise.then((result) =>
-          result.isErr() ? Result.err(result.error) : parseReplay(result.value, 'beatleader'),
-        ),
-        fetchBeatSaverHash(source.hash, downloadOptions('beatsaver', requestId)),
-      ]);
-      if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
-      const [replay, map] = yield* Result.all(results);
+      const file = fetchBeatLeaderReplayFile(source.replayUrl, downloadOptions('beatleader', requestId));
+      const [replay, map] = yield* Result.await(loadReplayAndMap(requestId, 'beatleader', source.hash, file));
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
 
       const replayHash = replayMapHash(replay);
@@ -329,7 +308,7 @@ export function useViewerRemoteSource({
 
   async function loadSharedMap(requestId: number, mapSource: string, pending: PendingSharedView) {
     if (!isViewerSourceEnabled('beatsaver')) return disabledSource('beatsaver');
-    if (isRemoteSourceUrl(mapSource)) return loadMapUrl(requestId, mapSource, pending);
+    if (URL.canParse(mapSource)) return loadMapUrl(requestId, mapSource, pending);
     return loadBeatSaverSource(
       requestId,
       fetchBeatSaverMap(mapSource, downloadOptions('beatsaver', requestId)),

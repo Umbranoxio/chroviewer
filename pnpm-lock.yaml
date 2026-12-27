@@ -239,9 +239,9 @@ importers:
       lucide-react:
         specifier: ^1.89.0
         version: 1.89.0(@types/react@19.3.3)(react@19.3.1)
-      lzma-web:
-        specifier: ^4.0.0
-        version: 4.0.0
+      lzma-wasm:
+        specifier: 1.0.7
+        version: 1.0.7
       mediabunny:
         specifier: ^1.66.8
         version: 1.66.8
@@ -272,6 +272,9 @@ importers:
       tw-animate-css:
         specifier: ^1.4.0
         version: 1.4.0
+      unzipit:
+        specifier: 2.1.1
+        version: 2.1.1
       use-intl:
         specifier: ^4.16.1
         version: 4.16.1(@types/react@19.3.3)(react@19.3.1)
@@ -2115,9 +2118,9 @@ packages:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
     hasBin: true
 
-  lzma-web@4.0.0:
-    resolution: {integrity: sha512-a+vREf8P4Xp4+I8MMTJ+mWJgxHydjwdo0mTcgDaMMTIf6L6xrzWql7U3se4XwsYG16RIua4rKecDIgLeOfynJg==}
-    engines: {node: '>=18'}
+  lzma-wasm@1.0.7:
+    resolution: {integrity: sha512-/fm+kRC7MqF9aCAWU5GwmgWllzM7ehC46aB5Va7V1PAnUl0qSU8ZA2XWk8yOgZbkgL6MWLDyYIVJR+UQziwvUA==}
+    engines: {node: '>=16.0.0'}
 
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
@@ -2552,6 +2555,10 @@ packages:
         optional: true
       webpack:
         optional: true
+
+  unzipit@2.1.1:
+    resolution: {integrity: sha512-GNIM737c1VV8Z5VD2gSs3SERnqe7KS+dHAmqN9GzdXHB3k4NfXcgNv0+z0br7gJZdhJvv8+MCxBwLvRy7fOhyg==}
+    engines: {node: '>=18'}
 
   update-browserslist-db@1.3.1:
     resolution: {integrity: sha512-ZZ61DsRsOnakl74HAmp3oSN4aXUmEWXf+i/yv0h7tIBfICc3VdrFErQKUUKPgu3AMsTUMbcongALEN4l6GSUrQ==}
@@ -4157,7 +4164,7 @@ snapshots:
 
   lz-string@1.5.0: {}
 
-  lzma-web@4.0.0: {}
+  lzma-wasm@1.0.7: {}
 
   magic-string@0.30.21:
     dependencies:
@@ -4602,6 +4609,8 @@ snapshots:
       webpack-virtual-modules: 0.6.2
     optionalDependencies:
       vite: '@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.11)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.0)'
+
+  unzipit@2.1.1: {}
 
   update-browserslist-db@1.3.1(browserslist@4.28.8):
     dependencies:

@@ -144,7 +144,10 @@ export function ViewerShell() {
     lightshowModeRef,
     requestedMapRow: mapSelectionRow,
     skipInitialMenuEnvironment:
-      search.map !== undefined || search.scoreId !== undefined || search.scoreIdBL !== undefined,
+      search.map !== undefined ||
+      search.scoreId !== undefined ||
+      search.scoreIdBL !== undefined ||
+      search.replayUrl !== undefined,
     setActivePanel,
     setError,
     setLightshowMode,

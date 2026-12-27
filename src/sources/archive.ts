@@ -1,60 +1,41 @@
 import { Result } from 'better-result';
-import { unzip, unzipSync } from 'fflate';
+import { unzipRaw } from 'unzipit';
 
 import { SourceError, sourceError } from './source-error';
 import type { MapSourceFile, SourceResult } from './source-types';
 
-const decoder = new TextDecoder();
+const maxDeflateRatio = 1032;
 
-export function extractMapArchive(data: Uint8Array): Promise<SourceResult<MapSourceFile[]>> {
-  return new Promise((resolve) => {
-    unzip(data, (error, entries) => {
-      resolve(
-        Result.try({
-          try: () => (error === null ? entries : unzipSync(data)),
-          catch: (cause) =>
-            sourceError(cause, {
-              message: `invalid map archive: ${cause instanceof Error ? cause.message : 'unknown ZIP error'}`,
-              source: 'archive',
-              operation: 'extract-map-archive',
-            }),
-        }).andThen(mapArchiveFiles),
-      );
-    });
+export async function extractMapArchive(data: Uint8Array): Promise<SourceResult<MapSourceFile[]>> {
+  const archive = await Result.tryPromise({
+    try: () => unzipRaw(data),
+    catch: (cause) =>
+      sourceError(cause, {
+        message: `invalid map archive: ${cause instanceof Error ? cause.message : 'unknown ZIP error'}`,
+        source: 'archive',
+        operation: 'extract-map-archive',
+      }),
   });
-}
-
-function mapArchiveFiles(entries: Record<string, Uint8Array>) {
-  const files = Object.entries(entries).flatMap(([path, bytes]) => {
-    const name = path.replaceAll('\\', '/').split('/').at(-1) ?? path;
-    if (name === '' || path.includes('__MACOSX/') || name.startsWith('.')) return [];
-    return [
-      {
-        name,
-        text: () => Promise.resolve(decoder.decode(bytes)),
-        arrayBuffer: () => Promise.resolve(exactArrayBuffer(bytes)),
-      },
-    ];
-  });
+  if (archive.isErr()) return archive;
+  const files: MapSourceFile[] = [];
   const names = new Set<string>();
-  for (const file of files) {
-    const name = file.name.toLowerCase();
-    if (names.has(name)) {
+  for (const entry of archive.value.entries) {
+    const path = entry.name.replaceAll('\\', '/');
+    const name = path.slice(path.lastIndexOf('/') + 1);
+    if (name === '' || path.includes('__MACOSX/') || name.startsWith('.')) continue;
+    const key = name.toLowerCase();
+    const duplicate = names.has(key);
+    if (duplicate || entry.size > entry.compressedSize * maxDeflateRatio) {
       return Result.err(
         new SourceError({
-          message: `map archive contains duplicate file ${file.name}`,
+          message: duplicate ? `map archive contains duplicate file ${name}` : `invalid ZIP size for ${name}`,
           source: 'archive',
           operation: 'validate-map-archive',
         }),
       );
     }
-    names.add(name);
+    names.add(key);
+    files.push({ name, text: () => entry.text(), arrayBuffer: () => entry.arrayBuffer() });
   }
   return Result.ok(files);
-}
-
-function exactArrayBuffer(bytes: Uint8Array) {
-  return bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength && bytes.buffer instanceof ArrayBuffer
-    ? bytes.buffer
-    : bytes.slice().buffer;
 }

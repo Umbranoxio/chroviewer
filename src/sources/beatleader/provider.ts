@@ -5,6 +5,7 @@ import { env } from '../../env';
 import { requestArrayBuffer, requestJson } from '../http';
 import { SourceError } from '../source-error';
 import type { DownloadProgressHandler, FetchRequest, ScoreSaberReplayPlayer, SourceResult } from '../source-types';
+import { beatLeaderScoreUrl } from '../source-urls';
 
 interface ResolveOptions {
   onProgress?: DownloadProgressHandler;
@@ -121,7 +122,7 @@ export async function fetchBeatLeaderReplayMetadata(scoreId: string, options: Re
       }),
     );
   }
-  const score = await requestJson(`${env.VITE_BEATLEADER_API_URL}/score/${scoreId}`, scoreSchema, {
+  const score = await requestJson(beatLeaderScoreUrl(scoreId), scoreSchema, {
     ...options,
     source: 'beatleader',
     label: `BeatLeader score ${scoreId}`,

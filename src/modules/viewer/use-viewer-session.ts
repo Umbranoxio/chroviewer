@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
+import { Result } from 'better-result';
 import { useTranslations } from 'use-intl';
 
 import { secondsToSongBpmTime, songBpmTimeToSeconds } from '../../core/beatmap/bpm';
@@ -29,6 +31,7 @@ import type { SongTransport } from './use-song-transport';
 import type { PendingSharedView } from './use-viewer-file-source';
 import { useViewerRenderer } from './use-viewer-renderer';
 import type { useViewerSources } from './use-viewer-sources';
+import { difficultySearch } from './viewer-search';
 import type { ActiveSelection, DifficultyRow, ViewerPanel } from './viewer-types';
 
 type ViewerSources = ReturnType<typeof useViewerSources>;
@@ -77,11 +80,12 @@ export function useViewerSession({
   transport,
 }: ViewerSessionOptions) {
   const t = useTranslations('viewer');
+  const navigate = useNavigate({ from: '/' });
   const activeSelectionRef = useRef<ActiveSelection | null>(null);
   const selectionRequestRef = useRef(0);
   const selectionGenerationRef = useRef(0);
   const [difficultyLoading, setDifficultyLoading] = useState(false);
-  const [selectedKey, setSelectedKey] = useState('');
+  const [selectedRow, setSelectedRow] = useState<(DifficultyRow & { difficulty: Difficulty }) | null>(null);
   const [mapData, setMapData] = useState<MapRenderData | null>(null);
   const [noteColors, setNoteColors] = useState<HandColors>({
     left: DEFAULT_COLORS.leftNote,
@@ -119,7 +123,7 @@ export function useViewerSession({
     viewerRef.current?.view.setCutParticles(settings);
   }, [settings.slashParticles, settings.explosionParticles]);
 
-  const selectedRow = sources.rows.find((row) => row.key === selectedKey);
+  const selectedKey = selectedRow?.key ?? '';
   const selectedInfo = selectedRow?.infoDifficulty;
   const mapControlsLook = selectedInfo?.usesChromaOrNoodle === true;
   const { dustParticles, fog } = settingsForMap(settings, mapControlsLook);
@@ -320,8 +324,27 @@ export function useViewerSession({
     });
     if (requestId !== selectionRequestRef.current) return;
 
+    let difficulty = row.difficulty;
+    if ('load' in difficulty) {
+      const result = await Result.tryPromise({
+        try: difficulty.load,
+        catch: (cause) => (cause instanceof Error ? cause.message : String(cause)),
+      });
+      if (requestId !== selectionRequestRef.current) return;
+      if (result.isErr()) {
+        setDifficultyLoading(false);
+        setError(`${t('errors.failedMap')}: ${result.error}`);
+        if (row === requestedMapRow && selectedInfo !== undefined) {
+          const previous = difficultySearch(selectedInfo);
+          void navigate({ search: (search) => ({ ...search, ...previous }), replace: true, resetScroll: false });
+        }
+        return;
+      }
+      difficulty = result.value;
+    }
+    const environment = viewer.view.setEnvironment(environmentId, difficulty.chromaEnvironment);
     const { jumpDistance } = settingsRef.current;
-    const data = buildRowData(row.difficulty, row.infoDifficulty, jumpDistance, row.legacyNoodleV2Semantics);
+    const data = buildRowData(difficulty, row.infoDifficulty, jumpDistance, row.legacyNoodleV2Semantics);
     const hitsoundEvents = buildHitsoundEvents([...data.notes, ...data.chainLinks], sources.songBpm);
     const replayEnd = sources.replayRef.current?.poses.at(-1)?.time ?? 0;
     const fallbackDuration = Math.max(songBpmTimeToSeconds(data.endBeat, sources.songBpm) + 1, replayEnd);
@@ -341,7 +364,7 @@ export function useViewerSession({
             volume: settings.masterMuted || settings.songMuted ? 0 : settings.masterVolume * settings.songVolume,
           })
         : null;
-    const environmentResult = await viewer.view.setEnvironment(environmentId, data.chromaEnvironment);
+    const environmentResult = await environment;
     if (environmentResult.isErr()) {
       if (requestId >= selectionGenerationRef.current) reportEnvironmentError(environmentResult.error);
       if (requestId === selectionRequestRef.current) {
@@ -390,7 +413,7 @@ export function useViewerSession({
 
     viewer.view.setSongDuration(clock.duration);
     viewer.view.setBeatSource(() => clock.currentBeat());
-    setSelectedKey(row.key);
+    setSelectedRow({ ...row, difficulty });
     if (requestId === selectionRequestRef.current) setDifficultyLoading(false);
     return true;
   }
@@ -420,8 +443,8 @@ export function useViewerSession({
 
   async function openDifficulty(row: DifficultyRow, pending: PendingSharedView = {}) {
     const time = pending.time ?? songBpmTimeToSeconds(pending.beat ?? 0, sources.songBpm);
-    await selectDifficulty(row, secondsToSongBpmTime(time, sources.songBpm));
-    if (transport.clockRef.current === null) return;
+    const selected = await selectDifficulty(row, secondsToSongBpmTime(time, sources.songBpm));
+    if (!selected || transport.clockRef.current === null) return;
     transport.seek(time);
     if (pending.speed !== undefined) transport.setPlaybackRate(pending.speed);
     if (pending.loop !== undefined) transport.startLoop(time, pending.loop);
@@ -441,7 +464,7 @@ export function useViewerSession({
       requestedMapRow ??
       sources.rows.find((candidate) => sources.replayRef.current !== null && candidate.replayMatch === true) ??
       selectDifficultyRow(sources.rows);
-    if (row === undefined) return;
+    if (row === undefined || (pending === null && row.key === selectedKey && !difficultyLoading)) return;
     sources.pendingSharedViewRef.current = null;
     void openDifficulty(row, pending ?? undefined);
   }, [requestedMapRow, sources.rows, sources.songBpm, viewerReady]);
@@ -482,13 +505,13 @@ export function useViewerSession({
     selectionGenerationRef.current = ++selectionRequestRef.current;
     activeSelectionRef.current = null;
     setDifficultyLoading(false);
-    setSelectedKey('');
+    setSelectedRow(null);
     setMapData(null);
     viewerRef.current?.view.clear();
   }
 
   function clearMapSelection() {
-    setSelectedKey('');
+    setSelectedRow(null);
   }
 
   function changeLightshowMode(mode: LightshowMode, updateSettings = true) {

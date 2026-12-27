@@ -1,5 +1,6 @@
-import type { Replay } from '../../replay/types';
+import type { decompressScoreSaberReplay } from '../../replay/parse-scoresaber';
 import type { MapInfo } from '../info';
+import type { DifficultyExtras } from '../parse';
 import type { Difficulty } from '../types';
 
 export interface WorkerOperations {
@@ -8,18 +9,12 @@ export interface WorkerOperations {
     response: MapInfo;
   };
   difficulty: {
-    request: {
-      text: string;
-      songBpm: number;
-      lightshowText?: string;
-      audioDataText?: string;
-      bookmarkText?: string;
-    };
+    request: { text: string; songBpm: number } & DifficultyExtras;
     response: Difficulty;
   };
   replay: {
     request: { data: ArrayBuffer };
-    response: Replay;
+    response: Awaited<ReturnType<typeof decompressScoreSaberReplay>>;
   };
 }
 

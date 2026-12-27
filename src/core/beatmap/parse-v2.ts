@@ -14,18 +14,15 @@ import {
   type RotationEvent,
 } from './types';
 import {
-  beatSaberBooleanSchema as booleanSchema,
+  beatSaberBoolean,
   type BeatSaberJsonValue,
   beatSaberJsonValueSchema,
   beatSaberJsonObjectSchema as customDataSchema,
   beatSaberNumberSchema as numberSchema,
   beatSaberStringSchema,
+  requiredNumberSchema,
 } from './value-schema';
 
-const requiredNumberSchema = z.preprocess((value) => {
-  if (value === undefined) return undefined;
-  return numberSchema.parse(value);
-}, z.number());
 const requiredIntegerSchema = requiredNumberSchema.transform(Math.trunc);
 const noteSchema = z.object({
   _time: requiredNumberSchema,
@@ -161,7 +158,7 @@ function parseNote(node: V2Note): Note {
     cutDirection: node._cutDirection,
     angleOffset: 0,
     rotation: 0,
-    customFake: booleanSchema.parse(node._customData?._fake),
+    customFake: beatSaberBoolean(node._customData?._fake),
     customData: node._customData,
   };
 }
@@ -179,7 +176,7 @@ function parseObstacle(node: V2Obstacle): Obstacle {
     durationSongBpmTime: 0,
     width: node._width,
     height: type === 1 ? 3 : 5,
-    customFake: booleanSchema.parse(node._customData?._fake),
+    customFake: beatSaberBoolean(node._customData?._fake),
     customData: node._customData,
   };
 }

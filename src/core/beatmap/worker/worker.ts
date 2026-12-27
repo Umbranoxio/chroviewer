@@ -1,47 +1,40 @@
 import { Result } from 'better-result';
 
-import { isBeatLeaderReplay, parseBeatLeaderReplay } from '../../replay/parse-beatleader';
-import { parseScoreSaberReplay } from '../../replay/parse-scoresaber';
+import { decompressScoreSaberReplay } from '../../replay/parse-scoresaber';
 import { parseInfo } from '../info';
 import { parseDifficulty } from '../parse';
 import type { WorkerRequest, WorkerResponse, WorkerSuccess } from './protocol';
+
+self.addEventListener('message', ({ data }: MessageEvent<WorkerRequest>) => {
+  void handle(data);
+});
+
+async function handle(request: WorkerRequest) {
+  const result = await Result.tryPromise({
+    try: () => execute(request),
+    catch: (cause) => (cause instanceof Error ? cause.message : String(cause)),
+  });
+  const response: WorkerResponse = result.isOk() ? result.value : { id: request.id, ok: false, error: result.error };
+  const transfer = response.ok && response.kind === 'replay' ? [response.result.payload.buffer] : [];
+  self.postMessage(response, { transfer });
+}
 
 async function execute(request: WorkerRequest): Promise<WorkerSuccess> {
   if (request.kind === 'info') {
     return { id: request.id, ok: true, kind: request.kind, result: parseInfo(request.text) };
   }
   if (request.kind === 'replay') {
-    const bytes = new Uint8Array(request.data);
-    const replay = isBeatLeaderReplay(bytes) ? parseBeatLeaderReplay(bytes) : await parseScoreSaberReplay(bytes);
     return {
       id: request.id,
       ok: true,
       kind: request.kind,
-      result: replay,
+      result: await decompressScoreSaberReplay(new Uint8Array(request.data)),
     };
   }
   return {
     id: request.id,
     ok: true,
     kind: request.kind,
-    result: parseDifficulty(request.text, request.songBpm, {
-      lightshowText: request.lightshowText,
-      audioDataText: request.audioDataText,
-      bookmarkText: request.bookmarkText,
-    }),
+    result: parseDifficulty(request.text, request.songBpm, request),
   };
 }
-
-async function handle(request: WorkerRequest): Promise<WorkerResponse> {
-  const response = await Result.tryPromise({
-    try: () => execute(request),
-    catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
-  });
-  return response.isOk() ? response.value : { id: request.id, ok: false, error: response.error.message };
-}
-
-self.addEventListener('message', (event: MessageEvent<WorkerRequest>) => {
-  void handle(event.data).then((response) => {
-    self.postMessage(response);
-  });
-});

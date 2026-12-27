@@ -1,7 +1,7 @@
 import type { ChromaEnvironmentData } from '../../core/chroma-environment';
 import { buildChromaEnvironmentVariant } from './chroma-environment';
 import { CHROMA_MATERIAL_SUPPORT_ID, mergeChromaMaterialPresets } from './chroma-material-assets';
-import { loadEnvironmentAssets, type LoadedEnvironmentAssets } from './environment-assets';
+import { loadEnvironmentAssets } from './environment-assets';
 import { buildEnvironmentGlsColors } from './environment-gls-color';
 import { buildEnvironmentGlsFxGroups } from './environment-gls-fx';
 import { buildEnvironmentLighting } from './environment-lighting';
@@ -116,34 +116,40 @@ export async function loadEnvironment(
   signal?: AbortSignal,
   chromaEnvironment?: ChromaEnvironmentData,
 ) {
-  const assets = await loadEnvironmentAssets(id, signal);
-  let supportAssets: LoadedEnvironmentAssets | undefined;
+  const needsSupport = chromaEnvironment?.enhancements.some((enhancement) => enhancement.geometry !== undefined);
+  const [main, support] = await Promise.allSettled([
+    loadEnvironmentAssets(id, signal),
+    needsSupport ? loadEnvironmentAssets(CHROMA_MATERIAL_SUPPORT_ID, signal) : undefined,
+  ]);
+
+  function disposeAssets() {
+    if (main.status === 'fulfilled') main.value.dispose();
+    if (support.status === 'fulfilled') support.value?.dispose();
+  }
+
   try {
-    if (chromaEnvironment?.enhancements.some((enhancement) => enhancement.geometry !== undefined)) {
-      supportAssets = await loadEnvironmentAssets(CHROMA_MATERIAL_SUPPORT_ID, signal);
-    }
+    if (main.status === 'rejected') throw main.reason;
+    if (support.status === 'rejected') throw support.reason;
+    const { data, textures, reflectionProbe, bakedReflectionProbe } = main.value;
+    const presets = support.value;
     const environment = buildEnvironment(
-      supportAssets === undefined ? assets.data : mergeChromaMaterialPresets(assets.data, supportAssets.data),
+      presets ? mergeChromaMaterialPresets(data, presets.data) : data,
       {
         ...materialContext,
-        textures:
-          supportAssets === undefined ? assets.textures : new Map([...assets.textures, ...supportAssets.textures]),
-        reflectionProbe: assets.reflectionProbe,
-        bakedReflectionProbe: assets.bakedReflectionProbe,
+        textures: presets ? new Map([...textures, ...presets.textures]) : textures,
+        reflectionProbe,
+        bakedReflectionProbe,
       },
       chromaEnvironment,
     );
     const disposeEnvironment = environment.dispose;
-    function dispose() {
+    environment.dispose = () => {
       disposeEnvironment();
-      assets.dispose();
-      supportAssets?.dispose();
-    }
-    environment.dispose = dispose;
+      disposeAssets();
+    };
     return environment;
   } catch (error) {
-    assets.dispose();
-    supportAssets?.dispose();
+    disposeAssets();
     throw error;
   }
 }

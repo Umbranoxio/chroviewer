@@ -14,6 +14,7 @@ import type {
   ScoreSaberReplaySource,
   SourceResult,
 } from '../source-types';
+import { scoreSaberReplayUrl, scoreSaberScoreUrl } from '../source-urls';
 import type {
   LeaderboardControllerGetDifficultiesForHashData,
   LeaderboardControllerGetLeaderboardByIdData,
@@ -319,16 +320,12 @@ export async function fetchScoreSaberReplayMetadata(scoreId: string, options: Re
       }),
     );
   }
-  const score = await requestJson(
-    `${env.VITE_SCORESABER_API_URL}/api/v2/scores/${scoreId}?includeScoreStats=false`,
-    scoreSchema,
-    {
-      ...options,
-      source: 'scoresaber',
-      label: `ScoreSaber score ${scoreId}`,
-      operation: 'load-score',
-    },
-  );
+  const score = await requestJson(scoreSaberScoreUrl(scoreId), scoreSchema, {
+    ...options,
+    source: 'scoresaber',
+    label: `ScoreSaber score ${scoreId}`,
+    operation: 'load-score',
+  });
   return score.andThen((value) => replayMetadata(value, scoreId));
 }
 
@@ -342,7 +339,7 @@ export async function fetchScoreSaberReplayFile(scoreId: string, options: Resolv
       }),
     );
   }
-  return requestArrayBuffer(`${env.VITE_SCORESABER_API_URL}/api/v2/scores/${scoreId}/replay`, {
+  return requestArrayBuffer(scoreSaberReplayUrl(scoreId), {
     ...options,
     source: 'scoresaber',
     label: `ScoreSaber replay ${scoreId}`,

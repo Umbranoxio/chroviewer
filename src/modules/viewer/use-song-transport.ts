@@ -7,6 +7,7 @@ import {
   createSilentClock,
   loopWindow,
   type LoopWindow,
+  type SongAudio,
   type SongClock,
 } from '../../core/clock/song-clock';
 import type { LightshowMode } from '../../core/lighting/basic-light';
@@ -14,11 +15,11 @@ import type { ViewerSettings } from '../../core/viewer-settings';
 import { useHitsoundPlayback } from './use-hitsound-playback';
 
 interface LoadSongOptions {
-  audioData: ArrayBuffer | null;
+  audioData: SongAudio | null;
   fallbackDuration: number;
   hitsoundEvents: HitsoundEvent[];
   onAudioDecodeError: () => void;
-  shouldCommit?: () => boolean;
+  shouldCommit: () => boolean;
   songBpm: number;
   volume: number;
 }
@@ -174,14 +175,12 @@ export function useSongTransport({ lightshowModeRef, settings, settingsRef }: Us
   async function load(options: LoadSongOptions) {
     const generation = ++loadGenerationRef.current;
     const decoded =
-      options.audioData === null
-        ? null
-        : await createAudioClock({ audioData: options.audioData, songBpm: options.songBpm, volume: options.volume });
+      options.audioData === null ? null : await createAudioClock(options.audioData, options.songBpm, options.volume);
     const clock =
       decoded === null || decoded.isErr()
         ? createSilentClock(options.fallbackDuration, options.songBpm)
         : decoded.value;
-    if (generation !== loadGenerationRef.current || options.shouldCommit?.() === false) {
+    if (generation !== loadGenerationRef.current || !options.shouldCommit()) {
       clock.dispose();
       return null;
     }

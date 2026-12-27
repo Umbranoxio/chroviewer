@@ -1,6 +1,3 @@
-import { decompressAsync } from 'lzma-web/decompress';
-import { createWorkerLZMA } from 'lzma-web/worker';
-
 import type {
   Replay,
   ReplayColor,
@@ -49,12 +46,26 @@ export function isScoreSaberReplay(data: Uint8Array) {
   return hasScoreSaberReplayHeader(data) || hasLegacyScoreSaberReplayHeader(data);
 }
 
-export async function parseScoreSaberReplay(data: Uint8Array) {
-  if (hasScoreSaberReplayHeader(data)) {
-    return parseScoreSaberPayload(await decompressReplay(data.subarray(SCORESABER_REPLAY_HEADER.byteLength)));
+export async function decompressScoreSaberReplay(data: Uint8Array) {
+  const legacy = hasLegacyScoreSaberReplayHeader(data);
+  if (!legacy && !hasScoreSaberReplayHeader(data)) throw new Error('unsupported ScoreSaber replay file');
+  const stream = legacy ? data : data.subarray(SCORESABER_REPLAY_HEADER.byteLength);
+  if (stream.byteLength < 13) throw new Error('truncated ScoreSaber replay LZMA stream');
+  const size = new DataView(stream.buffer, stream.byteOffset, stream.byteLength).getBigUint64(5, true);
+  if (size > BigInt(maxReplayBytes)) throw new Error('ScoreSaber replay is too large');
+
+  const { initWasmSync, decompressToBuffer } = await import('lzma-wasm');
+  initWasmSync();
+  const payload = new Uint8Array(Number(size));
+  let written;
+  try {
+    written = decompressToBuffer(stream, payload, maxReplayBytes);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`invalid ScoreSaber replay LZMA stream: ${detail}`, { cause: error });
   }
-  if (hasLegacyScoreSaberReplayHeader(data)) return parseLegacyScoreSaberPayload(await decompressReplay(data));
-  throw new Error('unsupported ScoreSaber replay file');
+  if (written !== payload.byteLength) throw new Error('truncated ScoreSaber replay LZMA payload');
+  return { legacy, payload };
 }
 
 export function parseScoreSaberPayload(bytes: Uint8Array): Replay {
@@ -313,31 +324,6 @@ class BinaryReader {
     }
     return count;
   }
-}
-
-function outputSize(stream: Uint8Array) {
-  if (stream.byteLength < 13) throw new Error('truncated ScoreSaber replay LZMA stream');
-  const view = new DataView(stream.buffer, stream.byteOffset, stream.byteLength);
-  const size = view.getBigUint64(5, true);
-  if (size > BigInt(maxReplayBytes)) throw new Error('ScoreSaber replay is too large');
-  return Number(size);
-}
-
-async function decompressReplay(stream: Uint8Array) {
-  const expectedSize = outputSize(stream);
-  const worker = globalThis.Worker === undefined ? undefined : createWorkerLZMA();
-  let result;
-  try {
-    result = await (worker?.decompress(stream) ?? decompressAsync(stream));
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`invalid ScoreSaber replay LZMA stream: ${detail}`, { cause: error });
-  } finally {
-    worker?.terminate();
-  }
-  if (!(result instanceof Uint8Array)) throw new Error('invalid ScoreSaber replay binary payload');
-  if (result.byteLength !== expectedSize) throw new Error('truncated ScoreSaber replay LZMA payload');
-  return result;
 }
 
 function vector3(reader: BinaryReader): ReplayVector3 {

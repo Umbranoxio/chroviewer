@@ -7,6 +7,7 @@ import { requestArrayBuffer, requestJson } from '../http';
 import { browserMapArchiveCache, type MapArchiveCache } from '../map-archive-cache';
 import { SourceError } from '../source-error';
 import type { BeatSaverMapSource, DownloadProgressHandler, FetchRequest, SourceResult } from '../source-types';
+import { beatSaverMapUrl } from '../source-urls';
 import type { GetMapByIdData } from './generated/api-contracts';
 
 interface ResolveOptions {
@@ -53,7 +54,7 @@ export async function fetchBeatSaverMap(input: string, options: ResolveOptions =
       }),
     );
   }
-  return fetchBeatSaver(`/maps/id/${key}`, `BeatSaver map ${key}`, options);
+  return fetchBeatSaver(beatSaverMapUrl(key), `BeatSaver map ${key}`, options);
 }
 
 export async function fetchBeatSaverHash(hash: string, options: ResolveOptions = {}) {
@@ -68,7 +69,7 @@ export async function fetchBeatSaverHash(hash: string, options: ResolveOptions =
   }
   const cached = await cachedBeatSaverSource(hash, options);
   return cached === null
-    ? fetchBeatSaver(`/maps/hash/${hash}`, `BeatSaver hash ${hash}`, options, true)
+    ? fetchBeatSaver(`${env.VITE_BEATSAVER_API_URL}/maps/hash/${hash}`, `BeatSaver hash ${hash}`, options, true)
     : Result.ok(cached);
 }
 
@@ -84,14 +85,14 @@ async function cachedBeatSaverSource(hash: string, options: ResolveOptions) {
 }
 
 async function fetchBeatSaver(
-  path: string,
+  url: string,
   label: string,
   options: ResolveOptions,
   cacheChecked = false,
 ): Promise<SourceResult<BeatSaverMapSource>> {
   return Result.gen(async function* () {
     const response = yield* Result.await(
-      requestJson(`${env.VITE_BEATSAVER_API_URL}${path}`, beatSaverMapSchema, {
+      requestJson(url, beatSaverMapSchema, {
         ...options,
         source: 'beatsaver',
         label,

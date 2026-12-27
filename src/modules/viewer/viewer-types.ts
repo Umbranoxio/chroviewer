@@ -13,7 +13,7 @@ export interface MapMeta {
 export interface DifficultyRow {
   key: string;
   label: string;
-  difficulty?: Difficulty;
+  difficulty?: Difficulty | { load: () => Promise<Difficulty> };
   infoDifficulty?: InfoDifficulty;
   environmentId?: string;
   replayEnvironmentId?: string;

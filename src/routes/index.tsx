@@ -1,141 +1,181 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { Await, createFileRoute } from '@tanstack/react-router';
 import { createIsomorphicFn } from '@tanstack/react-start';
-import { getRequestUrl } from '@tanstack/react-start/server';
+import { getRequestHeader, getRequestUrl } from '@tanstack/react-start/server';
 import { Result } from 'better-result';
 
-import { viewerSearchSchema } from '../modules/viewer/viewer-search';
+import { viewerSearchSchema, type ViewerSearch } from '../modules/viewer/viewer-search';
+import { ViewerShell } from '../modules/viewer/viewer-shell';
 import { getMapPreviewMetadata } from '../server/map-preview-metadata.functions';
 import { getPartyPreviewMetadata } from '../server/party-preview-metadata.functions';
 import { getReplayPreviewTitle } from '../server/replay-preview-metadata.functions';
 import { isBeatSaverKey } from '../sources/beatsaver/map-key';
 import { isViewerSourceEnabled } from '../sources/source-config';
+import {
+  beatLeaderScoreUrl,
+  beatSaverMapUrl,
+  scoreSaberReplayUrl,
+  scoreSaberScoreUrl,
+  sourceDownloadUrl,
+} from '../sources/source-urls';
 
 const requestOrigin = createIsomorphicFn()
   .server(() => getRequestUrl().origin)
   .client(() => window.location.origin);
 
-// head() blocks route rendering on both server and client; a hung metadata
-// request must never hold the page hostage
-const headMetadataTimeoutMs = 6_000;
+const isBrowserNavigation = createIsomorphicFn()
+  .server(() => getRequestHeader('sec-fetch-mode') === 'navigate')
+  .client(() => true);
 
 export const Route = createFileRoute('/')({
-  ssr: false,
+  component: ViewerPage,
+  ssr: 'data-only',
+  pendingMinMs: 0,
   validateSearch: viewerSearchSchema,
+  loaderDeps: ({ search: { party, scoreId, map } }) => ({
+    party,
+    scoreId: isViewerSourceEnabled('scoresaber') ? scoreId : undefined,
+    map: map !== undefined && isBeatSaverKey(map) && isViewerSourceEnabled('beatsaver') ? map : undefined,
+  }),
   remountDeps: ({ search }) => search.party,
-  head: async ({ match }) => {
-    const partyPlayerId = match.search.party;
-    if (partyPlayerId !== undefined) {
-      const metadataResult = await Result.tryPromise({
-        try: () =>
-          getPartyPreviewMetadata({
-            data: { playerId: partyPlayerId },
-            signal: AbortSignal.timeout(headMetadataTimeoutMs),
-          }),
-        catch: (cause) => cause,
-      });
-      const metadata = metadataResult.isOk()
-        ? metadataResult.value
-        : {
-            title: 'Join this watch party',
-            description: 'Watch Beat Saber together live on ChroViewer',
-            playerName: null,
-            avatarUrl: null,
-          };
-      const imageUrl = new URL('/api/preview/party', requestOrigin());
-      imageUrl.searchParams.set('playerId', partyPlayerId);
-      if (metadata.playerName !== null) imageUrl.searchParams.set('name', metadata.playerName);
-      if (metadata.avatarUrl !== null) imageUrl.searchParams.set('avatar', metadata.avatarUrl);
-      return previewCardMeta({
-        title: metadata.title,
-        description: metadata.description,
-        image: imageUrl.toString(),
-        alt: 'ScoreSaber watch party invitation',
-      });
+  staleTime: 60_000,
+  loader: async ({ deps }) => {
+    const preview = loadPreview(deps);
+    if (isBrowserNavigation() && (deps.map !== undefined || deps.scoreId !== undefined)) return { preview };
+    return { meta: await preview };
+  },
+  head: ({ loaderData, match }) => ({
+    meta: [
+      ...(loaderData?.meta ?? []),
+      ...(match.loaderDeps.map === undefined ? [] : [{ name: 'theme-color', content: '#514290' }]),
+    ],
+  }),
+  headers: ({ match }) => {
+    const headers = new Headers({ vary: 'Sec-Fetch-Mode' });
+    if (isBrowserNavigation()) {
+      for (const url of sourcePreloads(match.search)) {
+        if (url.length <= 4096) headers.append('Link', `<${url}>; rel=preload; as=fetch; crossorigin=anonymous`);
+      }
     }
-
-    const scoreId = match.search.scoreId;
-    if (scoreId !== undefined && isViewerSourceEnabled('scoresaber')) {
-      const titleResult = await Result.tryPromise({
-        try: () => getReplayPreviewTitle({ data: { scoreId }, signal: AbortSignal.timeout(headMetadataTimeoutMs) }),
-        catch: (cause) => cause,
-      });
-      return previewCardMeta({
-        title: titleResult.isOk() ? titleResult.value : 'ScoreSaber Replay',
-        description: 'ChroViewer',
-        image: new URL(`/api/preview/replay?scoreId=${scoreId}`, requestOrigin()).toString(),
-        alt: 'ScoreSaber replay score card',
-        themeColor: '#facc15',
-      });
-    }
-
-    const mapKey = match.search.map;
-    if (mapKey !== undefined && isBeatSaverKey(mapKey) && isViewerSourceEnabled('beatsaver')) {
-      const metadataResult = await Result.tryPromise({
-        try: () => getMapPreviewMetadata({ data: { mapKey }, signal: AbortSignal.timeout(headMetadataTimeoutMs) }),
-        catch: (cause) => cause,
-      });
-      const metadata = metadataResult.isOk()
-        ? metadataResult.value
-        : { title: 'BeatSaver Map', description: 'Preview this Beat Saber map in ChroViewer' };
-      return previewCardMeta({
-        title: metadata.title,
-        description: metadata.description,
-        image: new URL(`/api/preview/map?mapKey=${mapKey}`, requestOrigin()).toString(),
-        alt: 'BeatSaver map preview card',
-        themeColor: '#514290',
-        siteName: 'BeatSaver',
-      });
-    }
-
-    const description = 'Preview Beat Saber maps and replays in your browser';
-    return {
-      meta: [
-        { title: 'ChroViewer' },
-        { property: 'og:site_name', content: 'ChroViewer' },
-        { property: 'og:title', content: 'ChroViewer' },
-        { property: 'og:description', content: description },
-        { name: 'description', content: description },
-        { name: 'twitter:card', content: 'summary' },
-        { name: 'twitter:title', content: 'ChroViewer' },
-        { name: 'twitter:description', content: description },
-      ],
-    };
+    return Object.fromEntries(headers);
   },
 });
 
-function previewCardMeta({
+function ViewerPage() {
+  const { preview } = Route.useLoaderData();
+  return (
+    <>
+      {preview && (
+        <Await promise={preview} fallback={<title>ChroViewer</title>}>
+          {(meta) =>
+            meta.map((tag) =>
+              'title' in tag ? (
+                <title key="title">{tag.title}</title>
+              ) : (
+                <meta key={'property' in tag ? tag.property : tag.name} {...tag} />
+              ),
+            )
+          }
+        </Await>
+      )}
+      <ViewerShell />
+    </>
+  );
+}
+
+function sourcePreloads({ map, replayUrl, scoreId, scoreIdBL }: ViewerSearch) {
+  if (replayUrl !== undefined) return [sourceDownloadUrl(replayUrl)];
+  if (map !== undefined && isViewerSourceEnabled('beatsaver')) {
+    return [URL.canParse(map) ? sourceDownloadUrl(map) : beatSaverMapUrl(map)];
+  }
+  if (scoreId !== undefined && isViewerSourceEnabled('scoresaber')) {
+    return [scoreSaberScoreUrl(scoreId), scoreSaberReplayUrl(scoreId)];
+  }
+  if (scoreIdBL !== undefined && isViewerSourceEnabled('beatleader')) return [beatLeaderScoreUrl(scoreIdBL)];
+  return [];
+}
+
+async function loadPreview({ party: playerId, scoreId, map: mapKey }: Pick<ViewerSearch, 'party' | 'scoreId' | 'map'>) {
+  const timeoutMs = 6_000;
+  if (playerId !== undefined) {
+    const result = await Result.tryPromise(() =>
+      getPartyPreviewMetadata({ data: { playerId }, signal: AbortSignal.timeout(timeoutMs) }),
+    );
+    const { title, description, playerName, avatarUrl } = result.unwrapOr({
+      title: 'Join this watch party',
+      description: 'Watch Beat Saber together live on ChroViewer',
+      playerName: null,
+      avatarUrl: null,
+    });
+    const url = new URL('/api/preview/party', requestOrigin());
+    url.searchParams.set('playerId', playerId);
+    if (playerName !== null) url.searchParams.set('name', playerName);
+    if (avatarUrl !== null) url.searchParams.set('avatar', avatarUrl);
+    return previewMeta({ title, description, image: { url, alt: 'ScoreSaber watch party invitation' } });
+  }
+
+  if (scoreId !== undefined) {
+    const result = await Result.tryPromise(() =>
+      getReplayPreviewTitle({ data: { scoreId }, signal: AbortSignal.timeout(timeoutMs) }),
+    );
+    return previewMeta({
+      title: result.unwrapOr('ScoreSaber Replay'),
+      description: 'ChroViewer',
+      image: {
+        url: new URL(`/api/preview/replay?scoreId=${scoreId}`, requestOrigin()),
+        alt: 'ScoreSaber replay score card',
+      },
+    });
+  }
+
+  if (mapKey !== undefined) {
+    const result = await Result.tryPromise(() =>
+      getMapPreviewMetadata({ data: { mapKey }, signal: AbortSignal.timeout(timeoutMs) }),
+    );
+    return previewMeta({
+      ...result.unwrapOr({ title: 'BeatSaver Map', description: 'Preview this Beat Saber map in ChroViewer' }),
+      image: { url: new URL(`/api/preview/map?mapKey=${mapKey}`, requestOrigin()), alt: 'BeatSaver map preview card' },
+      siteName: 'BeatSaver',
+    });
+  }
+
+  return previewMeta({
+    title: 'ChroViewer',
+    description: 'Preview Beat Saber maps and replays in your browser',
+    siteName: 'ChroViewer',
+  });
+}
+
+function previewMeta({
   title,
   description,
-  image,
-  alt,
-  themeColor,
   siteName,
+  image,
 }: {
   title: string;
   description: string;
-  image: string;
-  alt: string;
-  themeColor?: string;
   siteName?: string;
+  image?: { url: URL; alt: string };
 }) {
-  return {
-    meta: [
-      { title },
-      ...(themeColor === undefined ? [] : [{ name: 'theme-color', content: themeColor }]),
-      ...(siteName === undefined ? [] : [{ property: 'og:site_name', content: siteName }]),
-      { property: 'og:title', content: title },
-      { property: 'og:description', content: description },
-      { name: 'description', content: description },
-      { property: 'og:image', content: image },
+  const meta = [
+    { title },
+    { property: 'og:title', content: title },
+    { property: 'og:description', content: description },
+    { name: 'description', content: description },
+    { name: 'twitter:card', content: image ? 'summary_large_image' : 'summary' },
+    { name: 'twitter:title', content: title },
+    { name: 'twitter:description', content: description },
+  ];
+  if (siteName) meta.push({ property: 'og:site_name', content: siteName });
+  if (image) {
+    meta.push(
+      { property: 'og:image', content: image.url.href },
       { property: 'og:image:width', content: '1200' },
       { property: 'og:image:height', content: '630' },
       { property: 'og:image:type', content: 'image/png' },
-      { property: 'og:image:alt', content: alt },
-      { name: 'twitter:card', content: 'summary_large_image' },
-      { name: 'twitter:title', content: title },
-      { name: 'twitter:description', content: description },
-      { name: 'twitter:image', content: image },
-      { name: 'twitter:image:alt', content: alt },
-    ],
-  };
+      { property: 'og:image:alt', content: image.alt },
+      { name: 'twitter:image', content: image.url.href },
+      { name: 'twitter:image:alt', content: image.alt },
+    );
+  }
+  return meta;
 }

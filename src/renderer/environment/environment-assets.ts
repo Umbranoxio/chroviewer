@@ -7,25 +7,17 @@ import {
   TextureLoader,
   Vector3,
   Vector4,
-  type CubeTexture,
   type Texture,
 } from 'three';
+import { z } from 'zod';
 
 import type { EnvironmentBakedReflectionProbe } from './environment-runtime';
 import { environmentUrl } from './environment-url';
-import { loadEnvironmentData } from './environment-worker-client';
 import { PARAMETRIC_FAKE_GLOW_TEXTURE, PARAMETRIC_SLICE_TEXTURE } from './materials/light-environment-material';
 import type { EnvironmentData } from './types';
 
-export interface LoadedEnvironmentAssets {
-  data: EnvironmentData;
-  textures: ReadonlyMap<string, Texture>;
-  reflectionProbe?: CubeTexture;
-  bakedReflectionProbe?: EnvironmentBakedReflectionProbe;
-  dispose: () => void;
-}
-
-type EnvironmentDataLoader = (id: string, signal?: AbortSignal) => Promise<EnvironmentData>;
+const environmentHeaderSchema = z.looseObject({ version: z.literal(1), id: z.string() });
+const environmentDataSchema = z.custom<EnvironmentData>((value) => environmentHeaderSchema.validate(value));
 
 const LINEAR_TEXTURE_PROPERTIES = [
   '_NormalTex',
@@ -42,17 +34,35 @@ const LINEAR_TEXTURE_PROPERTIES = [
   '_NormalTexture',
 ];
 
-export async function loadEnvironmentAssets(
-  id: string,
-  signal?: AbortSignal,
-  loadData: EnvironmentDataLoader = loadEnvironmentData,
-): Promise<LoadedEnvironmentAssets> {
+async function loadEnvironmentData(id: string, signal?: AbortSignal) {
+  const response = await fetch(environmentUrl(`${id}.json`), { signal });
+  if (!response.ok) throw new Error(`environment ${id} failed to load (${response.status})`);
+  const data = environmentDataSchema.parse(await response.json());
+  if (data.id !== id) throw new Error(`environment ${id} has invalid metadata`);
+  return data;
+}
+
+export async function loadEnvironmentAssets(id: string, signal?: AbortSignal, loadData = loadEnvironmentData) {
   const data = await loadData(id, signal);
   const { assets, clampedAssets, linearAssets } = collectTextureAssets(data);
 
   const textureLoader = new TextureLoader();
   const textures = new Map<string, Texture>();
-  let reflectionProbe: CubeTexture | undefined;
+  const pending = [...assets].map(async (asset) => {
+    const texture = await textureLoader.loadAsync(environmentUrl(asset));
+    texture.colorSpace = linearAssets.has(asset) ? NoColorSpace : SRGBColorSpace;
+    texture.wrapS = texture.wrapT = clampedAssets.has(asset) ? ClampToEdgeWrapping : RepeatWrapping;
+    textures.set(asset, texture);
+  });
+  function loadProbe(paths: string[]) {
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    pending.push(promise);
+    const texture = new CubeTextureLoader().load(paths.map(environmentUrl), () => resolve(), undefined, reject);
+    texture.colorSpace = SRGBColorSpace;
+    return texture;
+  }
+
+  const reflectionProbe = data.reflectionProbe && loadProbe(data.reflectionProbe);
   let bakedReflectionProbe: EnvironmentBakedReflectionProbe | undefined;
   function dispose() {
     for (const texture of textures.values()) texture.dispose();
@@ -61,46 +71,22 @@ export async function loadEnvironmentAssets(
   }
 
   try {
-    // settle all concurrent texture loads before disposing so nothing leaks after rejection
-    let textureFailure: { cause: unknown } | undefined;
-    await Promise.all(
-      [...assets].map(async (asset) => {
-        try {
-          const texture = await textureLoader.loadAsync(environmentUrl(asset));
-          texture.colorSpace = linearAssets.has(asset) ? NoColorSpace : SRGBColorSpace;
-          texture.wrapS = clampedAssets.has(asset) ? ClampToEdgeWrapping : RepeatWrapping;
-          texture.wrapT = clampedAssets.has(asset) ? ClampToEdgeWrapping : RepeatWrapping;
-          textures.set(asset, texture);
-        } catch (cause) {
-          textureFailure ??= { cause };
-        }
-      }),
-    );
-    if (textureFailure !== undefined) throw textureFailure.cause;
-    signal?.throwIfAborted();
-    reflectionProbe =
-      data.reflectionProbe === undefined
-        ? undefined
-        : await new CubeTextureLoader().loadAsync(data.reflectionProbe.map(environmentUrl));
-    if (reflectionProbe !== undefined) reflectionProbe.colorSpace = SRGBColorSpace;
-    if (data.bakedReflectionProbe !== undefined) {
-      const [first, second] = data.bakedReflectionProbe.textures;
-      const probeTextures: [CubeTexture, CubeTexture] = await Promise.all([
-        new CubeTextureLoader().loadAsync(first.map(environmentUrl)),
-        new CubeTextureLoader().loadAsync(second.map(environmentUrl)),
-      ]);
-      for (const texture of probeTextures) texture.colorSpace = SRGBColorSpace;
-      const position = new Vector3(...data.bakedReflectionProbe.position);
-      const halfSize = new Vector3(...data.bakedReflectionProbe.size).multiplyScalar(0.5);
+    const baked = data.bakedReflectionProbe;
+    if (baked !== undefined) {
+      const [first, second] = baked.textures;
+      const position = new Vector3(...baked.position);
+      const halfSize = new Vector3(...baked.size).multiplyScalar(0.5);
       bakedReflectionProbe = {
-        textures: probeTextures,
+        textures: [loadProbe(first), loadProbe(second)],
         position,
         boxMin: position.clone().sub(halfSize),
         boxMax: position.clone().add(halfSize),
         lightColors: Array.from({ length: 6 }, () => new Vector4()),
-        lights: data.bakedReflectionProbe.lights,
+        lights: baked.lights,
       };
     }
+    const failure = (await Promise.allSettled(pending)).find((result) => result.status === 'rejected');
+    if (failure !== undefined) throw failure.reason;
     signal?.throwIfAborted();
     return { data, textures, reflectionProbe, bakedReflectionProbe, dispose };
   } catch (error) {

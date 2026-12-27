@@ -187,6 +187,9 @@ export default defineConfig(({ mode }) => {
     resolve: {
       tsconfigPaths: true,
     },
+    worker: {
+      format: 'es',
+    },
     ssr: {
       external: ['@resvg/resvg-js', 'zod'],
     },

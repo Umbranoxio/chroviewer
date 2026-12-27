@@ -7,25 +7,20 @@ export interface BeatSaberJsonObject {
 }
 
 export function beatSaberNumber(value: BeatSaberJsonValue | undefined) {
-  if (value?.constructor === Number) return Number(value);
+  if (value?.constructor === Number || value?.constructor === Boolean) return Number(value);
   if (value?.constructor === String) {
     const parsed = Number.parseFloat(String(value));
     return Number.isNaN(parsed) ? 0 : parsed;
   }
-  if (value?.constructor === Boolean) return Number(value);
   return 0;
 }
 
 export function beatSaberString(value: BeatSaberJsonValue | undefined) {
-  return value?.constructor === String || value?.constructor === Number || value?.constructor === Boolean
-    ? String(value)
-    : '';
+  return value === undefined || value === null || value instanceof Object ? '' : String(value);
 }
 
 export function beatSaberBoolean(value: BeatSaberJsonValue | undefined) {
-  if (value?.constructor === Boolean) return Boolean(value);
-  if (value?.constructor === Number) return Number(value) !== 0;
-  return value?.constructor === String && String(value) === 'true';
+  return value?.constructor === Number ? Number(value) !== 0 : value === true || value === 'true';
 }
 
 export function beatSaberStringArray(value: BeatSaberJsonValue | undefined) {
@@ -37,15 +32,20 @@ export function beatSaberTrack(value: BeatSaberJsonValue | undefined) {
   return value?.constructor === String ? [String(value)] : beatSaberStringArray(value);
 }
 
-const beatSaberValueSchema = z.custom<BeatSaberJsonValue>().optional();
+export const beatSaberNumberSchema = z.transform(beatSaberNumber);
 
-export const beatSaberNumberSchema = beatSaberValueSchema.transform(beatSaberNumber);
+export const beatSaberIntegerSchema = z.transform((value: BeatSaberJsonValue | undefined) =>
+  Math.trunc(beatSaberNumber(value)),
+);
 
-export const beatSaberIntegerSchema = beatSaberNumberSchema.transform(Math.trunc);
+export const requiredNumberSchema = z.preprocess(
+  (value: BeatSaberJsonValue | undefined) => (value === undefined ? undefined : beatSaberNumber(value)),
+  z.number(),
+);
 
-export const beatSaberStringSchema = beatSaberValueSchema.transform(beatSaberString);
+export const beatSaberStringSchema = z.transform(beatSaberString);
 
-export const beatSaberBooleanSchema = beatSaberValueSchema.transform(beatSaberBoolean);
+export const beatSaberBooleanSchema = z.transform(beatSaberBoolean);
 
 // JSON.parse establishes this invariant before domain schemas consume the value
 export const beatSaberJsonValueSchema = z.custom<BeatSaberJsonValue>();
@@ -57,15 +57,11 @@ export const beatSaberJsonObjectSchema = z.custom<BeatSaberJsonObject>(
 
 export const beatSaberJsonArraySchema = z.custom<BeatSaberJsonValue[]>(Array.isArray);
 
-export const beatSaberStringArraySchema = beatSaberValueSchema.transform(beatSaberStringArray);
+export const beatSaberStringArraySchema = z.transform(beatSaberStringArray);
 
-export const beatSaberTrackSchema = beatSaberValueSchema.transform(beatSaberTrack);
+export const beatSaberTrackSchema = z.transform(beatSaberTrack);
 
 export const beatSaberVector3Schema = z
   .array(beatSaberJsonValueSchema)
   .min(3)
-  .transform(([x, y, z]): [number, number, number] => [
-    beatSaberNumberSchema.parse(x),
-    beatSaberNumberSchema.parse(y),
-    beatSaberNumberSchema.parse(z),
-  ]);
+  .transform(([x, y, z]): [number, number, number] => [beatSaberNumber(x), beatSaberNumber(y), beatSaberNumber(z)]);

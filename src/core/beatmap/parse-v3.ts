@@ -25,12 +25,9 @@ import {
   beatSaberJsonObjectSchema as customDataSchema,
   beatSaberNumberSchema as numberSchema,
   beatSaberStringSchema,
+  requiredNumberSchema,
 } from './value-schema';
 
-const requiredNumberSchema = z.preprocess((value) => {
-  if (value === undefined) return undefined;
-  return numberSchema.parse(value);
-}, z.number());
 const colorNoteSchema = z.object({
   b: numberSchema,
   x: integerSchema,
