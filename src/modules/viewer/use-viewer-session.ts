@@ -565,12 +565,13 @@ export function useViewerSession({
           sources.songBpm,
           sources.replayRef.current?.metadata.jumpDistance,
         ).stateAt(0);
+  const selectedCharacteristic = sources.replayRef.current?.metadata.characteristic || selectedInfo?.characteristic;
   const selectedGameMode =
-    selectedInfo === undefined
+    selectedCharacteristic === undefined
       ? null
-      : selectedInfo.characteristic.startsWith('Solo')
-        ? selectedInfo.characteristic
-        : `Solo${selectedInfo.characteristic}`;
+      : selectedCharacteristic.startsWith('Solo')
+        ? selectedCharacteristic
+        : `Solo${selectedCharacteristic}`;
   const isBeatLeaderReplay =
     sources.shareScoreIdBL !== null || sources.replayRef.current?.metadata.version.includes('BeatLeader') === true;
   const leaderboardPlatform: 'scoresaber' | 'beatleader' = isBeatLeaderReplay ? 'beatleader' : 'scoresaber';

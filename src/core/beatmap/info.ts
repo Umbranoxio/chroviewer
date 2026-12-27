@@ -294,10 +294,14 @@ export function difficultyName(difficulty: string) {
   return difficultyRank(difficulty) === 9 ? 'Expert+' : difficulty;
 }
 
+const MODDED_CHARACTERISTIC = /^RhythmGame|-(?:PinkPlay_Controllable|XC_Gamepad)$|OldDots$/gi;
+
 export function matchesDifficulty(info: InfoDifficulty, target: { difficulty: number; characteristic: string }) {
+  const played = target.characteristic.toLowerCase();
+  const characteristic = info.characteristic.toLowerCase();
   return (
     difficultyRank(info.difficulty) === target.difficulty &&
-    info.characteristic.toLowerCase() === target.characteristic.toLowerCase()
+    (characteristic === played || characteristic === played.replace(MODDED_CHARACTERISTIC, ''))
   );
 }
 

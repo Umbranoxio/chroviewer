@@ -1,3 +1,4 @@
+import { recordedHead } from './sampling';
 import type {
   Replay,
   ReplayColor,
@@ -385,7 +386,7 @@ function metadata(reader: BinaryReader): ReplayMetadata {
 
 function pose(reader: BinaryReader): ReplayPose {
   return {
-    head: transform(reader),
+    head: recordedHead(transform(reader)),
     leftHand: transform(reader),
     rightHand: transform(reader),
     fps: reader.int32(),

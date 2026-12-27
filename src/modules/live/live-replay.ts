@@ -1,6 +1,7 @@
 import { Result } from 'better-result';
 
 import { applyScoreSaberReplayExtension } from '../../core/replay/parse-scoresaber';
+import { recordedHead } from '../../core/replay/sampling';
 import type {
   Replay,
   ReplayColor,
@@ -83,7 +84,7 @@ export function livePose(frame: ReplayPoseFrame): ReplayPose {
   return {
     time: frame.timeSeconds,
     fps: frame.fps || 90,
-    head: transform(frame.head),
+    head: recordedHead(transform(frame.head)),
     leftHand: transform(frame.left),
     rightHand: transform(frame.right),
   };

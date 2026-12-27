@@ -1,4 +1,4 @@
-import type { ReplayPose } from './types';
+import type { ReplayPose, ReplayTransform } from './types';
 
 export interface ReplayFrameSample {
   from: ReplayPose;
@@ -41,4 +41,11 @@ function lastFrameIndex(frames: ReplayPose[], time: number) {
     else high = middle;
   }
   return low - 1;
+}
+
+const DEFAULT_HEAD: ReplayTransform = { position: { x: 0, y: 1.7, z: 0 }, rotation: { x: 0, y: 0, z: 0, w: 1 } };
+
+export function recordedHead(head: ReplayTransform) {
+  const { x, y, z } = head.position;
+  return x === 0 && y === 0 && z === 0 ? DEFAULT_HEAD : head;
 }
