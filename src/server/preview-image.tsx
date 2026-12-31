@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { Resvg } from '@resvg/resvg-js';
+import { renderAsync } from '@resvg/resvg-js';
 import { Result, TaggedError } from 'better-result';
 import satori, { type SatoriOptions } from 'satori';
 
@@ -22,6 +22,7 @@ const partyPreviewTtlMs = 24 * 60 * 60 * 1000;
 const partyFallbackTtlMs = 60 * 1000;
 const partyAssetTimeoutMs = 1_200;
 const fallbackTtlMs = 6 * 60 * 60 * 1000;
+const maxPendingRenders = 8;
 
 class PreviewError extends TaggedError('PreviewError')<{
   message: string;
@@ -67,11 +68,11 @@ export function renderMapPreview(mapKey: string, origin: string): Promise<Result
       publicImageDataUrl('beatsaver.svg', 'image/svg+xml', origin),
     ]);
     return renderCardPng(
-      () => (
+      async () => (
         <MapPreviewCard
           data={data}
           images={{
-            background: cover === null ? fallbackBackground : blurredBackground(coverUrl, cover),
+            background: cover === null ? fallbackBackground : await blurredBackground(coverUrl, cover),
             cover,
             avatar: null,
             flag: null,
@@ -165,12 +166,13 @@ export function renderReplayPreview(scoreId: string, origin: string): Promise<Re
       publicImageDataUrl('scoresaber.svg', 'image/svg+xml', origin),
     ]);
     return renderCardPng(
-      () => (
+      async () => (
         <ReplayPreviewCard
           data={data}
           player={playerResult.isOk() ? playerResult.value : null}
           images={{
-            background: cover === null ? fallbackBackground : blurredBackground(data.leaderboard.map.coverUrl, cover),
+            background:
+              cover === null ? fallbackBackground : await blurredBackground(data.leaderboard.map.coverUrl, cover),
             cover,
             avatar,
             flag,
@@ -183,8 +185,24 @@ export function renderReplayPreview(scoreId: string, origin: string): Promise<Re
   });
 }
 
+let pendingRenders = 0;
+let lastRender: Promise<unknown> = Promise.resolve();
+
 async function renderCardPng(
-  createElement: () => ReactNode,
+  createElement: () => ReactNode | Promise<ReactNode>,
+  fontsPending: Promise<SatoriOptions['fonts']>,
+): Promise<Result<ArrayBuffer, PreviewError>> {
+  if (pendingRenders >= maxPendingRenders) {
+    return Result.err(new PreviewError({ message: 'too many previews are rendering', status: 503 }));
+  }
+  pendingRenders++;
+  const render = lastRender.then(() => drawCardPng(createElement, fontsPending));
+  lastRender = render.finally(() => pendingRenders--).catch(() => undefined);
+  return render;
+}
+
+function drawCardPng(
+  createElement: () => ReactNode | Promise<ReactNode>,
   fontsPending: Promise<SatoriOptions['fonts']>,
 ): Promise<Result<ArrayBuffer, PreviewError>> {
   return Result.gen(async function* () {
@@ -202,12 +220,13 @@ async function renderCardPng(
     const rendered = yield* Result.await(
       Result.tryPromise({
         try: async () => {
-          const svg = await satori(createElement(), {
+          const svg = await satori(await createElement(), {
             ...previewSize,
             fonts,
             loadAdditionalAsset: loadFallbackAsset,
           });
-          return Uint8Array.from(new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng()).buffer;
+          const image = await renderAsync(svg, { font: { loadSystemFonts: false } });
+          return Uint8Array.from(image.asPng()).buffer;
         },
         catch: (cause) =>
           new PreviewError({
@@ -393,7 +412,7 @@ function flagFile(country: string) {
   return `twemoji/${first}-${second}.png`;
 }
 
-function blurredBackground(coverUrl: string, coverDataUrl: string) {
+async function blurredBackground(coverUrl: string, coverDataUrl: string) {
   const cached = backgroundCache.get(coverUrl);
   if (cached !== undefined) return cached;
   const svg =
@@ -402,8 +421,8 @@ function blurredBackground(coverUrl: string, coverDataUrl: string) {
     `<rect width="600" height="315" fill="#05060a"/>` +
     `<image xlink:href="${coverDataUrl}" x="-40" y="-40" width="680" height="395" preserveAspectRatio="xMidYMid slice" filter="url(#b)"/>` +
     `</svg>`;
-  const rendered = new Resvg(svg, { font: { loadSystemFonts: false } }).render().asPng();
-  const dataUrl = `data:image/png;base64,${Buffer.from(rendered).toString('base64')}`;
+  const rendered = await renderAsync(svg, { font: { loadSystemFonts: false } });
+  const dataUrl = `data:image/png;base64,${Buffer.from(rendered.asPng()).toString('base64')}`;
   backgroundCache.set(coverUrl, dataUrl);
   return dataUrl;
 }

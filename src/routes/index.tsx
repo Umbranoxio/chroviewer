@@ -26,6 +26,10 @@ const isBrowserNavigation = createIsomorphicFn()
   .server(() => getRequestHeader('sec-fetch-mode') === 'navigate')
   .client(() => true);
 
+const isEmbedded = createIsomorphicFn()
+  .server(() => getRequestHeader('sec-fetch-dest') === 'iframe')
+  .client(() => window.self !== window.top);
+
 export const Route = createFileRoute('/')({
   component: ViewerPage,
   ssr: 'data-only',
@@ -39,6 +43,7 @@ export const Route = createFileRoute('/')({
   remountDeps: ({ search }) => search.party,
   staleTime: 60_000,
   loader: async ({ deps }) => {
+    if (isEmbedded()) return {};
     const preview = loadPreview(deps);
     if (isBrowserNavigation() && (deps.map !== undefined || deps.scoreId !== undefined)) return { preview };
     return { meta: await preview };
@@ -50,7 +55,7 @@ export const Route = createFileRoute('/')({
     ],
   }),
   headers: ({ match }) => {
-    const headers = new Headers({ vary: 'Sec-Fetch-Mode' });
+    const headers = new Headers({ vary: 'Sec-Fetch-Mode, Sec-Fetch-Dest' });
     if (isBrowserNavigation()) {
       for (const url of sourcePreloads(match.search)) {
         if (url.length <= 4096) headers.append('Link', `<${url}>; rel=preload; as=fetch; crossorigin=anonymous`);
