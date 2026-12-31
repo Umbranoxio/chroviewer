@@ -6,6 +6,7 @@ import type { ViewerPanel } from './viewer-types';
 interface ViewerControlsOptions {
   activePanel: ViewerPanel;
   autoHide: boolean;
+  chromeVisible: boolean;
   playing: boolean;
   setActivePanel: Dispatch<SetStateAction<ViewerPanel>>;
   setChromeVisible: Dispatch<SetStateAction<boolean>>;
@@ -27,6 +28,7 @@ const hoveredControlsSelector = '[data-transport-controls] :hover';
 export function useViewerControls({
   activePanel,
   autoHide,
+  chromeVisible,
   playing,
   setActivePanel,
   setChromeVisible,
@@ -150,5 +152,5 @@ export function useViewerControls({
       window.removeEventListener('wheel', show);
       window.removeEventListener('keydown', showForKey, true);
     };
-  }, [activePanel, autoHide, playing]);
+  }, [activePanel, autoHide, chromeVisible, playing]);
 }

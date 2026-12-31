@@ -160,15 +160,28 @@ export function prepareSongAudio(data: ArrayBuffer) {
 
 export type SongAudio = ReturnType<typeof prepareSongAudio>;
 
+let sharedContext: AudioContext | null = null;
+let unlockedContext: AudioContext | null = null;
+
+export function unlockSharedAudio() {
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  const context = (sharedContext ??= new AudioContext());
+  return Result.tryPromise(() => context.resume()).then((resumed) => {
+    if (resumed.isOk()) unlockedContext = context;
+    return resumed.isOk();
+  });
+}
+
 type AudioPlaybackState = { kind: 'idle' } | { kind: 'playing'; source: AudioBufferSourceNode } | { kind: 'disposed' };
 
 export async function createAudioClock(audioData: SongAudio, songBpm: number, volume: number) {
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
   const encoded = audioData instanceof ArrayBuffer;
-  const ctx = new AudioContext(encoded ? undefined : { sampleRate: audioData.sampleRate });
+  const shared = unlockedContext;
+  const ctx = shared ?? new AudioContext(encoded ? undefined : { sampleRate: audioData.sampleRate });
   const decoded = await (encoded ? decodeAudio(ctx, audioData) : audioData.decoded);
   if (decoded.isErr()) {
-    void ctx.close();
+    if (shared === null) void ctx.close();
     return decoded;
   }
   const buffer = decoded.value;
@@ -250,11 +263,11 @@ export async function createAudioClock(audioData: SongAudio, songBpm: number, vo
       stopSource();
       playback = { kind: 'disposed' };
       gain.disconnect();
-      void ctx.close();
+      if (shared === null) void ctx.close();
     },
   };
 
-  if (ctx.state === 'running') park();
+  if (shared !== null || ctx.state === 'running') park();
   return Result.ok(createClock(buffer.duration, songBpm, driver));
 }
 

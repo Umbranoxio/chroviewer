@@ -51,12 +51,13 @@ interface TransportControlsProps {
   timelineShareEnabled: boolean;
   transport: SongTransport;
   visible: boolean;
-  onClip: () => void;
+  onClip: (() => void) | undefined;
   onCopyTimeline: () => void;
   onLightshowModeChange: (mode: LightshowMode) => void;
   onOpenSettings: (tab: SettingsTab) => void;
   onPanelOpenChange: (panel: TransportPanel, open: boolean) => void;
   onSettingsChange: (patch: Partial<ViewerSettings>) => void;
+  onTimelineHoverChange: (hovered: boolean) => void;
   onWheelSeek: (event: WheelEvent) => void;
 }
 
@@ -83,6 +84,7 @@ export function TransportControls({
   onOpenSettings,
   onPanelOpenChange,
   onSettingsChange,
+  onTimelineHoverChange,
   onWheelSeek,
 }: TransportControlsProps) {
   const t = useTranslations('viewer.transport');
@@ -138,16 +140,25 @@ export function TransportControls({
       )}
     >
       <div className={cn('flex flex-col gap-2', visible && 'pointer-events-auto')}>
-        <Timeline
-          colors={colors}
-          interactive={interactive}
-          markers={markers}
-          notes={notes}
-          scoreTimeline={scoreTimeline}
-          songBpm={songBpm}
-          transport={transport}
-          onWheel={onWheelSeek}
-        />
+        <div
+          onPointerEnter={() => {
+            onTimelineHoverChange(true);
+          }}
+          onPointerLeave={() => {
+            onTimelineHoverChange(false);
+          }}
+        >
+          <Timeline
+            colors={colors}
+            interactive={interactive}
+            markers={markers}
+            notes={notes}
+            scoreTimeline={scoreTimeline}
+            songBpm={songBpm}
+            transport={transport}
+            onWheel={onWheelSeek}
+          />
+        </div>
         <div className="flex items-center gap-1.5">
           <PlaybackButtons mode={mode} hostPlayback={hostPlayback} transport={transport} />
           <VolumeControl
@@ -189,9 +200,11 @@ export function TransportControls({
                 >
                   <Repeat />
                 </Button>
-                <Button variant="stage" size="icon" aria-label={t('clip')} title={t('clipHint')} onClick={onClip}>
-                  <Scissors />
-                </Button>
+                {onClip !== undefined && (
+                  <Button variant="stage" size="icon" aria-label={t('clip')} title={t('clipHint')} onClick={onClip}>
+                    <Scissors />
+                  </Button>
+                )}
                 <TransportMenu
                   {...menu('speed')}
                   label={t('playbackSpeed')}

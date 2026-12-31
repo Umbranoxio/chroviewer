@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
 import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
@@ -73,6 +73,12 @@ function sharedSource(search: ViewerSearch): { input: string; command: RemoteSou
   return null;
 }
 
+interface PreloadedScore {
+  metadata: ReturnType<typeof fetchScoreSaberReplayMetadata>;
+  file: ReturnType<typeof fetchScoreSaberReplayFile>;
+  map: ReturnType<typeof fetchBeatSaverHash>;
+}
+
 type UseViewerRemoteSourceOptions = Pick<
   ReturnType<typeof useViewerFileSource>,
   | 'beginSourceRequest'
@@ -104,6 +110,8 @@ export function useViewerRemoteSource({
   const search = useSearch({ from: '/' });
   const [sourceInput, setSourceInput] = useState('');
   const [sourceDownload, setSourceDownload] = useState<SourceDownload | null>(null);
+  const preloadsRef = useRef(new Map<string, PreloadedScore>());
+  const preloadIdsRef = useRef<string[]>([]);
 
   function disabledSource(source: 'beatleader' | 'beatsaver' | 'scoresaber') {
     return Result.err(
@@ -150,24 +158,29 @@ export function useViewerRemoteSource({
     provider: 'scoresaber' | 'beatleader',
     hash: string,
     file: Promise<SourceResult<ArrayBuffer>>,
+    preloadedMap?: PreloadedScore['map'],
   ) {
     const results = await Promise.all([
       file.then((result) => result.andThenAsync((data) => parseReplay(data, provider))),
-      fetchBeatSaverHash(hash, downloadOptions('beatsaver', requestId)),
+      preloadedMap ?? fetchBeatSaverHash(hash, downloadOptions('beatsaver', requestId)),
     ]);
     return Result.all(results);
   }
 
   async function loadScoreSaberScore(requestId: number, scoreId: string, pending: PendingSharedView = {}) {
     if (!isViewerSourceEnabled('scoresaber')) return disabledSource('scoresaber');
+    const preloaded = preloadsRef.current.get(scoreId);
+    preloadsRef.current.delete(scoreId);
     return Result.gen(async function* () {
       const options = downloadOptions('scoresaber', requestId);
-      const metadata = fetchScoreSaberReplayMetadata(scoreId, options);
-      const requested = fetchScoreSaberReplayFile(scoreId, options);
+      const metadata = preloaded?.metadata ?? fetchScoreSaberReplayMetadata(scoreId, options);
+      const requested = preloaded?.file ?? fetchScoreSaberReplayFile(scoreId, options);
       const source = yield* Result.await(metadata);
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
       const file = source.scoreId === scoreId ? requested : fetchScoreSaberReplayFile(source.scoreId, options);
-      const [replay, map] = yield* Result.await(loadReplayAndMap(requestId, 'scoresaber', source.hash, file));
+      const [replay, map] = yield* Result.await(
+        loadReplayAndMap(requestId, 'scoresaber', source.hash, file, preloaded?.map),
+      );
       if (!isSourceRequestCurrent(requestId)) return Result.ok(undefined);
       applyLegacyScoreSaberMetadata(replay, source);
       const replayHash = replayMapHash(replay);
@@ -493,6 +506,37 @@ export function useViewerRemoteSource({
     sourceMutation.mutate({ requestId, command: { type: 'input', input: sourceInput, source } });
   }
 
+  async function preloadScores(scoreIds: string[]) {
+    const preloads = preloadsRef.current;
+    preloadIdsRef.current = scoreIds;
+    for (const scoreId of preloads.keys()) {
+      if (!scoreIds.includes(scoreId)) preloads.delete(scoreId);
+    }
+
+    for (const scoreId of scoreIds) {
+      if (preloadIdsRef.current !== scoreIds) return;
+      const preload = preloads.get(scoreId) ?? requestPreload(scoreId);
+      preloads.set(scoreId, preload);
+      const results = await Promise.all([preload.metadata, preload.file, preload.map]);
+      if (results.some((result) => result.isErr()) && preloads.get(scoreId) === preload) preloads.delete(scoreId);
+    }
+  }
+
+  function requestPreload(scoreId: string): PreloadedScore {
+    const metadata = fetchScoreSaberReplayMetadata(scoreId);
+    return {
+      metadata,
+      file: fetchScoreSaberReplayFile(scoreId),
+      map: metadata.then((result) => result.andThenAsync(({ hash }) => fetchBeatSaverHash(hash))),
+    };
+  }
+
+  function loadScore(scoreId: string, pending: PendingSharedView) {
+    const requestId = beginSourceRequest();
+    setSourceInput(`scoresaber:${scoreId}`);
+    sourceMutation.mutate({ requestId, command: { type: 'shared-score', scoreId, pending } });
+  }
+
   useEffect(() => {
     const shared = sharedSource(search);
     if (shared === null) return;
@@ -506,6 +550,8 @@ export function useViewerRemoteSource({
 
   return {
     loadLookup,
+    loadScore,
+    preloadScores,
     loadSource,
     resolveReplayMap: fetchBeatSaverHash,
     scoreSaberLeaderboards,

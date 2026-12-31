@@ -54,6 +54,8 @@ const searchKeyAliases = new Map(
     mark: 'mark',
     slice: 'slice',
     embed: 'embed',
+    feed: 'feed',
+    header: 'header',
     zoom: 'zoom',
     autoplay: 'autoplay',
     lightshow: 'lightshow',

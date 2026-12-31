@@ -24,6 +24,8 @@ import {
 import { useTranslations } from 'use-intl';
 
 import { songBpmTimeToSeconds } from '../../core/beatmap/bpm';
+import { difficultyRank } from '../../core/beatmap/info';
+import { unlockSharedAudio } from '../../core/clock/song-clock';
 import { isForcedLightshowMode, type LightshowMode } from '../../core/lighting/basic-light';
 import { closestCut, cutAngleTolerance, cutSlice } from '../../core/replay/cut-slice';
 import { buildReplayScoreTimeline } from '../../core/replay/scoring';
@@ -65,6 +67,7 @@ import { useLoopCapture } from './loop-capture';
 import { buildTimelineMarkers } from './timeline-markers';
 import { buildTimelineNotes } from './timeline-notes';
 import { TransportControls } from './transport/transport-controls';
+import { scrollParent, useEmbedPlayback } from './use-embed-playback';
 import { useSongTransport } from './use-song-transport';
 import { useViewerControls } from './use-viewer-controls';
 import { useViewerSession } from './use-viewer-session';
@@ -78,6 +81,8 @@ import { Button } from '@/components/ui/button';
 
 import { cn, type CssVars } from '@/lib/utils';
 
+const swipeThreshold = 48;
+
 export function ViewerShell() {
   const router = useRouter();
   const search = useSearch({ from: '/' });
@@ -86,6 +91,9 @@ export function ViewerShell() {
   const partyT = useTranslations('watchParty');
   const partyActive = search.party !== undefined;
   const embedded = search.embed === true;
+  const inFeed = search.feed === true;
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [savedMuted] = useState(() => loadViewerSettings().masterMuted);
   const [settings, setSettings] = useState(() => {
     const saved = loadViewerSettings();
     return search.lightshow === 'full-lightshow' ? { ...saved, staticLights: false } : saved;
@@ -119,7 +127,8 @@ export function ViewerShell() {
   const [activePanel, setActivePanel] = useState<ViewerPanel>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
-  const [chromeVisible, setChromeVisible] = useState(true);
+  const [chromeVisible, setChromeVisible] = useState(!inFeed);
+  const [timelineHovered, setTimelineHovered] = useState(false);
   const [liveChatOpen, setLiveChatOpen] = useState(
     () => !settings.liveChatCollapsed && window.matchMedia('(min-width: 40rem)').matches,
   );
@@ -140,6 +149,10 @@ export function ViewerShell() {
     },
   });
   const mapSelectionRow = search.map === undefined ? undefined : selectDifficultyRow(sources.rows, search);
+  const persistedSettings = useMemo(
+    () => (inFeed ? { ...settings, masterMuted: savedMuted } : settings),
+    [inFeed, savedMuted, settings],
+  );
   const session = useViewerSession({
     lightshowModeRef,
     requestedMapRow: mapSelectionRow,
@@ -152,7 +165,7 @@ export function ViewerShell() {
     setError,
     setLightshowMode,
     setSettings,
-    persistedSettings: settings,
+    persistedSettings,
     settings: effectiveSettings,
     settingsRef: effectiveSettingsRef,
     sources,
@@ -363,6 +376,7 @@ export function ViewerShell() {
   useViewerControls({
     activePanel,
     autoHide: settings.autoHide && !settingsOpen && !clip.active,
+    chromeVisible,
     playing: transport.playing,
     setActivePanel,
     setChromeVisible,
@@ -378,7 +392,7 @@ export function ViewerShell() {
           seekBeats(direction * transport.beatStep);
         }
       : undefined,
-    onToggleClip: seekable && session.selectedKey !== '' ? (clip.active ? clip.exit : enterClip) : undefined,
+    onToggleClip: seekable && !inFeed && session.selectedKey !== '' ? (clip.active ? clip.exit : enterClip) : undefined,
     onToggleHitsounds: () => {
       updateSettings({ hitsounds: !settingsRef.current.hitsounds });
     },
@@ -430,6 +444,31 @@ export function ViewerShell() {
         : cutSlice(markedCut, cutAngleTolerance(replay.metadata.modifiers)),
     [markedCut, replay, search.loop, search.slice],
   );
+  const audioBlocked = liveActive ? live.audioBlocked : transport.audioBlocked;
+  const { soundLocked } = useEmbedPlayback({
+    transport,
+    failed: error !== '',
+    watchingLive: live.status === 'watching',
+    difficulty: {
+      label: session.selectedRow?.label ?? '',
+      rank: difficultyRank(session.selectedRow?.infoDifficulty?.difficulty ?? ''),
+    },
+    stageRef,
+    chatOpen: dockPanel !== null,
+    controlsVisible: chromeVisible,
+    controlsOpen: chromeVisible && (timelineHovered || activePanel !== null),
+    onChatOpenChange: (open) => {
+      changeDockPanel(open ? 'chat' : null);
+    },
+    onControlsVisibleChange: setChromeVisible,
+    loadScore: sources.loadScore,
+    preloadScores: sources.preloadScores,
+    onMutedChange: (masterMuted) => {
+      if (!masterMuted && settings.hitsounds) transport.unlockHitsounds();
+      updateSettings({ masterMuted });
+    },
+    unlockAudio: liveActive ? live.unlockAudio : transport.unlockAudio,
+  });
   const cutMarkerRef = useRef<HTMLDivElement>(null);
   useLoopCapture({
     enabled: embedded && search.loop !== undefined,
@@ -549,21 +588,26 @@ export function ViewerShell() {
               }
             : null;
   const shellStyle: CssVars<'--keyboard-inset'> = { '--keyboard-inset': `${keyboardInset}px` };
-  const audioBlocked = liveActive ? live.audioBlocked : transport.audioBlocked;
   const transportVisible = !embedded && session.selectedKey !== '' && partyMapVisible;
   const hiddenMessages = (liveActive ? live.messages : party.messages).filter(
     (message) => dockPanel !== 'chat' && Number(message.createdAtUnixMs) > chatHiddenAt,
   );
-  const stagePressRef = useRef<{ chromeVisible: boolean } | null>(null);
+  const stagePressRef = useRef<{ chromeVisible: boolean; clientY: number } | null>(null);
 
   function pressStage(event: ReactPointerEvent) {
-    stagePressRef.current = event.button === 0 && activePanel === null ? { chromeVisible } : null;
+    stagePressRef.current =
+      event.button === 0 && activePanel === null ? { chromeVisible, clientY: event.clientY } : null;
   }
 
   function releaseStage(event: ReactPointerEvent) {
     const press = stagePressRef.current;
     stagePressRef.current = null;
     if (press === null || !transportVisible) return;
+    const swiped = press.clientY - event.clientY;
+    if (inFeed && event.pointerType !== 'mouse' && Math.abs(swiped) > swipeThreshold) {
+      scrollParent(swiped);
+      return;
+    }
     if (event.pointerType !== 'mouse') setChromeVisible(!press.chromeVisible);
     else if (seekable) togglePlayWithFlash();
   }
@@ -600,6 +644,7 @@ export function ViewerShell() {
       }}
     >
       <div
+        ref={stageRef}
         className={cn(
           '@container/stage relative min-h-0 min-w-0 flex-1 overflow-hidden',
           !chromeVisible && 'cursor-none',
@@ -613,12 +658,19 @@ export function ViewerShell() {
             className={cn(
               'absolute inset-0 size-full transition-filter-transform duration-500',
               sourcePickerVisible && 'scale-[1.01] blur-2xs',
+              inFeed && 'touch-none',
               !partyIsHost && !partyMapVisible && 'invisible',
             )}
             onPointerDown={pressStage}
             onPointerUp={releaseStage}
             onDoubleClick={toggleFullscreen}
-            onWheel={seekByWheel}
+            onWheel={
+              inFeed
+                ? (event) => {
+                    scrollParent(event.deltaY);
+                  }
+                : seekByWheel
+            }
           />
           {markedCut !== undefined && session.selectedKey !== '' && (
             <CutMarker
@@ -696,7 +748,7 @@ export function ViewerShell() {
           }}
         />
 
-        {!embedded && !clip.active && (showMapCard || player) && (
+        {!embedded && !inFeed && search.header !== false && !clip.active && (showMapCard || player) && (
           <StageHeader
             compactOnMobile={dockPanel !== null}
             coverUrl={sources.coverUrl}
@@ -732,6 +784,7 @@ export function ViewerShell() {
 
         {!embedded && (!clip.active || clip.editing) && (
           <ViewerActions
+            className={inFeed ? '@max-2xl/stage:hidden' : undefined}
             aboutTriggerVisible={!sourcePickerVisible}
             dockPanel={dockPanel}
             hasChat={remoteActive}
@@ -788,7 +841,7 @@ export function ViewerShell() {
             timelineShareEnabled={share.supportsTime}
             transport={transport}
             visible={chromeVisible}
-            onClip={enterClip}
+            onClip={inFeed ? undefined : enterClip}
             onCopyTimeline={share.copyTimeline}
             onLightshowModeChange={session.changeLightshowMode}
             onOpenSettings={openSettingsTab}
@@ -796,18 +849,25 @@ export function ViewerShell() {
               setActivePanel((current) => (open ? panel : current === panel ? null : current));
             }}
             onSettingsChange={updateSettings}
+            onTimelineHoverChange={setTimelineHovered}
             onWheelSeek={seekByWheel}
           />
         )}
 
-        {!embedded && remoteActive && <ChatPopups messages={hiddenMessages} />}
+        {!embedded && remoteActive && (
+          <ChatPopups
+            messages={hiddenMessages}
+            className={inFeed ? (chromeVisible ? 'bottom-76' : 'bottom-44') : undefined}
+          />
+        )}
 
-        {audioBlocked && (
+        {(inFeed ? soundLocked : audioBlocked) && (
           <Button
-            className="absolute bottom-36 left-1/2 z-40 -translate-x-1/2"
+            className={cn('absolute left-1/2 z-40 -translate-x-1/2', inFeed ? 'top-30 h-10 w-40' : 'bottom-36')}
             radius="full"
             elevation="xl"
             onClick={() => {
+              void unlockSharedAudio();
               void (liveActive ? live.unlockAudio() : partyActive ? party.unlockAudio() : transport.unlockAudio());
             }}
           >

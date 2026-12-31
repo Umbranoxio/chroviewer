@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 
 interface ViewerActionsProps {
   aboutTriggerVisible: boolean;
+  className?: string;
   dockPanel: DockPanel | null;
   hasChat: boolean;
   panel: ViewerPanel;
@@ -26,6 +27,7 @@ interface ViewerActionsProps {
 
 export function ViewerActions({
   aboutTriggerVisible,
+  className,
   dockPanel,
   hasChat,
   panel,
@@ -46,6 +48,7 @@ export function ViewerActions({
       className={cn(
         'absolute top-4.5 right-3 z-30 flex gap-0.5 transition duration-200 @max-2xl/stage:top-safe-top @max-2xl/stage:right-1.5',
         !visible && 'pointer-events-none -translate-y-2 opacity-0',
+        className,
       )}
       aria-label={t('actions')}
     >

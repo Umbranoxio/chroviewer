@@ -80,6 +80,11 @@ export function useViewerSources({ setError, setSettings, onClearViewer, onMapLo
       return files.loadFiles(selectedFiles, remote.resolveReplayMap);
     },
     loadLookup: remote.loadLookup,
+    loadScore: (...args: Parameters<typeof remote.loadScore>) => {
+      files.clearSource();
+      remote.loadScore(...args);
+    },
+    preloadScores: remote.preloadScores,
     async loadLiveReplay(hash: string, replay: Replay, playerId: string) {
       const requestId = files.beginSourceRequest();
       files.pendingSharedViewRef.current = {};

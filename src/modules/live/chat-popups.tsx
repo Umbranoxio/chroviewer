@@ -2,13 +2,18 @@ import type { LiveChatMessage } from './generated/proto/scoresaber/live/v1/chat_
 import { useChatSender } from './live-chat-message';
 import { chatMessageKey } from './live-chat-state';
 
-import type { CssVars } from '@/lib/utils';
+import { cn, type CssVars } from '@/lib/utils';
 
 const visibleMessages = 4;
 
-export function ChatPopups({ messages }: { messages: LiveChatMessage[] }) {
+export function ChatPopups({ messages, className }: { messages: LiveChatMessage[]; className?: string }) {
   return (
-    <div className="pointer-events-none absolute bottom-36 left-5 z-30 flex w-80 max-w-[calc(100%-2.5rem)] flex-col items-start gap-1.5 @max-2xl/stage:left-3">
+    <div
+      className={cn(
+        'pointer-events-none absolute bottom-36 left-5 z-30 flex w-80 max-w-[calc(100%-2.5rem)] flex-col items-start gap-1.5 @max-2xl/stage:left-3',
+        className,
+      )}
+    >
       {messages.slice(-visibleMessages).map((message) => (
         <ChatPopup key={chatMessageKey(message)} message={message} />
       ))}
